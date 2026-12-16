@@ -34,7 +34,7 @@ chmod +x ./infin-console
 
 - `--auto-update` 会在启动时联网检查并安装受支持的官方 sing-box 1.14.x，客户端本身需手动更新。已有内核可将该参数替换为 `--core ./sing-box`，Windows 使用 `--core .\sing-box.exe`。外部内核需包含 `with_clash_api`。
 - 保持终端打开。浏览器没有自动打开时，使用终端输出的完整本机网址。网址含临时令牌，请勿分享。关闭标签后内核仍可能运行，先在「概览」停止，再按 Ctrl+C 退出。
-- macOS 桌面包另含菜单栏源码。macOS 13 以上安装 Xcode 命令行工具后可运行 `bash build.sh` 生成本机应用。Linux 桌面托盘用 `python3 infin-tray.py`，需要 PyGObject、GTK 3 和 AyatanaAppIndicator3 或 AppIndicator3。
+- macOS 13 及以上版本可打开桌面包中的 `infin.app`。应用使用临时签名，未公证。如系统阻止打开，请先核对来源及哈希，可在安装 Xcode 命令行工具后于解压目录执行 `bash build.sh` 自行构建。Linux 桌面托盘用 `python3 infin-tray.py`，需要 PyGObject、GTK 3 和 AyatanaAppIndicator3 或 AppIndicator3。
 
 ### 第一次连接
 
@@ -69,7 +69,7 @@ chmod +x ./infin
 ./infin run --config ./infin-config.json
 ```
 
-**需要动态策略**，选上表 Linux 的「仅本机控制台」包，把运行方案和可信的 sing-box 放在解压目录，执行以下命令。
+**需要动态策略**，本版三个 Linux 命令行包均已包含 `infin-console`，无需另行下载。也可以单独下载上表 Linux 的「仅本机控制台」包。把运行方案和可信的 sing-box 放在解压目录，执行以下命令。
 
 ```sh
 chmod 600 infin-runtime.json
@@ -130,4 +130,4 @@ infin-router status
 
 ## 预览版验证范围
 
-此前已在 Windows x64、隔离的 Linux x86_64 与 OpenWrt 24.10.5 x86_64 虚拟机进行本地验证。各平台本轮实测与待验项目见 [pre.2 发布说明](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.2)。macOS 菜单栏、Linux 图形托盘、ARM 设备、移动端和电视仍需实机验证。Android 采用预览签名，Apple 源码尚未完成 Xcode 构建和真机验收。网页中的设备设计预览使用示例数据。
+此前已在 Windows x64、隔离的 Linux x86_64 与 OpenWrt 24.10.5 x86_64 虚拟机进行本地验证。各平台本轮实测与待验项目见 [pre.2 发布说明](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.2)。macOS 菜单栏、Linux 图形托盘、ARM 设备、移动端和电视仍需实机验证。Android 采用预览签名，Apple 移动端与电视端已通过 Xcode 无签名构建，签名安装和真机 VPN 待验。网页中的设备设计预览使用示例数据。

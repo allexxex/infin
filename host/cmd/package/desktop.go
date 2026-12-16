@@ -48,6 +48,11 @@ func desktop() error {
 			}
 			files = append(files, entry{filename, data, mode})
 		}
+		menu, err := menuEntries(target)
+		if err != nil {
+			return err
+		}
+		files = append(files, menu...)
 		var b bytes.Buffer
 		pack := writeTarGz
 		if strings.HasSuffix(name, ".zip") {

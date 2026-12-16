@@ -88,6 +88,8 @@ go run ./cmd/build
 go test ./...
 go vet ./...
 go run ./cmd/package
+# INFIN_MENU_DIR 可指向本版 Apple preview checks 工作流解压后的目录，内含两份 infin-menu-*.tar.gz。未提供时仅附菜单源码。
+go run ./cmd/package desktop
 ```
 
 构建结果在 `../bin/host-<系统>-<架构>/`，支持 Windows amd64、Linux amd64/arm64/armv7、macOS amd64/arm64。程序未做平台签名。设置 `INFIN_TEST_CORE` 为可信的 sing-box 可执行文件绝对路径，即可在 `go test -count=1 -v ./...` 中启用本地集成测试。该测试使用回环端口、两个直连出口及本地策略组，不设置系统代理或 TUN，不使用个人订阅。

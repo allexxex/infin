@@ -1,6 +1,6 @@
 # infin · iPhone、iPad 与 Apple TV
 
-这是用于 iOS / iPadOS 17 及 tvOS 17 以上设备的原生 SwiftUI 源码包。解压后可在 Mac 上生成 Xcode 工程。当前交付不含已签名的 IPA、Apple 证书或预编译 XCFramework。Windows 环境未能执行 Xcode 构建、签名或真机连接。
+这是用于 iOS / iPadOS 17 及 tvOS 17 以上设备的原生 SwiftUI 源码包。解压后可在 Mac 上生成 Xcode 工程。当前交付不含已签名的 IPA、Apple 证书或预编译 XCFramework。iOS 与 tvOS 工程已通过 [GitHub Actions 无签名构建](https://github.com/allexxex/infin/actions/runs/49724930866)。尚未验证开发者签名、安装与真机接管。
 
 ## 先了解设备差异
 
@@ -30,7 +30,7 @@ open Infin.xcodeproj
 - `test.sh` 运行离线解析测试、Go 策略测试和 Swift 原生配置生成测试。把 `SING_BOX_TEST` 设为 Mac 上已安装的 sing-box 1.14.9 的绝对路径，还会执行十组配置检查和本机回环测试。测试不修改系统 VPN。
 - `build-engine.sh` 获取官方 [sing-box v1.14.9](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9) 的固定源码包，核对 SHA-256 后再解压。它用上游的 gomobile 分支 v0.1.13 编译 `Bridge/bridge.go`，生成包含真机切片的 `Frameworks/Tunnel.xcframework`。修改适配层后应重新运行 `bash build-engine.sh`。
 - `build.sh` 按需生成内核框架，运行 XcodeGen，分别对两个 scheme 执行 64 位真机目标的无签名构建。只需生成工程可执行 `bash build.sh generate`。模拟器不在本次构建目标中。
-- `CI/apple.yml` 为可选的手动构建工作流。将源码包作为独立仓库根目录时，复制到 `.github/workflows/apple.yml` 才可运行。此处没有推送或触发远程构建。
+- `CI/apple.yml` 为可选的手动构建工作流。将源码包作为独立仓库根目录时，复制到 `.github/workflows/apple.yml` 才可运行。完整仓库使用 `.github/workflows/apple-preview.yml` 进行预览版检查。
 - Apple 端内核随应用一起签名，不在安装后下载或替换可执行代码。升级时需复核上游 API，更新源码版本、摘要与测试，再重新构建签名。
 
 ## 在真机上运行
@@ -83,7 +83,7 @@ cp src/codec.js assets/js-yaml.min.js assets/js-yaml-LICENSE.txt platforms/apple
 
 完整工作区中可运行 `node platforms/apple/Bridge/sync.cjs` 从 host 同步策略引擎，随后对生成的 Go 文件运行 gofmt，重新构建内核并复测。独立源码包已包含所需副本。
 
-js-yaml 许可见 `App/Resources/js-yaml-LICENSE.txt`。上游 Libbox 源码在构建时获取，许可见 `Bridge/libbox-LICENSE.txt`。公共后缀解析依赖的许可见 `Bridge/x-net-LICENSE.txt`。分发链接后的程序前需核实相应许可及源码提供要求。
+js-yaml 许可见 `App/Resources/js-yaml-LICENSE.txt`。上游 Libbox 源码在构建时获取，许可见 `Bridge/libbox-LICENSE.txt`。公共后缀解析与上游 TCP 计数依赖的许可见 `Bridge/x-net-LICENSE.txt` 和 `Bridge/x-sys-LICENSE.txt`。分发链接后的程序前需核实相应许可及源码提供要求。
 
 可参考 [Apple Packet Tunnel](https://developer.apple.com/documentation/networkextension/nepackettunnelprovider)、[Apple VPN 管理接口](https://developer.apple.com/documentation/networkextension/netunnelprovidermanager)、[上游 Libbox 接口](https://github.com/SagerNet/sing-box/tree/v1.14.9/experimental/libbox) 及 [上游构建入口](https://github.com/SagerNet/sing-box/blob/v1.14.9/cmd/internal/build_libbox/main.go)。
 

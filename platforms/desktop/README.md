@@ -13,7 +13,7 @@ TCP 建连变慢时可提前尝试备用线路。Smart 从收到首字节起记�
 
 ## macOS
 
-发行目录包含对应硬件的控制台可执行文件和 macOS 13 以上版本的菜单栏源码。终端执行 `./infin-console --auto-update --port 18652 --open` 可直接用浏览器管理。需要原生菜单时，在装有 Xcode 命令行工具的 Mac 上执行 `bash build.sh`，在本机生成 infin.app。使用本机临时签名，未做 Apple 公证。此版本尚未在 macOS 上实编和验收，系统登录项可能需要单独批准。
+发行目录包含对应硬件的控制台、macOS 13 及以上版本的菜单栏应用 `infin.app` 和源码。终端执行 `./infin-console --auto-update --port 18652 --open` 可直接用浏览器管理。双击 `infin.app` 可使用原生菜单。Intel 及 Apple 芯片版本均在 macOS 构建并校验临时签名，未做 Apple 公证。桌面交互待实机验收，系统登录项可能需要单独批准。也可在装有 Xcode 命令行工具的 Mac 上执行 `bash build.sh`，在本机重新生成应用。
 
 ## Linux 图形桌面
 
