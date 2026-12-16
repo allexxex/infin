@@ -17,7 +17,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
+        let smartData = options?["smart"] as? Data ?? Data()
         guard let data = options?["runtime"] as? Data, data.count <= 192 * 1024,
+              smartData.count <= 64 * 1024, let smart = String(data: smartData, encoding: .utf8),
               let mode = options?["mode"] as? String,
               let config = String(data: data, encoding: .utf8) else {
             completionHandler(issue(10))
@@ -55,7 +57,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                                   path.isExpensive, path.isConstrained)
                     guard !didStart else { return }
                     didStart = true
-                    let code = TunnelStart(self.folder.path, config, mode)
+                    let code = TunnelStart(self.folder.path, config, mode, smart)
                     if code != 0 {
                         monitor.cancel()
                         self.watcher = nil

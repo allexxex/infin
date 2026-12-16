@@ -46,7 +46,7 @@ enum ExitMode: String, Codable, CaseIterable {
         switch self {
         case .manual: return "只使用下方选中的节点。"
         case .urltest: return "URLTest 每 5 分钟访问 gstatic 测试地址，切换容差 80 毫秒。"
-        case .smart: return "根据真实连接的首个响应、失败和近期表现选择出口。TCP 与 UDP 分开记录，同一目标优先沿用稳定节点。断开后清空。"
+        case .smart: return "根据首个响应、连接失败和传输表现选路。握手过慢时尝试备用节点。TCP 与 UDP 分开记录，断开后清空。可在「分流与更新」设置权重与定时测试。"
         case .fallback: return "新连接优先按订阅顺序尝试，短暂避开刚失败的节点。"
         case .balance: return "新连接依次轮换起始节点，优先选择未被临时降级的出口。"
         }
@@ -63,10 +63,43 @@ struct Profile: Identifiable, Codable {
     var interval = 0
     var automatic = false // Migration from the first, two-mode profile format.
     var chosenMode: ExitMode?
+    // Nil on profiles saved before the Smart settings were added.
+    var smartPriority: String?
+    var smartProbe: Bool?
     var mode: ExitMode { chosenMode ?? (automatic ? .urltest : .manual) }
     var bypassLAN = true
     var directDomains = ""
     var proxyDNS = true
+
+    // Keep user-visible node names separate from the sing-box edge-N tags.
+    // This extra metadata only crosses the in-memory app/extension boundary.
+    func smartSettings() throws -> Data {
+        guard mode == .smart else { return Data() }
+        let priority = (smartPriority ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let probe = smartProbe ?? false
+        guard !priority.isEmpty || probe else { return Data() }
+        if !priority.isEmpty {
+            let rules = priority.split(separator: ";", omittingEmptySubsequences: false)
+            guard priority.utf8.count <= 4096, rules.count <= 32 else {
+                throw Problem("权重最多 32 条，共 4096 字节。")
+            }
+            for rule in rules {
+                guard let colon = rule.lastIndex(of: ":") else { throw Problem("每条权重需要填写正则和系数，例如 Premium:0.9。") }
+                let pattern = String(rule[..<colon]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let factor = String(rule[rule.index(after: colon)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !pattern.isEmpty,
+                      (try? NSRegularExpression(pattern: pattern)) != nil,
+                      factor.range(of: #"^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$"#, options: .regularExpression) != nil,
+                      let value = Double(factor), value.isFinite, value > 0 else {
+                    throw Problem("检查 Smart 权重。请使用有效的正则与正数系数，多条用英文分号分隔。")
+                }
+            }
+        }
+        let settings: [String: Any] = ["priority": priority, "probe": probe, "names": nodes.map(\.tag)]
+        let data = try JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys])
+        guard data.count <= 64 * 1024 else { throw Problem("Smart 节点名称过长，请减少节点。") }
+        return data
+    }
 
     func exportNodes() throws -> Data {
         let config = ["outbounds": try nodes.map { try $0.unpack() }]

@@ -28,6 +28,7 @@ Android APK 中的 `libsingbox.so` 来自 [SagerNet 官方 1.14.9 发布包](htt
 | --- | --- |
 | [Go](https://go.dev/) | Go-LICENSE.txt |
 | [golang.org/x/net v0.35.0](https://pkg.go.dev/golang.org/x/net@v0.35.0) | x-net-LICENSE.txt |
+| [golang.org/x/sys v0.30.0](https://pkg.go.dev/golang.org/x/sys@v0.30.0) | x-sys-LICENSE.txt |
 | Manrope 字体 | Manrope-LICENSE.txt |
 | Lucide 图标 | Lucide-LICENSE.txt |
 | js-yaml | js-yaml-LICENSE.txt |

@@ -2,22 +2,24 @@
 
 基于 sing-box 的跨平台代理客户端和配置工作台。可导入订阅，编辑分流和 DNS，按站点和协议选择出口。
 
-**[下载首个预览版 v0.1.0-pre.1](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.1)** · [安装和使用教程](TUTORIAL-zh-CN.md) · [完整验收报告](功能对照.md)
+**[下载预览版 v0.1.0-pre.2](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.2)** · [安装和使用教程](TUTORIAL-zh-CN.md) · [功能与验收范围](功能对照.md)
 
 > 预览阶段。请先备份原配置，首次使用保持系统代理和 TUN 关闭。Apple 移动端和电视端需要自行构建签名。请勿在公开 Issue 中上传订阅、二维码、令牌或明文运行方案。
 
 ## 选择平台
 
-| 平台 | 下载与说明 | 验证情况 |
-|---|---|---|
-| Windows x64 | [托盘版](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-windows-x64.zip) · [仅控制台](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-console-windows-amd64.zip) | 真实内核、代理请求与托盘进程通信通过。系统代理、TUN、登录启动待验 |
-| Android 10+ 手机、平板和 TV | [ARM64](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-android-arm64-v8a-preview.apk) · [通用包](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-android-universal-preview.apk) · [指南](platforms/android/README.md) | APK 签名、原生组件、模拟 TUN 的 TCP 和 UDP 已测。整机安装与 VPN 接管待验 |
-| Linux | [x64 桌面版](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-desktop-linux-amd64.tar.gz) · [独立 CLI](cli/README.md) · [运行动态策略](platforms/desktop/README.md) | QEMU x64 已验证。ARM 和 GTK 托盘待验 |
-| macOS | [Apple 芯片](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-desktop-darwin-arm64.tar.gz) · [Intel](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-desktop-darwin-amd64.tar.gz) | 控制台已交叉编译，菜单栏应用需在 Mac 上构建，两者均待实机验收 |
-| iPhone、iPad、Apple TV | [工程源码](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-apple-source.zip) · [构建指南](platforms/apple/README.md) | Go 适配和回环测试通过。尚无已签名 IPA，Xcode 构建和真机 VPN 待验 |
-| OpenWrt 24.10 | [IPK](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-router_0.1.0-1_all.ipk) · [策略组件和教程](platforms/openwrt/README.md) | x86_64 虚拟机已验证 LuCI、设备白名单与 Smart。实体路由器、其他架构和开机启动待验 |
+下表提供新版下载链接和此前的验证范围。本次实测结果与待验项目见 [pre.2 发布说明](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.2)。
 
-全部架构、独立程序和校验文件见 [Release 附件](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.1)。下载应用请选择平台包。GitHub 自动生成的 Source code 是仓库源码。
+| 平台 | 下载与说明 | 既有验证范围与限制 |
+|---|---|---|
+| Windows x64 | [托盘版](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/infin-windows-x64.zip) · [仅控制台](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/infin-console-windows-amd64.zip) | 真实内核、代理请求与托盘进程通信通过。系统代理、TUN、登录启动待验 |
+| Android 10+ 手机、平板和 TV | [ARM64](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/infin-android-arm64-v8a-preview.apk) · [通用包](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/infin-android-universal-preview.apk) · [指南](platforms/android/README.md) | APK 签名、原生组件、模拟 TUN 的 TCP 和 UDP 已测。整机安装与 VPN 接管待验 |
+| Linux | [x64 桌面版](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/infin-desktop-linux-amd64.tar.gz) · [独立 CLI](cli/README.md) · [运行动态策略](platforms/desktop/README.md) | QEMU x64 已验证。ARM 和 GTK 托盘待验 |
+| macOS | [Apple 芯片](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/infin-desktop-darwin-arm64.tar.gz) · [Intel](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/infin-desktop-darwin-amd64.tar.gz) | 控制台已交叉编译，菜单栏应用需在 Mac 上构建，两者均待实机验收 |
+| iPhone、iPad、Apple TV | [工程源码](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/infin-apple-source.zip) · [构建指南](platforms/apple/README.md) | Go 适配和回环测试通过。尚无已签名 IPA，Xcode 构建和真机 VPN 待验 |
+| OpenWrt 24.10 | [IPK](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/infin-router_0.1.0-2_all.ipk) · [策略组件和教程](platforms/openwrt/README.md) | x86_64 虚拟机已验证 LuCI、设备白名单与 Smart。实体路由器、其他架构和开机启动待验 |
+
+全部架构、独立程序和校验文件见 [Release 附件](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.2)。下载应用请选择平台包。GitHub 自动生成的 Source code 是仓库源码。
 
 ## 第一次使用
 
@@ -28,7 +30,13 @@
 
 ## Smart 选路
 
-Smart 会按站点分别记录 TCP 和 UDP 的首个响应、近期故障和出口偏好。节点故障时优先尝试其他成员，已经发出的请求不会重放。还支持手动、URLTest、按序故障转移和轮询。可用范围见各平台指南。
+在「策略组」选 Smart，保存并启动。要让 Smart 在不同线路间切换，组内需有至少两个可用节点。无需先手动测速。Smart 分别记录 TCP 和 UDP 的首次响应与失败，尽量让同一站点保持相同出口。是否直连仍由路由规则决定。
+
+- **连接变慢**时，Smart 可以在 TCP 建连阶段提前尝试备用节点。已有请求不会重放。可取得上游 TCP 重传样本时，近期重传也会影响评分。
+- **下载变慢**时，Smart 比较同一站点传完首个 1 MiB 的用时。持续变慢会让新连接尝试其他线路，若其他线路也同样慢，会暂停因此换线。
+- **手动微调**时，可按节点名设置权重，例如 `Premium:0.9;Backup:1.3`。定时复测默认关闭，开启后，超过 12 个节点的 Smart 组会分批测试。
+
+重传统计仅适用于部分 TCP 上游。桌面 TUN、QUIC 和由自定义 DNS 解析节点域名的路径会跳过这项计分。详见[各端设置](TUTORIAL-zh-CN.md)和[计分条件与限制](功能对照.md#smart-如何选择节点)。下图是早期预览版的本地故障转移测试。
 
 ![本地测试，第一台代理拒绝连接后第二台连续成功三次](预览/智能选路.png)
 
@@ -36,7 +44,7 @@ Smart 会按站点分别记录 TCP 和 UDP 的首个响应、近期故障和出�
 
 ## 从源文件构建
 
-在根目录运行 `node check.cjs` 可离线复查解析、策略组、路由和默认监听设置，建议使用 Node.js 20 或更高版本。
+在根目录运行 `node check.cjs` 可离线复查解析、策略组、路由和默认监听设置。运行 `node --test src/smart.test.cjs` 检查权重表达式和导出规则。建议使用 Node.js 20 或更高版本。
 
 - 在本目录运行 `node build.cjs`，用 src 与 assets 重建 index.html、infin.html、SVG 图标和 web 目录中的六个独立页面。设备总览引用预览目录的静态截图，改版后需另行更新截图。
 - 若更改了 src/identity.cjs 中的矢量图形，可在装有 playwright-core 和 Chrome 的开发环境运行 node src/export-icons.cjs 重新导出 PNG、ICO、ICNS。命令末尾附加 `flow` 或 `fold` 可分别重建另外两版。普通使用无需安装这些工具。

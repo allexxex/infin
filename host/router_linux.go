@@ -1,7 +1,8 @@
 //go:build infin_router
 
 // Privileged entry point for the OpenWrt renderer only.
-// No HTTP management endpoint, code download or periodic probe.
+// No HTTP management endpoint or code download. Only explicitly enabled
+// runtime profiles may probe via the private outbound dispatcher.
 package main
 
 import (
@@ -52,6 +53,15 @@ func runRouter() error {
 		return badPlan
 	}
 	delete(cfg, "infin_plans")
+	probe := false
+	if value, present := cfg["infin_probe"]; present {
+		var valid bool
+		probe, valid = value.(bool)
+		if !valid {
+			return badPlan
+		}
+		delete(cfg, "infin_probe")
+	}
 	if cfg["experimental"] != nil || cfg["services"] != nil || cfg["endpoints"] != nil || restricted(cfg) {
 		return errors.New("unsupported renderer input")
 	}
@@ -88,6 +98,9 @@ func runRouter() error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	if err = cmd.Start(); err != nil {
 		return errors.New("cannot launch /usr/bin/sing-box")
+	}
+	if probe && os.Args[1] == "run" {
+		pool.startNativeProbes()
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()

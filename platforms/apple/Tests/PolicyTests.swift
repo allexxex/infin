@@ -20,12 +20,29 @@ enum PolicyTests {
         let exported = try profile.exportNodes()
         let imported = try DecoderService.parse(String(decoding: exported, as: UTF8.self), resources: assets)
         precondition(imported.nodes.map(\.tag) == b.nodes.map(\.tag))
+        let legacy = try JSONEncoder().encode(profile)
+        profile = try JSONDecoder().decode(Profile.self, from: legacy)
+        precondition(profile.smartPriority == nil && profile.smartProbe == nil)
+        profile.chosenMode = .smart
+        for invalid in ["A:0", "B:-1", "A", "(:1", "A:1;", ":1", "A:NaN"] {
+            profile.smartPriority = invalid
+            precondition((try? profile.smartSettings()) == nil)
+        }
+        profile.smartPriority = "^node-b:0.7;node:1.2"
+        profile.smartProbe = true
+        profile = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(profile))
+        let smart = try JSONSerialization.jsonObject(with: profile.smartSettings()) as! [String: Any]
+        precondition(smart["priority"] as? String == profile.smartPriority && smart["probe"] as? Bool == true)
+        precondition(smart["names"] as? [String] == ["node-a", "node-b"])
         for mode in ExitMode.allCases {
             for proxyDNS in [false, true] {
                 profile.chosenMode = mode
                 profile.proxyDNS = proxyDNS
                 profile.directDomains = "example.org, internal.invalid"
                 let data = try profile.runtimeConfig()
+                let settings = try profile.smartSettings()
+                precondition(settings.isEmpty == (mode != .smart))
+                precondition(!String(decoding: data, as: UTF8.self).contains("node-b"))
                 precondition(!String(decoding: data, as: UTF8.self).contains("private.invalid"))
                 let obj = try JSONSerialization.jsonObject(with: data) as! [String: Any]
                 let outbound = obj["outbounds"] as! [[String: Any]]

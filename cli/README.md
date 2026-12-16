@@ -1,6 +1,11 @@
 # ∞ infin CLI 0.1.0
 
-infin 是无图形界面的 Linux 命令行工具。它调用外部安装的 sing-box，支持读取状态、验证配置、前台运行及控制已有的专用 systemd 服务。终端版可独立使用，不依赖 infin 网页、浏览器或窗口管理器。
+每个 Linux 终端包都包含两个程序。两者均可在没有桌面、浏览器或窗口管理器的机器上直接运行。请按配置类型选择一个程序，避免重复监听同一端口。
+
+| 手上的文件 | 运行程序 | 支持的策略 |
+| --- | --- | --- |
+| 工作台导出的 infin 运行方案 | `./infin-console --profile ./infin-runtime.json` | Smart、按序故障转移、轮询及原生策略 |
+| 原生 sing-box JSON | `./infin run --config ./config.json` | sing-box 原生策略。工作台导出的动态组在此格式下仅保留手动选择 |
 
 ## 选择和解压
 
@@ -15,7 +20,7 @@ infin 是无图形界面的 Linux 命令行工具。它调用外部安装的 sin
 在同一目录放置安装包和随附的校验文件，用对应架构的包名替换下列示例。解压到新目录，保留可执行权限。
 
 ```sh
-sha256sum -c --ignore-missing infin-cli-SHA256SUMS.txt
+sha256sum -c --ignore-missing SHA256SUMS.txt
 mkdir infin-cli
 tar -xzf infin-linux-amd64.tar.gz -C infin-cli
 cd infin-cli
@@ -25,9 +30,26 @@ cd infin-cli
 ./infin status --json
 ```
 
-## 准备核心，运行配置
+## 无桌面运行 Smart
 
-安装与你的系统匹配的 [sing-box 官方核心](https://sing-box.sagernet.org/en/docs/installation/package-manager/)，准备本地 sing-box JSON 配置。infin 不包含内核、节点和订阅，不会自行下载安装、升级或启用系统服务。请只运行自己信任的二进制和配置。
+1. 准备对应架构的 [sing-box 官方核心](https://sing-box.sagernet.org/en/docs/installation/package-manager/)，推荐 1.14.9。两个程序均不内置核心、节点或订阅。下面示例假设已将核心放在解压目录中并命名为 `sing-box`。
+2. 在另一台设备的工作台添加节点，在「策略组」选择 Smart 并让流量使用该组。在「配置文件」导出 **infin 运行方案**，将文件安全复制到 Linux 主机。文件包含明文凭据，请勿上传至公共仓库。使用私有目录，限制文件权限。
+3. 在终端校验并启动。首次试用请关闭方案中的系统代理和 TUN，使用仅监听本机的混合代理端口。
+
+```sh
+chmod 600 ./infin-runtime.json
+./infin-console --core ./sing-box --profile ./infin-runtime.json --check-profile
+# 校验通过后启动
+./infin-console --core ./sing-box --profile ./infin-runtime.json
+```
+
+可选的 `--check-profile` 只做校验。运行时不用打开浏览器，程序会启动本机回环控制台并在前台持续执行 Smart。终端打印的地址含有管理令牌，请勿分享或写入公共日志。按 Ctrl+C 停止。默认不会授权方案创建 TUN 或修改系统代理。将需要测试的应用手动指向方案里的本机代理端口即可。
+
+Smart 根据真实响应、故障及站点表现为新连接选路。节点权重示例为 `Premium:0.9;Backup:1.3`，按节点名正则的首条匹配计算，数值越小越优先。方案保留导出时的节点，更新订阅后需重新导出并替换方案。若已将核心安装到 PATH，可省略 `--core ./sing-box`。
+
+## 运行原生 sing-box JSON
+
+准备本地 sing-box JSON 配置。仅运行自己信任的二进制和配置，原生 `run` 会直接执行文件中的网络设置。
 
 默认在 PATH 查找 `sing-box`，读取 `/etc/sing-box/config.json`。也可设置 `INFIN_CORE`、`INFIN_CONFIG` 环境变量，命令行参数优先。
 
@@ -87,4 +109,12 @@ WantedBy=default.target
 
 ## 从源码复现
 
-源码目录包含 Go 标准库项目。Go 1.22 或更新版本，在 cli 目录执行 `go test ./...` 和 `go run ./cmd/release`。构建脚本在相邻的 bin 和 packages 目录生成三种静态 ELF、保留权限的压缩包和 SHA-256 校验文件。当前版本不含图形版模拟的 Smart、内核自动更新或远程管理功能。
+使用 Go 1.23 或更新版本和 Node.js。在仓库根目录重建工作台，再编译控制台，最后执行 CLI 测试和打包。
+
+```sh
+node build.cjs
+(cd host && go run ./cmd/build)
+(cd cli && go test ./... && go run ./cmd/release)
+```
+
+脚本从 `bin/host-linux-<架构>/infin-console` 读取同架构控制台，核对两个程序的静态 ELF 和 Go 构建信息。三个压缩包与本地校验文件 `infin-cli-SHA256SUMS.txt` 输出到 `packages/`。GitHub 预览版请使用随版本发布的 `SHA256SUMS.txt`。

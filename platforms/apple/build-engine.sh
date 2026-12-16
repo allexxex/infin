@@ -25,7 +25,7 @@ trap 'rm -rf "$work"' EXIT
 tar -xzf "$release" -C "$work"
 cd "$work/sing-box-$version"
 mkdir experimental/tunnel
-for file in bridge strategy smart relay udp; do cp "$ROOT/Bridge/$file.go" experimental/tunnel/; done
+cp "$ROOT"/Bridge/*.go experimental/tunnel/
 go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.13
 go install github.com/sagernet/gomobile/cmd/gobind@v0.1.13
 tags='with_gvisor,with_quic,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_low_memory,grpcnotrace'

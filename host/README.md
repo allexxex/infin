@@ -30,7 +30,7 @@ chmod +x ./infin-console
 ./infin-console --core /usr/local/bin/sing-box --port 18652 --open
 ```
 
-如果核心已在 PATH 中，省略 `--core`。没有图形桌面的 Linux 可直接使用单独发布的 infin CLI。不要为了联网管理把本地控制台暴露给公网或局域网。
+如果核心已在 PATH 中，省略 `--core`。没有图形桌面的 Linux 可用 `infin-console --profile` 运行 Smart。只需运行原生 sing-box 配置时可使用单独发布的 infin CLI。不要为了联网管理把本地控制台暴露给公网或局域网。
 
 | 参数 | 行为 |
 | --- | --- |
@@ -52,7 +52,11 @@ chmod +x ./infin-console
 
 从「配置文件」导出运行方案并保护明文文件。Windows 使用 `.\infin-console.exe --core .\sing-box.exe --profile .\infin-runtime.json --check-profile`，Linux 和 macOS 使用 `./infin-console --core ./sing-box --profile ./infin-runtime.json --check-profile`。检查通过后去掉 `--check-profile` 即可启动。运行方案保存导出时的节点，不包含机场刷新任务。若只需要标准 sing-box JSON 请选择「导出配置」，其中动态组转为手动选择器。
 
-Smart 根据实际连接的首次响应、近期失败和站点偏好选择节点。TCP 和 UDP 各自计分。已发送的请求不会被重放。动态组和下载测速使用仅回环监听的随机凭据代理通道。每次下载测速会通过选定的节点访问 Cloudflare，传输约 4 MiB。定时延迟测试会按策略访问 gstatic。按需开启。连接列表可能同时包含应用连接与内部转接。
+Smart 根据实际连接的首次响应、近期失败和站点偏好选择节点。TCP 和 UDP 各自计分。在 `infin-runtime-v1` 文件的 `plans` 数组里，Smart 组可以通过可选字段 `"priority": "Premium:0.9;Backup:1.3"` 按节点名称调整评分。匹配第一条 RE2 规则的正数系数，默认 1，越小越优先。该字段由工作台导出，勿添加到原生 sing-box 出站配置。
+
+- 只在 TCP 建连阶段并行尝试备用线路，最多两路同时建连，已发送的业务请求不会被重放。从收到首字节开始计时，TCP 连接累计转发满首个 1 MiB 后才产生下载样本。持续变慢时尝试其他成员，多条线路都慢时暂缓因此换线。
+- 可测的上游 TCP 节点使用带随机认证的本机转接通道，只允许连接该节点预先配置的地址和端口。读取本机到代理服务器的 TCP 计数器增量，约每 10 秒和结束时采样。重传影响随时间衰减。缺少计数器、桌面 TUN、QUIC、定制拨号及非系统 DNS 解析代理域名等情况跳过重传计分，详见[采集范围与评分条件](https://github.com/allexxex/infin/blob/v0.1.0-pre.2/功能对照.md#smart-如何选择节点)。
+- 运行方案的顶层 `probe` 控制定时测延迟。开启后通过组内节点访问 gstatic，Smart 超过 12 个节点时分批抽测。手动下载测速另外通过选定的节点访问 Cloudflare，每次约 4 MiB。连接列表可能同时包含应用连接与内部转接。启动后按需查看「策略组 → 动态策略实况」。
 
 远程规则集仅允许公网 HTTPS 的 JSON 和 SRS 资源，限制 16 MiB，不跟随重定向。启用 `--subscription-doh` 后，规则集域名也适用与订阅相同的模拟 DNS 处理方式。只有需要加载或刷新规则集时才会请求。
 

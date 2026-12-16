@@ -119,7 +119,9 @@ func TestIdentity(t *testing.T) {
 		t.Fatal(n, s)
 	}
 	_, s := invoke("help")
-	for _, term := range []string{"∞", "infin <命令>", "INFIN_CORE", "INFIN_CONFIG", "infin.service"} {
+	for _, term := range []string{"∞", "infin <命令>", "INFIN_CORE", "INFIN_CONFIG", "infin.service",
+		"Smart", "./infin-console --core ./sing-box --profile ./infin-runtime.json --check-profile",
+		"./infin-console --core ./sing-box --profile ./infin-runtime.json\n"} {
 		if !strings.Contains(s, term) {
 			t.Fatalf("missing help text %q", term)
 		}

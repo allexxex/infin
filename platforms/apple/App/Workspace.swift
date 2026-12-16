@@ -56,6 +56,7 @@ final class Workspace: ObservableObject {
         defer { busy = false }
         do {
             let data = try profile.runtimeConfig()
+            let smart = try profile.smartSettings()
             let target = manager ?? NETunnelProviderManager()
             let settings = NETunnelProviderProtocol()
             settings.providerBundleIdentifier = providerID
@@ -76,7 +77,8 @@ final class Workspace: ObservableObject {
                 throw Problem("系统未返回可用的 VPN 会话。")
             }
             // Do not persist the subscription address or node credentials in VPN preferences.
-            try session.startTunnel(options: ["runtime": data as NSData, "mode": profile.mode.rawValue as NSString])
+            try session.startTunnel(options: ["runtime": data as NSData, "mode": profile.mode.rawValue as NSString,
+                                              "smart": smart as NSData])
             observeStatus()
         } catch { notice = (error as? Problem)?.message ?? "启动失败。请确认 VPN 授权、签名和网络扩展可用。" }
     }
@@ -140,6 +142,7 @@ final class Workspace: ObservableObject {
             item.nodes = preview.nodes
             item.updated = Date()
             _ = try item.runtimeConfig()
+            _ = try item.smartSettings()
             try save(item)
         } catch {
             notice = (error as? Problem)?.message ?? "更新失败，原订阅已保留。"

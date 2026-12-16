@@ -21,6 +21,33 @@
   const nested=t=>t==='selector'||t==='urltest'
   const managed=t=>['fallback','load-balance','smart'].includes(t)
 
+  // Only check syntax in the editor. Never run a user expression on names
+  // with the browser's backtracking matcher. Go's RE2 compiler is authoritative.
+  function priority(raw=''){
+    requireValue(typeof raw==='string','Smart 权重需要填写文本')
+    raw=raw.trim()
+    if(!raw)return ''
+    requireValue(new TextEncoder().encode(raw).length<=4096,'Smart 权重最长 4096 字节')
+    const rules=raw.split(';')
+    requireValue(rules.length<=32,'Smart 权重最多 32 条')
+    rules.forEach((rule,i)=>{
+      const cut=rule.lastIndexOf(':'),pattern=rule.slice(0,cut).trim(),value=rule.slice(cut+1).trim()
+      const msg='Smart 权重第 '+(i+1)+' 条'
+      requireValue(cut>0&&pattern,msg+'需要节点名正则和系数，例如 Premium:0.9')
+      requireValue(/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(value)&&Number.isFinite(+value)&&+value>0,msg+'的系数必须是正数，例如 0.9')
+      // Translate common RE2-only constructs for an offline syntax check.
+      const syntax=pattern.replace(/\\Q.*?(?:\\E|$)|\\[pP]\{[^}]+\}|\\x\{[\da-fA-F]+\}|\\[0-7]{2,3}|\\./g,s=>{
+        requireValue(!/^\\(?:[1-9]|k)$/.test(s),msg+'不支持反向引用')
+        return 'x'
+      }).replace(/\[\[:\^?[a-z]+:\]\]/g,'x')
+        .replace(/\(\?[imsU-]+([:)])/g,(_,end)=>end===')'?'':'(?:')
+        .replace(/\(\?P?<[\w]+>/g,'(?:')
+      requireValue(!/\(\?(?:[!=]|<[!=])/.test(syntax),msg+'不支持前瞻或后顾断言')
+      try{new RegExp(syntax)}catch{throw new Error(msg+'的正则格式有误，请使用 RE2 语法')}
+    })
+    return raw
+  }
+
   // Compile a bounded regular expression to an NFA. Only one-character tests
   // reach RegExp, so an imported pattern cannot trigger recursive backtracking.
   function filterNodes(raw,tags){
@@ -126,7 +153,9 @@
         requireValue(Number.isInteger(g.tolerance)&&g.tolerance>=0&&g.tolerance<=10000,'切换容差应为 0 至 10000 毫秒的整数')
       }
       const outbounds=[...selected]
-      return {tag:g.tag,type:g.type,outbounds,default:g.type==='selector'&&g.default||outbounds[0],interval:g.interval,tolerance:g.tolerance}
+      const weight=priority(g.priority)
+      requireValue(!weight||g.type==='smart','只有 Smart 组支持节点权重')
+      return {tag:g.tag,type:g.type,outbounds,default:g.type==='selector'&&g.default||outbounds[0],interval:g.interval,tolerance:g.tolerance,...(weight?{priority:weight}:{})}
     }
     const visited=new Set()
     function visit(g,path=new Set()){
@@ -213,6 +242,25 @@
     return i
   }
   const note=s=>el('p','w-note',s)
+  function priorityField(raw){
+    const control=input('priority',raw)
+    control.placeholder='Premium:0.9;Backup:1.3'
+    control.spellcheck=false
+    control.autocomplete='off'
+    control.setAttribute('autocapitalize','off')
+    const hint=note('按节点名匹配 RE2 正则。用英文分号分隔，首条命中生效。系数越小越优先，未匹配时为 1。')
+    const error=el('p','w-error')
+    error.setAttribute('role','alert')
+    const box=el('div','ig-priority',field('Smart 节点权重（可选）',control),hint,error)
+    function validate(){
+      error.textContent=''
+      try{priority(control.value)}catch(e){error.textContent=e.message}
+      control.setAttribute('aria-invalid',String(!!error.textContent))
+      return !error.textContent
+    }
+    control.oninput=validate
+    return {box,control,validate}
+  }
   const actions=(...children)=>el('div','w-actions',...children)
   function view(groups=[],tags=[],onChange){
     const root=el('section','igroups w-block')
@@ -250,6 +298,7 @@
       interval.min='30';interval.max='86400'
       const tolerance=input('tolerance',g.tolerance??50,'number')
       tolerance.min='0';tolerance.max='10000'
+      const weight=priorityField(g.priority)
 
       const filterBox=input('pattern',g.filter??'')
       filterBox.placeholder='例如 ^(香港|日本)|SG\\d+'
@@ -277,6 +326,7 @@
         const chain=type.value==='chain'
         manual.hidden=type.value!=='selector'
         auto.hidden=chain||!manual.hidden
+        weight.box.hidden=type.value!=='smart'
         auto.querySelector('label:last-child').hidden=['fallback','load-balance'].includes(type.value)
         filterField.hidden=chain
         filtered.hidden=chain
@@ -294,7 +344,7 @@
         if(all.has(previous))pref.value=previous
         pref.disabled=!all.size
         summary.textContent=`已选 ${selected.size} · 共 ${all.size}`
-        details.textContent=chain?'按连接顺序添加节点，第一跳连接下一跳，最后一跳访问目标。':managed(type.value)?'由本机控制台定期检查并切换出口。导出的 JSON 仅保留手动选择器。':manual.hidden?'运行时将通过选中的节点定期访问 '+testURL+'，按延迟自动选择出口。':'手动选择与 URLTest 可互相嵌套。其他类型只能选择节点。'
+        details.textContent=chain?'按连接顺序添加节点，第一跳连接下一跳，最后一跳访问目标。':managed(type.value)?'由 infin 为新连接选择出口。定时探测跟随上方开关，单独导出的 sing-box JSON 仅保留手动选择器。':manual.hidden?'运行时将通过选中的节点定期访问 '+testURL+'，按延迟自动选择出口。':'手动选择与 URLTest 可互相嵌套。其他类型只能选择节点。'
         if(type.value==='fallback')details.textContent+=' 优先使用靠前的可用节点，正则匹配项排在勾选项之后。'
         order.replaceChildren()
         if(chain||type.value==='fallback'){
@@ -363,8 +413,10 @@
       filter()
       sync()
       const save=()=>{
+        if(type.value==='smart'&&!weight.validate()){weight.control.focus();return}
         const item={type:type.value,tag:name.value.trim(),outbounds:[...selected],default:pref.value,filter:type.value==='chain'?'':filterBox.value.trim(),
           interval:auto.hidden?180:interval.valueAsNumber,tolerance:auto.hidden||['fallback','load-balance'].includes(type.value)?50:tolerance.valueAsNumber}
+        if(type.value==='smart'&&weight.control.value.trim())item.priority=weight.control.value.trim()
         const next=groups.slice()
         if(index<0)next.push(item)
         else{
@@ -386,7 +438,7 @@
         el('div','ig-tools',search,summary,actions(button('全选匹配',()=>toggleMatches(true)),button('取消匹配',()=>toggleMatches(false)))),checks,order)
       if(missing.length)editor.append(el('p','ig-error',`有 ${missing.length} 个失效成员，保存时会移除。`,missing.slice(0,4).filter(t=>typeof t==='string').join('、')))
       if(index>=0)editor.append(note('改名后请检查引用原组名的路由规则。'))
-      editor.append(manual,auto,warning,actions(button('取消',close),button('保存策略组',save,'primary')))
+      editor.append(manual,auto,weight.box,warning,actions(button('取消',close),button('保存策略组',save,'primary')))
       for(const b of rows)b.disabled=true
       add.disabled=true
       name.focus()
@@ -411,7 +463,7 @@
     close()
     return root
   }
-  globalThis.InfinGroups=Object.freeze({build,view,plan})
+  globalThis.InfinGroups=Object.freeze({build,view,plan,priority,priorityField})
 })()
 
 

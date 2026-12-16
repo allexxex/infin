@@ -15,14 +15,15 @@ const snippet=(label,body,tools='')=>`<section class="w-block"><div class="w-tit
 const note=text=>`<p class="w-note">${esc(text)}</p>`
 const when=v=>v?new Date(v).toLocaleString('zh-CN',{hour12:false}):'从未更新'
 const parse=txt=>InfinCodec.parse(txt)
-const blank=()=>({schema:1,profiles:[],groups:[],policy:InfinPolicy.defaults(),picked:'',auto:false,dynamic:'',probe:false,interval:180,tolerance:50,mode:0,system:false})
+const blank=()=>({schema:1,profiles:[],groups:[],policy:InfinPolicy.defaults(),picked:'',auto:false,dynamic:'',priority:'',probe:false,interval:180,tolerance:50,mode:0,system:false})
 const dynamicLabels={smart:'Smart 智能选路',fallback:'按序故障转移','load-balance':'轮询负载均衡'}
 const rates=new Map()
 let strategyStats=[],speedLock=false
 function selectionPlan(m=model){
  const tags=list(m).map(x=>x.tag)
- const entries=InfinGroups.plan(m.groups,tags).map(({tag,type,outbounds,interval,tolerance})=>({tag,type,outbounds,interval,tolerance}))
- if(m.dynamic&&tags.length)entries.unshift({tag:'PROXY',type:m.dynamic,outbounds:tags,interval:m.interval,tolerance:m.tolerance})
+ const entries=InfinGroups.plan(m.groups,tags).map(({tag,type,outbounds,interval,tolerance,priority})=>({tag,type,outbounds,interval,tolerance,...(priority?{priority}:{})}))
+ const priority=m.dynamic==='smart'&&InfinGroups.priority(m.priority)
+ if(m.dynamic&&tags.length)entries.unshift({tag:'PROXY',type:m.dynamic,outbounds:tags,interval:m.interval,tolerance:m.tolerance,...(priority?{priority}:{})})
  if(entries.length>48||entries.some(x=>x.outbounds.length>1024))issue('最多使用 48 个动态组，每组最多 1024 个节点。可用筛选缩小范围。')
  return entries
 }
@@ -30,7 +31,24 @@ function statusPanel(){
  if(!stat.running)return note('启动动态策略后，这里会显示由本机测得的首包时间和失败次数。')
  if(!strategyStats.length)return note('当前运行配置未使用动态策略。')
  const statLine=m=>m.good||m.failed?(m.good?m.ms+' ms · ':'')+m.good+' 次成功 / '+m.failed+' 次失败'+(m.paused?' · 暂避':''):'等待样本'
- return strategyStats.map(g=>'<div class="w-monitor"><b>'+esc(g.tag)+' · '+esc(dynamicLabels[g.type])+'</b>'+note(g.type==='smart'?'已记住 '+g.sites+' 个站点与协议组合，按最近表现偏好稳定出口。':'只对新连接重新选路。')+g.members.map(n=>'<div class="w-split"><span class="w-grow">'+esc(n.name)+'</span><div><small>TCP　'+esc(statLine(n.tcp))+'</small><small>UDP　'+esc(statLine(n.udp))+'</small></div></div>').join('')+'</div>').join('')
+ return strategyStats.map(g=>{
+  const smart=g.type==='smart'
+  const summary=smart?['已记住 '+g.sites+' 个站点与协议组合']:['只对新连接重新选路']
+  if(g.probeCount>0)summary.push('上轮探测 '+g.probeCount+' / '+g.members.length)
+  if(smart&&g.slowSites>0)summary.push(g.slowSites+' 个站点尝试换线')
+  if(smart&&g.siteLimited>0)summary.push(g.siteLimited+' 个站点多线均慢')
+  const members=g.members.map(n=>{
+   const details=[]
+   if(smart){
+    if(n.priority&&n.priority!==1)details.push('权重 ×'+n.priority)
+    if(n.tcp.firstMiBMs>0)details.push('首 MiB '+n.tcp.firstMiBMs+' ms')
+    if(Number.isFinite(n.tcp.lossRatio))details.push('TCP 重传 '+(n.tcp.lossRatio*100).toFixed(2)+'%')
+    if(Number.isFinite(n.tcp.score)&&(n.tcp.good||n.tcp.failed))details.push('评分 '+Math.round(n.tcp.score)+' ms')
+   }
+   return '<div class="w-split"><span class="w-grow">'+esc(n.name)+'</span><div><small>TCP　'+esc(statLine(n.tcp))+'</small><small>UDP　'+esc(statLine(n.udp))+'</small>'+(details.length?'<small class="w-metrics">'+esc(details.join(' · '))+'</small>':'')+'</div></div>'
+  }).join('')
+  return '<div class="w-monitor"><b>'+esc(g.tag)+' · '+esc(dynamicLabels[g.type])+'</b>'+note(summary.join(' · '))+members+'</div>'
+ }).join('')
 }
 function checkBandwidth(items){
  if(!stat.running||dirty)issue('请先启动并应用当前配置。')
@@ -186,10 +204,14 @@ async function unlock(blob,password){
    })
   }
   next.dynamic??='';next.probe??=false;next.policy.ruleSets??=[]
+  next.priority=InfinGroups.priority(next.priority)
   ensure((next.dynamic===''||Object.hasOwn(dynamicLabels,next.dynamic))&&typeof next.probe==='boolean')
   next.groups??=[]
   ensure(Array.isArray(next.groups))
-  for(const group of next.groups)ensure(group&&typeof group.tag==='string'&&Array.isArray(group.outbounds)&&group.outbounds.every(n=>typeof n==='string')&&['selector','urltest','smart','fallback','load-balance','chain'].includes(group.type))
+  for(const group of next.groups){
+   ensure(group&&typeof group.tag==='string'&&Array.isArray(group.outbounds)&&group.outbounds.every(n=>typeof n==='string')&&['selector','urltest','smart','fallback','load-balance','chain'].includes(group.type))
+   ensure(!InfinGroups.priority(group.priority)||group.type==='smart')
+  }
   const policy=next.policy
   for(const [key,sample] of Object.entries(InfinPolicy.defaults()))ensure(typeof policy[key]===typeof sample)
   ensure(Array.isArray(policy.rules)&&policy.rules.every(r=>r&&typeof r.enabled==='boolean'&&typeof r.target==='string'&&typeof r.type==='string'&&typeof r.value==='string'))
@@ -403,9 +425,14 @@ function groupPage(){
  <label class="w-field"><span>默认节点</span><select name="picked">${list().map(r=>`<option ${r.tag===model.picked?'selected':''}>${esc(r.tag)}</option>`).join('')}</select></label>
  <div class="w-pair">${input('interval','检测间隔（秒）',model.interval,'type="number" min="30" max="86400" required')}
  ${input('tolerance','切换容差（毫秒）',model.tolerance,'type="number" min="0" max="10000" required')}</div>
+ <div id="smart-weight"></div>
  ${checked('probe','对 Smart、故障转移和轮询组定时测延迟',model.probe)}
- ${note('Smart 根据 TCP 和 UDP 的首次响应选择节点。同一站点优先保持原出口，偏好保留 1 小时，重启后清空。')}
- ${note('URLTest 和上方勾选的定时测试会通过节点访问 gstatic。Smart、故障转移和轮询由 infin 控制台执行，单独导出 sing-box JSON 时保留为手动选择组。')}
+ ${note('定时测试和 URLTest 会访问 gstatic。Smart 超过 12 个节点时分批复测，手动批量测试仍覆盖全部启用节点。')}
+ <details class="w-smart-explain"><summary tabindex="0">Smart 如何选路</summary>
+ ${note('分别记录 TCP 和 UDP 的首次响应，优先保持同一站点的出口。站点偏好约保留 1 小时，重启后清空。TCP 建连过慢时会提前尝试备用线路，已发送的请求不会重放。')}
+ ${note('Smart 记录 TCP 首个 MiB 的下载耗时。持续变慢时会为新连接尝试其他线路，若多条线路都慢，会降低对原节点的影响。只有取得上游 TCP 重传样本时才计入评分，分值越低越好。')}
+ </details>
+ ${note('迁移 Smart、故障转移和轮询请导出 infin 运行方案。单独导出 sing-box JSON 只保留手动选择组。')}
  <button class="work-btn primary">保存策略</button></form>`)
 }
 
@@ -526,11 +553,23 @@ function render(){
  const groups=$('#w-groups')
  if(groups)groups.replaceChildren(InfinGroups.view(model.groups,list().map(r=>r.tag),next=>{model.groups=next;markChanged('策略组已保存')}))
  if(target)target.replaceChildren(InfinPolicy.view(model.policy,['rules','dns','network'][tab-5],[...list(),...model.groups].map(r=>r.tag),next=>{model.policy=next;markChanged('已保存到工作区')}))
- if($('#strategy'))$('#strategy').onsubmit=e=>{
-  e.preventDefault()
-  const d=new FormData(e.currentTarget)
-  model.dynamic=Object.hasOwn(dynamicLabels,d.get('kind'))?d.get('kind'):'';model.probe=d.has('probe');model.auto=d.get('kind')==='auto';model.picked=d.get('picked')||''
-  model.interval=+d.get('interval');model.tolerance=+d.get('tolerance');markChanged('策略已保存')
+ const strategy=$('#strategy')
+ if(strategy){
+  const weight=InfinGroups.priorityField(model.priority)
+  $('#smart-weight').append(weight.box)
+  const kind=strategy.elements.kind
+  kind.onchange=()=>{weight.box.hidden=kind.value!=='smart'}
+  kind.onchange()
+  strategy.onsubmit=e=>{
+   e.preventDefault()
+   const d=new FormData(e.currentTarget)
+   if(kind.value==='smart'){
+    if(!weight.validate()){weight.control.focus();return}
+    model.priority=weight.control.value.trim()
+   }
+   model.dynamic=Object.hasOwn(dynamicLabels,d.get('kind'))?d.get('kind'):'';model.probe=d.has('probe');model.auto=d.get('kind')==='auto';model.picked=d.get('picked')||''
+   model.interval=+d.get('interval');model.tolerance=+d.get('tolerance');markChanged('策略已保存')
+  }
  }
  if($('#conn-filter'))$('#conn-filter').oninput=e=>{connectionFilter=e.target.value;$('#w-conns').innerHTML=connectionRows()}
  if($('#node-filter')){
@@ -591,7 +630,7 @@ async function apply(kind){
    const result=await api(kind,{config,plans,probe,allowTun:hasTun,allowSystemProxy:sys})
    if(kind==='start'){
     resetRuntime();stat=result;runKey=String(stat.pid);dirty=false
-    try{dirty=JSON.stringify(config)!==JSON.stringify(currentModel())}catch{dirty=true}
+    try{dirty=probe!==model.probe||JSON.stringify(plans)!==JSON.stringify(selectionPlan())||JSON.stringify(config)!==JSON.stringify(currentModel())}catch{dirty=true}
    }
    say(kind==='check'?'sing-box 配置校验通过':'内核已启动并应用配置')
    render()

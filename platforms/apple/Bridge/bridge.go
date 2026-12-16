@@ -37,13 +37,13 @@ var _ box.PlatformInterface = apple{}
 
 // Start is called only after NEPacketTunnelNetworkSettings have succeeded.
 // Numeric failure codes prevent configuration fragments from reaching logs.
-func Start(folder, config, mode string) int32 {
+func Start(folder, config, mode, smartSettings string) int32 {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
 	if command != nil || !filepath.IsAbs(folder) {
 		return 1
 	}
-	config, relay, err := prepare(config, mode)
+	config, relay, err := prepare(config, mode, smartSettings)
 	if err != nil {
 		return 3
 	}
@@ -78,6 +78,9 @@ func Start(folder, config, mode string) int32 {
 	}
 	command = svc
 	activePool = relay
+	if relay != nil {
+		relay.startNativeProbes()
+	}
 	return 0
 }
 

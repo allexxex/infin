@@ -80,7 +80,10 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 	m["inbounds"] = append(arr(m["inbounds"]), map[string]any{"type": "socks", "tag": tag, "listen": "127.0.0.1", "listen_port": l.Addr().(*net.TCPAddr).Port, "users": users})
 	for _, pl := range plans {
 		sel, ok := selectors[pl.Tag]
-		if !ok || len(pl.Outbounds) == 0 || len(pl.Outbounds) > 1024 || pl.Tolerance < 0 || pl.Tolerance > 10000 || pl.Interval < 0 || pl.Interval > 86400 {
+		if err := validatePriority(pl.Priority); err != nil {
+			return err
+		}
+		if (pl.Priority != "" && pl.Type != "smart") || !ok || len(pl.Outbounds) == 0 || len(pl.Outbounds) > 1024 || pl.Tolerance < 0 || pl.Tolerance > 10000 || pl.Interval < 0 || pl.Interval > 86400 {
 			return badPlan
 		}
 		if pl.Type != "smart" && pl.Type != "fallback" && pl.Type != "load-balance" {
@@ -110,7 +113,7 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 			}
 		}
 	}
-	return nil
+	return p.configureTelemetry(m, nodes)
 }
 
 var badSOCKS = errors.New("本机策略通道握手未通过")
@@ -180,6 +183,8 @@ func (p *pool) dial(ctx context.Context, node string, cmd byte, dst []byte) (net
 	if err != nil {
 		return nil, nil, err
 	}
+	stopCancel := context.AfterFunc(ctx, func() { c.Close() })
+	defer stopCancel()
 	done := false
 	defer func() {
 		if !done {
@@ -208,6 +213,9 @@ func (p *pool) dial(ctx context.Context, node string, cmd byte, dst []byte) (net
 		return nil, nil, err
 	}
 	c.SetDeadline(time.Time{})
+	if !stopCancel() {
+		return nil, nil, ctx.Err()
+	}
 	done = true
 	return c, bound, nil
 }
@@ -285,44 +293,44 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 		return
 	}
 	site := service(host)
-	until := time.Now().Add(12 * time.Second)
-	for _, node := range e.order("tcp", site) {
-		if time.Now().After(until) || p.ctx.Err() != nil {
-			break
-		}
-		start := time.Now()
-		upstream, _, err := p.dial(p.ctx, node, 1, dst)
-		if err != nil {
-			e.record("tcp", site, node, 0, false)
-			continue
-		}
-		defer upstream.Close()
-		end := context.AfterFunc(p.ctx, func() { upstream.Close() })
-		defer end()
-		if _, err = c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0}); err != nil {
-			return
-		}
-		go func() {
-			io.Copy(upstream, c)
-			if t, ok := upstream.(*net.TCPConn); ok {
-				t.CloseWrite()
-			}
-			upstream.SetReadDeadline(time.Now().Add(20 * time.Second))
-		}()
-		buf := make([]byte, 16384)
-		n, err := upstream.Read(buf)
-		if p.ctx.Err() == nil {
-			e.record("tcp", site, node, time.Since(start), n > 0)
-		}
-		if n > 0 {
-			if _, werr := c.Write(buf[:n]); werr != nil {
-				return
-			}
-		}
-		if err == nil {
-			io.Copy(c, upstream)
-		}
+	winner, ok := chooseConnection(p.ctx, e, site, func(ctx context.Context, node string) (net.Conn, error) {
+		conn, _, err := p.dial(ctx, node, 1, dst)
+		return conn, err
+	})
+	if !ok {
+		c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
-	c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
+	upstream, node := winner.conn, winner.node
+	defer upstream.Close()
+	end := context.AfterFunc(p.ctx, func() { upstream.Close() })
+	defer end()
+	if _, err = c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0}); err != nil {
+		return
+	}
+	go func() {
+		io.Copy(upstream, c)
+		if t, ok := upstream.(*net.TCPConn); ok {
+			t.CloseWrite()
+		}
+		upstream.SetReadDeadline(time.Now().Add(20 * time.Second))
+	}()
+	buf := make([]byte, 16384)
+	n, _ := upstream.Read(buf)
+	now := time.Now()
+	if p.ctx.Err() == nil {
+		e.record("tcp", site, node, now.Sub(winner.start), n > 0)
+	}
+	if n == 0 {
+		return
+	}
+	var sample func(time.Duration)
+	if e.plan.Type == "smart" {
+		sample = func(elapsed time.Duration) {
+			if p.ctx.Err() == nil {
+				e.recordTransfer(site, node, elapsed)
+			}
+		}
+	}
+	forwardResponse(c, upstream, buf[:n], now, sample)
 }

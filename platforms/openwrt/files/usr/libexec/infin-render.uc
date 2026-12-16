@@ -32,11 +32,13 @@ function verify(v) {
     }
 }
 let plans=[];
+let probe=false;
 if (type(cfg)=='object' && exists(cfg,'format')) {
     need(cfg.format=='infin-runtime-v1','Unknown runtime profile format');
     for (let k in keys(cfg))
         need(index(['format','config','plans','probe'],k)>=0,'Unsupported runtime field');
-    need(!exists(cfg,'probe') || cfg.probe===false,'Disable automatic group latency probes before exporting');
+    need(!exists(cfg,'probe') || cfg.probe===true || cfg.probe===false,'Invalid probe setting');
+    probe=cfg.probe===true;
     need(type(cfg.plans)=='array' && length(cfg.plans)<=48,'Invalid group plan list');
     plans=cfg.plans;
     cfg=cfg.config;
@@ -56,8 +58,10 @@ let seen={};
 for (let p in plans) {
     need(type(p)=='object' && type(p.tag)=='string' && !seen[p.tag],'Missing or duplicate group');
     for (let k in keys(p))
-        need(index(['type','tag','outbounds','interval','tolerance'],k)>=0,'Unsupported group field');
+        need(index(['type','tag','outbounds','interval','tolerance','priority'],k)>=0,'Unsupported group field');
     need(index(['smart','fallback','load-balance'],p.type)>=0,'Invalid dynamic policy');
+    if (exists(p,'priority'))
+        need(type(p.priority)=='string' && length(p.priority)<=4096 && (p.type=='smart'||!length(p.priority)),'Invalid Smart priority expression');
     need(type(p.interval)=='int' && p.interval>=30 && p.interval<=86400,'Invalid interval');
     need(type(p.tolerance)=='int' && p.tolerance>=0 && p.tolerance<=10000,'Invalid tolerance');
     let ob=targets[p.tag];
@@ -103,7 +107,10 @@ route.rules=rules;
 cfg.inbounds=[inbound];
 cfg.route=route;
 cfg.log={level:'warn'};
-if (length(plans)) cfg.infin_plans=plans;
+if (length(plans)) {
+    cfg.infin_plans=plans;
+    cfg.infin_probe=probe;
+}
 verify(cfg);
 print(length(plans) ? 'dynamic\n' : 'native\n');
 printf('%J\n',cfg);

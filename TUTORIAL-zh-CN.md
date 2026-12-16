@@ -1,5 +1,7 @@
 # infin 预发布版安装与使用
 
+[下载 v0.1.0-pre.2 和查看本轮验收结果](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.2) · [SHA-256 校验清单](https://github.com/allexxex/infin/releases/download/v0.1.0-pre.2/SHA256SUMS.txt)
+
 首次试用请按平台选择一个入口。Windows x64 推荐托盘版，Android 架构不确定时选通用 APK。OpenWrt 的动态策略需要另加一个组件。下载后请按本次发布的 SHA-256 清单核对文件。预发布版请先备份现有配置，初次测试保持系统代理和 TUN 关闭。
 
 ## Windows、macOS 和桌面 Linux
@@ -43,6 +45,19 @@ chmod +x ./infin-console
 5. 在「订阅管理 → 编辑」设置刷新间隔，填 0 关闭。定时刷新需要控制台页面打开、工作区已解锁。节点有变化时点击「应用更改」，重启会短暂断开已有连接。
 
 「配置文件 → 导出运行方案」生成 `infin-runtime.json`，保留 Smart、故障转移及轮询。「导出配置」生成标准 `infin-config.json`，上述动态组会变成手动选择器。两者均含明文凭据，均不含订阅刷新任务。请勿公开文件、二维码或完整订阅地址。
+
+## 设置 Smart 智能选路
+
+**桌面和 Android 工作台**可按以下步骤设置。首次使用保留默认值即可。
+
+1. 在「策略组 → PROXY · 默认策略 → 选择方式」选择「Smart 智能选路」。如果只想让部分站点使用 Smart，在下方「独立策略组」添加一个 Smart 组，勾选成员，再到「路由规则」把对应站点交给该组。
+2. 可选填「Smart 节点权重」。例如 `Premium:0.9;Backup:1.3` 会优先考虑名称中含 Premium 的节点。使用 RE2 正则，按顺序取第一条匹配，系数必须大于 0。越小越优先，未匹配时为 1。用英文分号分开多条规则，最多 32 条、总长不超过 4096 字节。留空即可只按表现选择。
+3. 按需勾选「对 Smart、故障转移和轮询组定时测延迟」。保存策略，再启动或应用更改。探测通过成员访问 `www.gstatic.com`，会消耗流量。Smart 每轮最多复测 12 个节点，优先覆盖常用和最久未测的节点。手动「批量测延迟」仍测试全部启用节点。
+4. 使用应用访问同一站点，在「策略组 → 动态策略实况」查看成功、失败、暂避、TCP 评分与最近的首 MiB 耗时。TCP 评分越低越好。没有足够的响应数据或操作系统未提供上游统计时，相关指标不会显示。
+
+**怎样判断换线是否正常？** TCP 建连过慢时，Smart 会提前尝试备用线路，只向胜出的线路转发请求。已经发送的数据不会重放。下载时，Smart 从收到首字节起记录首个 1 MiB 的传输时间。某个站点反复比过去慢很多时，后续新连接会尝试其他节点。若另一条线路也同样慢，Smart 会暂停按此原因换线。已有下载不会中途转移。
+
+**为什么没有重传率？** 只在支持的 TCP 节点上统计设备到代理服务器的重传。桌面 TUN、QUIC、使用自定义 DNS 解析代理服务器域名等路径会跳过这项统计。没有样本时，其余选路逻辑仍可用。[查看计分细节与适用条件](功能对照.md#smart-如何选择节点)。
 
 ## 无桌面的 Linux
 
@@ -89,16 +104,18 @@ open Infin.xcodeproj
 
 按包内 README 修改 `INFIN_BASE_ID`，为应用及扩展配置同一开发团队的签名和 Packet Tunnel 权限。iPhone、iPad 选择 `Infin`，Apple TV 选择 `InfinTV`，在已配对的真机运行后导入订阅。
 
+选择 Smart 后，在「分流与更新 → Smart 智能选择」可按原节点名称填写权重，或开启「每 5 分钟测延迟」。只有 VPN 连接期间才会定时探测。Apple 多节点策略最多使用 64 个节点。此处说明源码中的功能，实际 VPN 启动与转发仍待真机验收。
+
 ## OpenWrt 软路由
 
-适用采用 opkg 的 OpenWrt 24.10。安装外部 `/usr/bin/sing-box` 1.14.x，将 `infin-router_0.1.0-1_all.ipk` 上传至路由器的 `/tmp/`。
+适用采用 opkg 的 OpenWrt 24.10。安装外部 `/usr/bin/sing-box` 1.14.x，将 `infin-router_0.1.0-2_all.ipk` 上传至路由器的 `/tmp/`。
 
 ```sh
-opkg install /tmp/infin-router_0.1.0-1_all.ipk
+opkg install /tmp/infin-router_0.1.0-2_all.ipk
 /etc/init.d/rpcd reload
 ```
 
-使用 Smart、故障转移或轮询时，另选 `infin-router-core-linux-amd64.tar.gz`、`infin-router-core-linux-arm64.tar.gz` 或 `infin-router-core-linux-armv7.tar.gz`。解压后将 `infin-router-core` 放到 `/usr/bin/`，执行 `chmod 755 /usr/bin/infin-router-core`。在桌面关闭动态组「定时测延迟」，再导出运行方案。路由器不支持远程规则集。
+使用 Smart、故障转移或轮询时，另选同一预览版的 `infin-router-core-linux-amd64.tar.gz`、`infin-router-core-linux-arm64.tar.gz` 或 `infin-router-core-linux-armv7.tar.gz`。解压后将 `infin-router-core` 放到 `/usr/bin/`，执行 `chmod 755 /usr/bin/infin-router-core`。在工作台设好权重和可选的定时测延迟，再导出运行方案。勾选后，路由器启动策略时会通过节点访问 `www.gstatic.com`，需要正确的系统时间和可用的 CA 证书。路由器不支持远程规则集。
 
 在 LuCI「服务 → infin」校验并导入 JSON，检查配置后启动。没有 LuCI 时可执行下列命令，普通配置请替换文件名。
 
@@ -113,4 +130,4 @@ infin-router status
 
 ## 预览版验证范围
 
-Windows x64、隔离的 Linux x86_64 与 OpenWrt 24.10.5 x86_64 虚拟机已进行本地验证。macOS 菜单栏、Linux 图形托盘、ARM 设备、移动端和电视仍需实机验证。Android 采用预览签名，Apple 源码尚未完成 Xcode 构建和真机验收。网页中的设备设计预览使用示例数据。
+此前已在 Windows x64、隔离的 Linux x86_64 与 OpenWrt 24.10.5 x86_64 虚拟机进行本地验证。各平台本轮实测与待验项目见 [pre.2 发布说明](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.2)。macOS 菜单栏、Linux 图形托盘、ARM 设备、移动端和电视仍需实机验证。Android 采用预览签名，Apple 源码尚未完成 Xcode 构建和真机验收。网页中的设备设计预览使用示例数据。

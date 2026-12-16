@@ -25,7 +25,7 @@ cat > "$app/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>infin</string>
 <key>CFBundleIconFile</key><string>infin.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
@@ -33,7 +33,7 @@ cat > "$app/Info.plist" <<'PLIST'
 PLIST
 plutil -lint "$app/Info.plist"
 for arch in $archs; do
-    xcrun swiftc -parse-as-library -swift-version 5 -O -target "$arch-apple-macosx13.0" +        Menu.swift -framework AppKit -framework ServiceManagement -o "$work/infin-$arch"
+    xcrun swiftc -parse-as-library -swift-version 5 -O -target "$arch-apple-macosx13.0" Menu.swift -framework AppKit -framework ServiceManagement -o "$work/infin-$arch"
 done
 case "$archs" in
     arm64|x86_64) cp "$work/infin-$archs" "$app/MacOS/infin" ;;

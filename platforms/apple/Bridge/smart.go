@@ -6,7 +6,9 @@ import (
 	"math"
 	"net"
 
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,27 +24,101 @@ type groupPlan struct {
 	Outbounds []string
 	Interval  int
 	Tolerance int
+	Priority  string
 }
+
+type priorityRule struct {
+	name   *regexp.Regexp
+	factor float64
+}
+
+var priorityNumber = regexp.MustCompile(`^([0-9]+(\.[0-9]+)?|\.[0-9]+)$`)
+var badPriority = errors.New("Smart 优先级须为 正则:正数，分号分隔，最多 32 条、4096 字节")
+
+// The last colon separates the factor; patterns can include colons or (?i:...).
+// Resolve matches at configuration time, never on the connection path.
+func parsePriority(raw string) ([]priorityRule, error) {
+	if len(raw) > 4096 || strings.Count(raw, ";") >= 32 {
+		return nil, badPriority
+	}
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var rules []priorityRule
+	for _, field := range strings.Split(raw, ";") {
+		i := strings.LastIndexByte(field, ':')
+		if i < 1 {
+			return nil, badPriority
+		}
+		pattern, number := strings.TrimSpace(field[:i]), strings.TrimSpace(field[i+1:])
+		if pattern == "" || !priorityNumber.MatchString(number) {
+			return nil, badPriority
+		}
+		factor, err := strconv.ParseFloat(number, 64)
+		if err != nil || !(factor > 0) || math.IsInf(factor, 0) {
+			return nil, badPriority
+		}
+		name, err := regexp.Compile(pattern)
+		if err != nil {
+			return nil, badPriority
+		}
+		rules = append(rules, priorityRule{name, factor})
+	}
+	return rules, nil
+}
+func validatePriority(raw string) error {
+	_, err := parsePriority(raw)
+	return err
+}
+func priorityFor(rules []priorityRule, node string) float64 {
+	for _, rule := range rules {
+		if rule.name.MatchString(node) {
+			return rule.factor
+		}
+	}
+	return 1
+}
+
 type measure struct {
 	Ms                float64
 	Good, Bad, Streak int
 	Last, Blocked     time.Time
+	LossRatio         float64
+	LossAt            time.Time
+	FirstMiB          time.Duration
+	Used, LastProbe   uint64
 }
 type affinity struct {
-	Member string
-	Until  time.Time
-	Failed map[string]time.Time
+	Member    string
+	Until     time.Time
+	Failed    map[string]time.Time
+	Late      string
+	LateUntil time.Time
 }
 type engine struct {
-	plan    groupPlan
-	mu      sync.Mutex
-	samples map[string]*measure
-	sites   map[string]*affinity
-	next    int
+	plan       groupPlan
+	mu         sync.Mutex
+	samples    map[string]*measure
+	sites      map[string]*affinity
+	next       int
+	priority   map[string]float64
+	handshake  map[string]time.Duration
+	transfers  map[string]*transferHistory
+	round      uint64
+	probeCount int
 }
 
 func newEngine(p groupPlan) *engine {
-	return &engine{plan: p, samples: map[string]*measure{}, sites: map[string]*affinity{}}
+	e := &engine{
+		plan: p, samples: map[string]*measure{}, sites: map[string]*affinity{},
+		priority: map[string]float64{}, handshake: map[string]time.Duration{},
+		transfers: map[string]*transferHistory{},
+	}
+	rules, _ := parsePriority(p.Priority) // Already validated by pool.configure.
+	for _, name := range p.Outbounds {
+		e.priority[name] = priorityFor(rules, name)
+	}
+	return e
 }
 func service(host string) string {
 	h := strings.TrimSuffix(strings.ToLower(host), ".")
@@ -69,27 +145,68 @@ func (e *engine) metric(netw, name string) *measure {
 	}
 	return e.samples[k]
 }
-func (m *measure) loss(now time.Time) float64 {
+func (m *measure) recency(now time.Time) float64 {
 	if m.Last.IsZero() {
 		return 0
 	}
 	return math.Exp(-now.Sub(m.Last).Seconds() / 240)
 }
-func (m *measure) score(now time.Time) float64 {
-	weight := m.loss(now)
+func (m *measure) delayScore(now time.Time) float64 {
+	weight := m.recency(now)
 	baseline := 350.
 	if m.Ms > 0 {
 		baseline += (m.Ms - 350) * weight
 	}
 	return baseline + weight*math.Min(2400, 650*float64(m.Streak))
 }
+func (e *engine) score(netw, node string, now time.Time) float64 {
+	m := e.metric(netw, node)
+	ms := m.delayScore(now)
+	if netw == "udp" && m.Last.IsZero() {
+		// An untested UDP path can borrow latency, not TCP retransmissions.
+		ms = e.metric("tcp", node).delayScore(now)
+	}
+	if netw == "tcp" && !m.LossAt.IsZero() {
+		// One percent observed retransmission adds 50 ms. Stale observations
+		// fade even when no fresh traffic is routed to this exit.
+		ms += 5000 * m.LossRatio * math.Exp(-now.Sub(m.LossAt).Seconds()/240)
+	}
+	return math.Min(math.MaxFloat64/2, ms*e.priority[node])
+}
+func (e *engine) recordLoss(node string, ratio float64) {
+	if e.plan.Type != "smart" || math.IsNaN(ratio) || ratio < 0 || ratio > 1 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m := e.metric("tcp", node)
+	m.LossRatio, m.LossAt = ratio, time.Now()
+}
+
+// A late handshake is not a failed request. Prefer the winner briefly for
+// this destination only, without disabling the old route for other sites.
+func (e *engine) lostRace(site, node string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if a := e.sites["tcp:"+site]; a != nil && site != "" {
+		a.Late, a.LateUntil = node, time.Now().Add(30*time.Second)
+		if a.Member == node {
+			a.Member = ""
+		}
+	}
+}
+
 func (e *engine) record(netw, site, node string, elapsed time.Duration, ok bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := time.Now()
 	s := e.metric(netw, node)
 	k := netw + ":" + site
-	a := e.sites[k]
+	var a *affinity
+	if site != "" {
+		a = e.sites[k]
+		s.Used++
+	}
 	if !ok {
 		s.Bad++
 		s.Streak++
@@ -103,7 +220,7 @@ func (e *engine) record(netw, site, node string, elapsed time.Duration, ok bool)
 		}
 	} else {
 		ms := max(1., float64(elapsed.Microseconds())/1000)
-		w := 0.80 * s.loss(now)
+		w := 0.80 * s.recency(now)
 		if s.Good == 0 {
 			w = 0
 		}
@@ -120,6 +237,110 @@ func (e *engine) record(netw, site, node string, elapsed time.Duration, ok bool)
 		}
 	}
 	s.Last = now
+}
+
+// Retain hourly minima over the past day, independent of the one-hour
+// affinity. Check individual timestamps too, so a stale fast result never
+// penalizes a site after the window expires. No payload or URL is retained.
+type transferBest struct {
+	at      int64
+	elapsed time.Duration
+}
+type transferHistory struct {
+	best                                   [25]transferBest
+	last                                   time.Time
+	suspect, avoid                         string
+	suspectUntil, avoidUntil, limitedUntil time.Time
+	reference                              time.Duration
+}
+
+func (h *transferHistory) observe(now time.Time, elapsed time.Duration) time.Duration {
+	h.last = now
+	sec := now.Unix()
+	b := &h.best[sec/3600%int64(len(h.best))]
+	if b.elapsed == 0 || b.at/3600 != sec/3600 || elapsed <= b.elapsed {
+		*b = transferBest{sec, elapsed}
+	}
+	best := elapsed
+	for _, sample := range h.best {
+		if sample.at > sec-86400 && sample.elapsed > 0 && sample.elapsed < best {
+			best = sample.elapsed
+		}
+	}
+	return best
+}
+
+func (e *engine) recordTransfer(site, node string, elapsed time.Duration) {
+	if e.plan.Type != "smart" || site == "" || elapsed <= 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := time.Now()
+	e.metric("tcp", node).FirstMiB = elapsed
+	h := e.transfers[site]
+	if h == nil {
+		if len(e.transfers) >= 4096 {
+			// Evict expired data first. Bound memory even under a stream of
+			// unique hosts, including on phones and routers.
+			for name, v := range e.transfers {
+				if now.Sub(v.last) >= 24*time.Hour {
+					delete(e.transfers, name)
+				}
+			}
+			if len(e.transfers) >= 4096 {
+				for name := range e.transfers {
+					delete(e.transfers, name)
+					break
+				}
+			}
+		}
+		h = &transferHistory{}
+		e.transfers[site] = h
+	}
+	best := h.observe(now, elapsed)
+	slow := elapsed/3 >= best && elapsed-best >= 200*time.Millisecond
+	if h.limitedUntil.After(now) {
+		if !slow {
+			h.limitedUntil = time.Time{}
+		}
+		return
+	}
+	if h.avoidUntil.After(now) {
+		if node == h.avoid {
+			// An older stream can finish after we start trying the backup.
+			if !slow {
+				h.avoid = ""
+				h.avoidUntil = time.Time{}
+			}
+			return
+		}
+		if slow && h.reference > 0 && elapsed >= h.reference-h.reference/3 {
+			// A second exit is similarly slow. Release the original one and
+			// stop chasing exits until the site recovers or the pause ends.
+			h.avoid, h.avoidUntil = "", time.Time{}
+			h.limitedUntil = now.Add(10 * time.Minute)
+			if a := e.sites["tcp:"+site]; a != nil {
+				a.Member = ""
+			}
+		} else {
+			// The independent comparison found a better path. Late responses
+			// on other flows cannot retroactively undo that comparison.
+			h.reference = 0
+		}
+		return
+	}
+	if !slow {
+		h.suspect = ""
+		return
+	}
+	if h.suspect == node && h.suspectUntil.After(now) {
+		h.suspect = ""
+		h.avoid, h.avoidUntil = node, now.Add(10*time.Minute)
+		h.reference = elapsed
+	} else {
+		h.suspect, h.suspectUntil = node, now.Add(10*time.Minute)
+	}
 }
 
 // Only new flows can change exits. Never replay payloads after a successful
@@ -154,24 +375,37 @@ func (e *engine) order(netw, site string) []string {
 		a = &affinity{Until: now.Add(time.Hour), Failed: map[string]time.Time{}}
 		e.sites[k] = a
 	}
-	impaired := func(tag string) bool {
-		return e.metric(netw, tag).Blocked.After(now) || (smart && a.Failed[tag].After(now))
+	// Resolve each candidate once. Fast sorting must not repeatedly compute
+	// exponentials for every comparison in large groups.
+	type rank struct {
+		level int
+		score float64
 	}
-	score := func(tag string) float64 {
-		m := e.metric(netw, tag)
-		if netw == "udp" && m.Last.IsZero() {
-			return e.metric("tcp", tag).score(now)
+	ranks := make(map[string]rank, len(out))
+	h := e.transfers[site]
+	for _, tag := range out {
+		var r rank
+		if e.metric(netw, tag).Blocked.After(now) || (smart && a.Failed[tag].After(now)) {
+			r.level = 2
+		} else if smart && netw == "tcp" && ((a.Late == tag && a.LateUntil.After(now)) ||
+			(h != nil && h.avoid == tag && h.avoidUntil.After(now))) {
+			// A usable slow path still outranks a broken path.
+			r.level = 1
 		}
-		return m.score(now)
+		if smart {
+			r.score = e.score(netw, tag, now)
+		}
+		ranks[tag] = r
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		if impaired(out[i]) != impaired(out[j]) {
-			return !impaired(out[i])
+		x, y := ranks[out[i]], ranks[out[j]]
+		if x.level != y.level {
+			return x.level < y.level
 		}
-		return smart && score(out[i]) < score(out[j])
+		return x.score < y.score
 	})
 	if smart {
-		if a.Member != "" && !impaired(a.Member) && score(a.Member) <= score(out[0])*1.2+float64(e.plan.Tolerance) {
+		if prior, exists := ranks[a.Member]; exists && prior.level == 0 && prior.score <= ranks[out[0]].score*1.2+float64(e.plan.Tolerance) {
 			for i, v := range out {
 				if v == a.Member {
 					copy(out[1:i+1], out[:i])
@@ -184,16 +418,60 @@ func (e *engine) order(netw, site string) []string {
 	}
 	return out
 }
+
+// Automatic probes sample a bounded mix. Real traffic contributes to recent
+// use; probes themselves never make a route popular. The oldest half cycles
+// even if every new connection uses the same exits. Manual tests bypass this.
+func (e *engine) probeNodes() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := append([]string(nil), e.plan.Outbounds...)
+	if e.plan.Type == "smart" && len(out) > 12 {
+		type activity struct{ used, last uint64 }
+		stats := make(map[string]activity, len(out))
+		for _, name := range out {
+			tcp, udp := e.metric("tcp", name), e.metric("udp", name)
+			stats[name] = activity{tcp.Used + udp.Used, tcp.LastProbe}
+			tcp.Used /= 2
+			udp.Used /= 2
+		}
+		sort.SliceStable(out, func(i, j int) bool { return stats[out[i]].used > stats[out[j]].used })
+		hot := 0
+		for hot < 6 && stats[out[hot]].used > 0 {
+			hot++
+		}
+		cold := out[hot:]
+		sort.SliceStable(cold, func(i, j int) bool { return stats[cold[i]].last < stats[cold[j]].last })
+		out = out[:12]
+		e.round++
+		for _, name := range out {
+			e.metric("tcp", name).LastProbe = e.round
+		}
+	}
+	e.probeCount = len(out)
+	return out
+}
+
 func (e *engine) snapshot() result {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := time.Now()
 	members := []result{}
 	for _, n := range e.plan.Outbounds {
-		row := result{"name": n}
+		row := result{"name": n, "priority": e.priority[n]}
 		for _, proto := range []string{"tcp", "udp"} {
 			m := e.metric(proto, n)
-			row[proto] = result{"ms": int(math.Round(m.Ms)), "good": m.Good, "failed": m.Bad, "paused": m.Blocked.After(now)}
+			values := result{"ms": int(math.Round(m.Ms)), "good": m.Good, "failed": m.Bad, "paused": m.Blocked.After(now)}
+			if e.plan.Type == "smart" {
+				values["score"] = math.Round(e.score(proto, n, now))
+				if proto == "tcp" {
+					values["firstMiBMs"] = m.FirstMiB.Milliseconds()
+					if !m.LossAt.IsZero() {
+						values["lossRatio"] = m.LossRatio
+					}
+				}
+			}
+			row[proto] = values
 		}
 		members = append(members, row)
 	}
@@ -203,7 +481,15 @@ func (e *engine) snapshot() result {
 			sites++
 		}
 	}
-	return result{"tag": e.plan.Tag, "type": e.plan.Type, "sites": sites, "members": members}
+	slow, limited := 0, 0
+	for _, h := range e.transfers {
+		if h.avoidUntil.After(now) {
+			slow++
+		}
+		if h.limitedUntil.After(now) {
+			limited++
+		}
+	}
+	return result{"tag": e.plan.Tag, "type": e.plan.Type, "sites": sites, "members": members, "probeCount": e.probeCount, "slowSites": slow, "siteLimited": limited}
 }
-
 var badPlan = errors.New("动态策略须引用同名手动选择组，成员只能是已启用的独立代理节点")

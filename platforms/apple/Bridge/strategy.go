@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"regexp"
+	"strings"
 )
 
 var domainName = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
@@ -59,9 +61,10 @@ func randomToken() string {
 // The app only supplies standard profiles. In particular, no SOCKS ingress,
 // control port, dispatch password or members of a second group are accepted.
 // The only bridge listeners are created below using per-session randomness.
-func prepare(config, mode string) (string, *pool, error) {
+func prepare(config, mode, smartSettings string) (string, *pool, error) {
 	var m map[string]any
-	if len(config) > 192*1024 || json.Unmarshal([]byte(config), &m) != nil {
+	if len(config) > 192*1024 || json.Unmarshal([]byte(config), &m) != nil ||
+		len(smartSettings) > 64*1024 || (mode != "smart" && smartSettings != "") {
 		return "", nil, badPlan
 	}
 	for k := range m {
@@ -143,10 +146,46 @@ func prepare(config, mode string) (string, *pool, error) {
 		return config, nil, nil
 	}
 	plan := groupPlan{Tag: final, Type: mode, Outbounds: members, Tolerance: 80}
+	var options struct {
+		Priority string   `json:"priority"`
+		Probe    bool     `json:"probe"`
+		Names    []string `json:"names"`
+	}
+	if smartSettings != "" {
+		d := json.NewDecoder(strings.NewReader(smartSettings))
+		d.DisallowUnknownFields()
+		if d.Decode(&options) != nil || d.Decode(new(any)) != io.EOF || len(options.Names) != count {
+			return "", nil, badPlan
+		}
+		for _, name := range options.Names {
+			if strings.TrimSpace(name) == "" {
+				return "", nil, badPlan
+			}
+		}
+		plan.Priority = options.Priority
+		if options.Probe {
+			plan.Interval = 300
+		}
+	}
+	rules, err := parsePriority(plan.Priority)
+	if err != nil {
+		return "", nil, badPlan
+	}
 	relay := newPool()
 	if err := relay.configure(m, []groupPlan{plan}); err != nil {
 		relay.cancel()
 		return "", nil, err
+	}
+	if len(options.Names) != 0 {
+		// Keep provider names private. Only the local scoring engine needs
+		// the original names, while libbox receives opaque edge-N tags.
+		engine := relay.engines[0]
+		engine.mu.Lock()
+		engine.priority = make(map[string]float64, len(members))
+		for i, member := range members {
+			engine.priority[member] = priorityFor(rules, options.Names[i])
+		}
+		engine.mu.Unlock()
 	}
 	data, err := json.Marshal(m)
 	if err != nil {

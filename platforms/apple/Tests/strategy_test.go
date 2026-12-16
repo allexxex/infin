@@ -169,7 +169,7 @@ func TestPolicySafety(t *testing.T) {
 	} {
 		cfg := sample("smart", []int{1, 2}, true)
 		alter(cfg)
-		if _, p, err := prepare(jsonText(cfg), "smart"); err == nil || p != nil {
+		if _, p, err := prepare(jsonText(cfg), "smart", ""); err == nil || p != nil {
 			t.Fatalf("accepted malformed input %d", i)
 		}
 	}
@@ -178,7 +178,7 @@ func TestProfiles(t *testing.T) {
 	for _, mode := range []string{"smart", "fallback", "load-balance", "manual", "urltest"} {
 		for _, via := range []bool{true, false} {
 			cfg := sample(mode, []int{12345, 12346}, via)
-			text, p, err := prepare(jsonText(cfg), mode)
+			text, p, err := prepare(jsonText(cfg), mode, "")
 			if err != nil {
 				t.Fatal(mode, err)
 			}
@@ -245,7 +245,7 @@ func TestLoopback(t *testing.T) {
 		t.Run(fmt.Sprintf("%s-denyA%v-denyB%v", tc.mode, tc.denyA, tc.denyB), func(t *testing.T) {
 			ports := []int{fixture(t, "A", tc.denyA), fixture(t, "B", tc.denyB)}
 			cfg := sample(tc.mode, ports, false)
-			text, p, err := prepare(jsonText(cfg), tc.mode)
+			text, p, err := prepare(jsonText(cfg), tc.mode, "")
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -250,6 +250,24 @@ struct PolicyView: View {
     var body: some View {
         List {
             Section("配置名称") { TextField("名称", text: $draft.label) }
+            if draft.mode == .smart {
+                Section("Smart 智能选择") {
+                    TextField("Premium:0.9;Backup:1.3", text: Binding(
+                        get: { draft.smartPriority ?? "" },
+                        set: { draft.smartPriority = $0 }
+                    ))
+                    #if os(iOS)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    Text("按原节点名称匹配，首条生效。正则和系数用英文冒号分开，系数越小越优先。留空为 1。最多 32 条，使用 RE2 兼容表达式。").font(.footnote)
+                    Toggle("每 5 分钟测延迟", isOn: Binding(
+                        get: { draft.smartProbe ?? false },
+                        set: { draft.smartProbe = $0 }
+                    ))
+                    Text("仅在 VPN 连接中通过节点访问 www.gstatic.com。超过 12 个节点时分批测试。测试会消耗少量流量。").font(.footnote)
+                }
+            }
             Section("分流") {
                 Toggle("局域网地址直连", isOn: $draft.bypassLAN)
                 TextField("直连域名，例如 example.org", text: $draft.directDomains)
@@ -276,6 +294,7 @@ struct PolicyView: View {
                     draft.label = draft.label.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !draft.label.isEmpty else { throw Problem("请填写配置名称。") }
                     _ = try draft.runtimeConfig()
+                    _ = try draft.smartSettings()
                     try store.save(draft)
                     dismiss()
                 } catch { errorMessage = (error as? Problem)?.message ?? "保存失败。" }

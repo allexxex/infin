@@ -48,7 +48,11 @@ return view.extend({
                     const data=JSON.parse(text)
                     const cfg=data.format==='infin-runtime-v1'?data.config:data
                     if(!cfg||!Array.isArray(cfg.outbounds))throw new Error('请选择 sing-box JSON 或 infin 运行方案。')
-                    if(data.probe===true)throw new Error('请关闭动态组定时测延迟并重新导出。')
+                    if(data.probe===true && data.plans?.length &&
+                       !window.confirm('此方案启用了定时测试。启动后会通过组内节点访问 www.gstatic.com，产生少量流量。继续导入吗？')){
+                        result.textContent='已取消导入，保留原配置。'
+                        return
+                    }
                     await fs.write('/etc/infin-router/pending.json',text,384)
                 }
                 const response=await fs.exec('/usr/bin/infin-router',[action])
@@ -65,7 +69,7 @@ return view.extend({
         return map.render().then(node=>E('div',{},[node,
             E('div',{class:'cbi-section'},[
                 E('h3',{},'导入与运行'),
-                E('p',{},'支持 sing-box JSON 或 infin 运行方案。Smart、故障转移和轮询需要安装 infin-router-core。请关闭动态组定时测延迟再导出。'),
+                E('p',{},'支持 sing-box JSON 或 infin 运行方案。Smart、故障转移和轮询需要同版本的 infin-router-core。在工作台设置 Smart 权重和定时测试后，导出运行方案并在这里导入。'),
                 E('p',{},'导入会替换保存的配置。原入站和日志设置将被替换，远程规则集不可用。凭据存放在路由器上，请仅从可信的 HTTPS 管理页操作。'),
                 E('div',{},[file,btn('校验并导入','upload')]),
                 E('p',{},[btn('检查配置','check'),btn('启动或重启','restart'),btn('停止','stop'),btn('刷新状态','status')]),result

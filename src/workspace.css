@@ -109,6 +109,13 @@
 .w-monitor>b{color:var(--blue);font-weight:600}
 .w-monitor .w-split small{display:block;letter-spacing:.02em}
 .w-monitor .w-split>.w-grow{font-weight:600}
+.w-monitor .w-split>div{max-width:100%;min-width:0}
+.w-monitor .w-split .w-metrics{color:var(--blue);line-height:1.6;max-width:33ch}
+.w-smart-explain{font-size:13px;margin:10px 0}
+.w-smart-explain summary{color:var(--blue);cursor:pointer;padding:5px 0}
+.ig-priority[hidden],.ig-priority .w-error:empty{display:none!important}
+.ig-priority .w-note,.ig-priority .w-error{font-size:12px;line-height:1.6;overflow-wrap:anywhere;margin:7px 0}
+.ig-priority input[aria-invalid=true]{border-color:#db414b}
 #w-stats{max-height:560px;overflow:auto}
 @media(max-width:1070px){.w-strategies{grid-template-columns:minmax(0,1fr)}#strategy{max-width:none}}
 @media(max-width:410px){.w-pair{grid-template-columns:minmax(0,1fr);gap:2px}}

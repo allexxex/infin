@@ -43,6 +43,11 @@ const usage = `∞  infin  ·  Linux 终端版
 
 路径也可用 INFIN_CORE 和 INFIN_CONFIG 指定，命令行参数优先。
 服务操作仅使用 infin.service 自身的启动参数。
+
+Smart 动态策略请用同包的 infin-console 载入工作台导出的运行方案。
+先校验，再运行。默认不启用系统代理或 TUN，无需桌面环境。
+  ./infin-console --core ./sing-box --profile ./infin-runtime.json --check-profile
+  ./infin-console --core ./sing-box --profile ./infin-runtime.json
 `
 
 type report struct {
