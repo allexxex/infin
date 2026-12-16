@@ -17,6 +17,11 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - name: Type-check iOS and tvOS clients
+        working-directory: platforms/apple
+        run: |
+          xcrun swiftc -swift-version 5 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -typecheck -target arm64-apple-ios17.0 App/*.swift Shared/Profile.swift
+          xcrun swiftc -swift-version 5 -sdk "$(xcrun --sdk appletvos --show-sdk-path)" -typecheck -target arm64-apple-tvos17.0 App/*.swift Shared/Profile.swift
       - name: Test Smart on Darwin
         run: |
           cd host
