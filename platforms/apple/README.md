@@ -1,6 +1,6 @@
 # infin · iPhone、iPad 与 Apple TV
 
-这是用于 iOS / iPadOS 17 及 tvOS 17 以上设备的原生 SwiftUI 源码包。解压后可在 Mac 上生成 Xcode 工程。当前交付不含已签名的 IPA、Apple 证书或预编译 XCFramework。上一版 iOS 与 tvOS 工程已通过 [GitHub Actions 无签名构建](https://github.com/allexxex/infin/actions/runs/49724930866)。尚未验证开发者签名、安装与真机接管。
+这是用于 iOS / iPadOS 17 及 tvOS 17 以上设备的原生 SwiftUI 源码包。解压后可在 Mac 上生成 Xcode 工程。当前交付不含已签名的 IPA、Apple 证书或预编译 XCFramework。本版 iOS 与 tvOS 工程已通过 [GitHub Actions 无签名构建](https://github.com/allexxex/infin/actions/runs/49730028679)。尚未验证开发者签名、安装与真机接管。
 
 ## 先了解设备差异
 
@@ -74,7 +74,7 @@ TCP 只在连接尚未确认前尝试其他出口，不重放已发送的业务�
 - 订阅输入上限 2 MiB，运行配置上限 192 KiB，本地编码后配置库上限 24 MiB。订阅刷新默认仅手动。开启周期后，仅在应用处于前台、VPN 断开且该配置为当前配置时补查。自动刷新遇到无法完整解析、TLS 校验关闭或手选节点消失时保留旧版本。
 - 没有启用常驻后台定时器、按需连接、静默重连、全局断网保护、远程管理端口或远程 shell。
 - 隧道使用 gVisor，提供 IPv4 和 IPv6 默认路由，并启用 [Apple 的 enforceRoutes](https://developer.apple.com/documentation/networkextension/nevpnprotocol/enforceroutes)。iPhone 和 iPad 的系统本地网络例外跟随「局域网地址直连」。引导 DNS 和主动设置的直连例外仍然直连，不承诺覆盖系统保留流量。扩展只有在 Libbox 成功打开 utun 并启动服务后才报告启动成功。
-- Windows 上已完成离线解析脚本、分平台 Swift 语法树、工程配置、Darwin/arm64 与 iOS/arm64 Go 适配包交叉编译（关闭 CGO）及 Objective-C 绑定生成。五种模式分别测试两种 DNS 路由，实际由扩展共用的 Go 策略层生成配置，均通过 1.14.9 配置检查。回环测试把 TUN 替换成本机 SOCKS 测试入口，验证 TCP、UDP、故障切换、轮询及无可用节点的行为。另验证原始节点名的权重映射，使用本地测试证书核验探测目标和 TLS，确认 204 成功且 200 与 302 不计成功。该检查不覆盖 Swift 类型、Apple SDK 链接、签名和设备上的网络行为。
+- Windows 上已完成离线解析脚本、分平台 Swift 语法树、工程配置、Darwin/arm64 与 iOS/arm64 Go 适配包交叉编译（关闭 CGO）及 Objective-C 绑定生成。五种模式分别测试两种 DNS 路由，实际由扩展共用的 Go 策略层生成配置，均通过 1.14.9 配置检查。回环测试把 TUN 替换成本机 SOCKS 测试入口，验证 TCP、UDP、故障切换、轮询及无可用节点的行为。另验证原始节点名的权重映射，使用本地测试证书核验探测目标和 TLS，确认 204 成功且 200 与 302 不计成功。本版在 Windows 上另用 Go 竞态检测重复运行两轮，覆盖临时固定、避开、撤销、选路日志、首测设置、非法请求及隧道停止后拒绝通信。另以模拟探测结果核验 16 个并发首请求共用同一轮、失败后重试、手测更新评分、固定到期和最近 80 条选路上限。这些本地检查不覆盖 Swift 类型、Apple SDK 链接、签名和设备上的网络行为。
 - 真机验收建议逐项测试首次授权和拒绝授权、切换 Wi-Fi 或蜂窝网络、IPv4/IPv6、DNS、断开后系统网络恢复、刷新失败保留原配置、设备重启后的加密库读取，以及 TV 遥控器完整焦点路径。
 
 ## 源码与许可
@@ -90,4 +90,3 @@ cp src/codec.js assets/js-yaml.min.js assets/js-yaml-LICENSE.txt platforms/apple
 js-yaml 许可见 `App/Resources/js-yaml-LICENSE.txt`。上游 Libbox 源码在构建时获取，许可见 `Bridge/libbox-LICENSE.txt`。公共后缀解析与上游 TCP 计数依赖的许可见 `Bridge/x-net-LICENSE.txt` 和 `Bridge/x-sys-LICENSE.txt`。分发链接后的程序前需核实相应许可及源码提供要求。
 
 可参考 [Apple Packet Tunnel](https://developer.apple.com/documentation/networkextension/nepackettunnelprovider)、[Apple VPN 管理接口](https://developer.apple.com/documentation/networkextension/netunnelprovidermanager)、[上游 Libbox 接口](https://github.com/SagerNet/sing-box/tree/v1.14.9/experimental/libbox) 及 [上游构建入口](https://github.com/SagerNet/sing-box/blob/v1.14.9/cmd/internal/build_libbox/main.go)。
-
