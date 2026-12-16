@@ -374,7 +374,7 @@ func (c *console) start(t *target) bool {
 				if t.probe && t.pool != nil {
 					ctx, stop := context.WithCancel(t.pool.ctx)
 					go func() { <-p.done; stop() }()
-					t.monitor(ctx)
+					t.pool.periodicProbes(ctx, 0)
 				}
 				c.event("内核已启动，本地控制通道已就绪")
 				return true

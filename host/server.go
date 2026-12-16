@@ -21,6 +21,7 @@ import (
 	"os/signal"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -155,6 +156,29 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(w, 200, result{"ok": true, "tag_name": meta.Tag})
 		return
+	case "POST /api/smart":
+		var req struct {
+			Group, Node, Action string
+			Seconds             int
+		}
+		if !decode(w, r, &req) {
+			return
+		}
+		p := c.current()
+		if p == nil || p.pool == nil {
+			fail(w, 409, "请先启动内核")
+			return
+		}
+		if err := p.pool.smartControl(r.Context(), req.Group, req.Action, req.Node, req.Seconds); err != nil {
+			if err == errProbe {
+				fail(w, 502, err.Error())
+				return
+			}
+			fail(w, 400, "Smart 策略组、节点或操作参数无效")
+			return
+		}
+		reply(w, 200, result{"ok": true})
+		return
 	case "POST /api/bandwidth":
 		var input struct{ Name string }
 		if !decode(w, r, &input) {
@@ -169,6 +193,13 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			fail(w, 502, "下载未完成，请检查所选节点与测速站的连接")
 			return
+		}
+		if speed, ok := metrics["bps"].(int64); ok && speed > 0 {
+			for _, e := range p.pool.engines {
+				if e.plan.Type == "smart" && slices.Contains(e.plan.Outbounds, input.Name) {
+					e.recordSpeed(input.Name, speed)
+				}
+			}
 		}
 		reply(w, 200, metrics)
 		return
@@ -205,6 +236,15 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/delay":
 		var req struct{ Name string }
 		if !decode(w, r, &req) {
+			return
+		}
+		if p := c.current(); p != nil && p.pool != nil && p.pool.users[req.Name] != "" {
+			delay, err := p.pool.measureNode(r.Context(), req.Name)
+			if err != nil {
+				fail(w, 502, "延迟测试失败或超时")
+				return
+			}
+			reply(w, 200, result{"ok": true, "delay": delay})
 			return
 		}
 		if !validTag(req.Name) {

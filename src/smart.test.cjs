@@ -28,3 +28,12 @@ test('Smart weight checks reject malformed, out-of-range and misplaced rules',()
     assert.throws(()=>plan([{...group,type,default:tags[0],priority:'x:1'}],tags),/Smart/)
   }
 })
+
+test('Initial Smart evaluation is explicit and confined to runtime plans',()=>{
+  assert(!Object.hasOwn(plan([group],tags)[0],'evaluateBeforeUse'))
+  const evaluate={...group,evaluateBeforeUse:true}
+  assert.equal(plan([evaluate],tags)[0].evaluateBeforeUse,true)
+  assert(!Object.hasOwn(build([evaluate],tags)[0],'evaluateBeforeUse'))
+  for(const invalid of ['false',1,null,{}])assert.throws(()=>plan([{...group,evaluateBeforeUse:invalid}],tags),/首次测速/)
+  for(const type of ['fallback','load-balance','urltest','selector'])assert.throws(()=>plan([{...evaluate,type,default:tags[0]}],tags),/Smart/)
+})

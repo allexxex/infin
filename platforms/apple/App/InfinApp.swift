@@ -104,6 +104,11 @@ struct Dashboard: View {
                     NavigationLink { PolicyView(draft: profile) } label: {
                         Label("分流与更新", systemImage: "point.3.connected.trianglepath.dotted")
                     }.disabled(!store.canEdit)
+                    if profile.mode == .smart && store.status == .connected {
+                        NavigationLink { SmartView() } label: {
+                            Label("Smart 选路与临时控制", systemImage: "arrow.triangle.branch")
+                        }
+                    }
                     LabeledContent("上次导入", value: profile.updated.formatted(date: .abbreviated, time: .shortened))
                     if profile.source != nil {
                         Button { Task { await store.refresh() } } label: {
@@ -261,6 +266,10 @@ struct PolicyView: View {
                     .textInputAutocapitalization(.never)
                     #endif
                     Text("按原节点名称匹配，首条生效。正则和系数用英文冒号分开，系数越小越优先。留空为 1。最多 32 条，使用 RE2 兼容表达式。").font(.footnote)
+                    Toggle("首次连接前先测速", isOn: Binding(
+                        get: { draft.smartEvaluateBeforeUse ?? false },
+                        set: { draft.smartEvaluateBeforeUse = $0 }
+                    ))
                     Toggle("每 5 分钟测延迟", isOn: Binding(
                         get: { draft.smartProbe ?? false },
                         set: { draft.smartProbe = $0 }

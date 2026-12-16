@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-for source in Bridge/*.go build-engine.sh; do
+for source in Bridge/*.go Bridge/asn.bin build-engine.sh; do
   if [[ ! -f Frameworks/Tunnel.xcframework/Info.plist || "$source" -nt Frameworks/Tunnel.xcframework/Info.plist ]]; then
     bash build-engine.sh
     break

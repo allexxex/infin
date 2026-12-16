@@ -21,6 +21,7 @@ type meteredEndpoint struct {
 	node, address string
 	dst           []byte
 	groups        []*engine
+	bootstrap     *bootstrapHTTPS
 }
 
 func canMeter(m map[string]any) bool {
@@ -84,7 +85,7 @@ func meterAddress(node, config map[string]any) (string, []byte) {
 				local = true
 			}
 		}
-		if !local {
+		if !local && secureBootstrap(config) == nil {
 			return "", nil
 		}
 	}
@@ -100,7 +101,7 @@ func meterAddress(node, config map[string]any) (string, []byte) {
 	return addr, dst
 }
 
-func (p *pool) configureTelemetry(m map[string]any, nodes map[string]int) error {
+func (p *pool) configureTelemetry(m map[string]any, nodes map[string]int, dispatchTag string) error {
 	if !canMeter(m) {
 		return nil
 	}
@@ -119,8 +120,22 @@ func (p *pool) configureTelemetry(m map[string]any, nodes map[string]int) error 
 	entries := map[string]meteredEndpoint{}
 	password := randomToken()
 	var l net.Listener
+	var splits []any
 	for name, groups := range byNode {
 		node := asMap(outs[nodes[name]])
+		// SOCKS and Shadowsocks can also carry native UDP. Give only our
+		// Smart TCP ingress a metered twin. Keep the original transport for
+		// datagrams, selectors, external users, and every unmodified route.
+		split := (node["type"] == "socks" || node["type"] == "shadowsocks") && node["network"] == nil && node["udp_over_tcp"] == nil && node["multiplex"] == nil
+		if split {
+			twin := make(map[string]any, len(node)+1)
+			for k, v := range node {
+				twin[k] = v
+			}
+			twin["network"] = "tcp"
+			twin["tag"] = "infin-stream-" + randomToken()[:16]
+			node = twin
+		}
 		address, dst := meterAddress(node, m)
 		if address == "" {
 			continue
@@ -134,12 +149,24 @@ func (p *pool) configureTelemetry(m map[string]any, nodes map[string]int) error 
 		}
 		user := randomToken()[:24]
 		tag := "infin-tcp-" + randomToken()[:16]
-		entries[user] = meteredEndpoint{name, address, dst, groups}
+		ep := meteredEndpoint{node: name, address: address, dst: dst, groups: groups}
+		if dst[0] == 3 {
+			ep.bootstrap = secureBootstrap(m)
+		}
+		entries[user] = ep
+		if split {
+			outs = append(outs, node)
+			splits = append(splits, map[string]any{"inbound": dispatchTag, "auth_user": p.users[name], "network": "tcp", "action": "route", "outbound": node["tag"]})
+		}
 		node["detour"] = tag
 		outs = append(outs, map[string]any{"type": "socks", "tag": tag, "server": "127.0.0.1", "server_port": l.Addr().(*net.TCPAddr).Port, "version": "5", "username": user, "password": password, "network": "tcp"})
 	}
 	if l != nil {
 		m["outbounds"] = outs
+		if len(splits) > 0 {
+			route := asMap(m["route"])
+			route["rules"] = append(splits, arr(route["rules"])...)
+		}
 		go p.serveMeter(l, entries, password)
 	}
 	return nil
@@ -204,7 +231,7 @@ func (p *pool) handleMeter(c net.Conn, endpoints map[string]meteredEndpoint, pas
 	}
 	// Dial the prevalidated, fixed server only. No request can direct this
 	// socket to a different host, port, or a final application destination.
-	conn, err := (&net.Dialer{Timeout: 8 * time.Second}).DialContext(p.ctx, "tcp", ep.address)
+	conn, err := ep.connect(p.ctx)
 	if err != nil {
 		c.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0})
 		return

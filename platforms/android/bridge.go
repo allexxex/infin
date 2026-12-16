@@ -26,7 +26,7 @@ type androidRequest struct {
 	}
 }
 
-var allowedPath = regexp.MustCompile("^(status|logs|bandwidth|strategies|check|start|stop|fetch|release|connections(/[a-zA-Z0-9_-]{1,128})?|proxies|select|delay)$")
+var allowedPath = regexp.MustCompile("^(status|logs|bandwidth|strategies|smart|check|start|stop|fetch|release|connections(/[a-zA-Z0-9_-]{1,128})?|proxies|select|delay)$")
 
 func dispatchAndroid(s *server, msg androidRequest) (result any) {
 	defer func() {

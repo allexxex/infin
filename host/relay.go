@@ -8,21 +8,24 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
 type pool struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	engines  []*engine
-	dispatch string
-	pass     string
-	users    map[string]string
+	testCheck  func(context.Context, string) bool // private test fixture only
+	ctx        context.Context
+	cancel     context.CancelFunc
+	engines    []*engine
+	dispatch   string
+	pass       string
+	users      map[string]string
+	probeSlots chan struct{}
 }
 
 func newPool() *pool {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &pool{ctx: ctx, cancel: cancel, users: map[string]string{}, pass: randomToken()}
+	return &pool{ctx: ctx, probeSlots: make(chan struct{}, 3), cancel: cancel, users: map[string]string{}, pass: randomToken()}
 }
 func asMap(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func arr(v any) []any            { a, _ := v.([]any); return a }
@@ -82,7 +85,7 @@ func (p *pool) configure(m map[string]any, plans []GroupPlan) error {
 		if err := validatePriority(pl.Priority); err != nil {
 			return err
 		}
-		if (pl.Priority != "" && pl.Type != "smart") || !ok || len(pl.Outbounds) == 0 || len(pl.Outbounds) > 1024 || pl.Tolerance < 0 || pl.Tolerance > 10000 || pl.Interval < 0 || pl.Interval > 86400 {
+		if ((pl.Priority != "" || pl.EvaluateBeforeUse) && pl.Type != "smart") || !ok || len(pl.Outbounds) == 0 || len(pl.Outbounds) > 1024 || pl.Tolerance < 0 || pl.Tolerance > 10000 || pl.Interval < 0 || pl.Interval > 86400 {
 			return badPlan
 		}
 		if pl.Type != "smart" && pl.Type != "fallback" && pl.Type != "load-balance" {
@@ -112,7 +115,7 @@ func (p *pool) configure(m map[string]any, plans []GroupPlan) error {
 			}
 		}
 	}
-	return p.configureTelemetry(m, nodes)
+	return p.configureTelemetry(m, nodes, tag)
 }
 
 var badSOCKS = errors.New("本机策略通道握手未通过")
@@ -291,6 +294,10 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	if a[1] != 1 {
 		return
 	}
+	if !p.beforeUse(e) {
+		c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
 	site := service(host)
 	winner, ok := chooseConnection(p.ctx, e, site, func(ctx context.Context, node string) (net.Conn, error) {
 		conn, _, err := p.dial(ctx, node, 1, dst)
@@ -307,8 +314,18 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	if _, err = c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0}); err != nil {
 		return
 	}
+	var submitted atomic.Bool
 	go func() {
-		io.Copy(upstream, c)
+		// Record the first outbound application byte before writing. CONNECT
+		// and an idle browser socket do not constitute an application request.
+		buf := make([]byte, 16384)
+		n, err := c.Read(buf)
+		if n > 0 {
+			submitted.Store(true)
+			if _, writeErr := upstream.Write(buf[:n]); writeErr == nil && err == nil {
+				io.Copy(upstream, c)
+			}
+		}
 		if t, ok := upstream.(*net.TCPConn); ok {
 			t.CloseWrite()
 		}
@@ -317,7 +334,7 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	buf := make([]byte, 16384)
 	n, _ := upstream.Read(buf)
 	now := time.Now()
-	if p.ctx.Err() == nil {
+	if p.ctx.Err() == nil && (n > 0 || submitted.Load()) {
 		e.record("tcp", site, node, now.Sub(winner.start), n > 0)
 	}
 	if n == 0 {

@@ -39,6 +39,10 @@ func TestAdaptive(t *testing.T) {
 		t.Fatal("affinity")
 	}
 	e.record("tcp", "p", "A", 3*time.Second, true)
+	if e.order("tcp", "p")[0] != "A" {
+		t.Fatal("single slow response must not switch")
+	}
+	e.record("tcp", "p", "A", 3*time.Second, true)
 	if e.order("tcp", "p")[0] != "B" {
 		t.Fatal("slow exit")
 	}

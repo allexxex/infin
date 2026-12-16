@@ -24,6 +24,9 @@ type result map[string]any
 
 func validTag(tag string) bool { return tag != "" && !strings.ContainsAny(tag, "/\\\r\n") }
 func runRouter() error {
+	if len(os.Args) > 1 && os.Args[1] == "smart" {
+		return runSmartClient(os.Args[2:])
+	}
 	if len(os.Args) != 4 || !(os.Args[1] == "check" || os.Args[1] == "run") || os.Args[2] != "-c" {
 		return errors.New("infin-router-core check|run -c FILE")
 	}
@@ -96,6 +99,18 @@ func runRouter() error {
 	defer cancel()
 	cmd := exec.Command("/usr/bin/sing-box", os.Args[1], "-D", dir, "-c", temp.Name(), "--disable-color")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
+	if os.Args[1] == "run" {
+		for _, e := range pool.engines {
+			if e.plan.Type == "smart" {
+				closeIPC, err := pool.startRouterSocket()
+				if err != nil {
+					return err
+				}
+				defer closeIPC()
+				break
+			}
+		}
+	}
 	if err = cmd.Start(); err != nil {
 		return errors.New("cannot launch /usr/bin/sing-box")
 	}

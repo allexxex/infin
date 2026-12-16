@@ -9,14 +9,108 @@ import (
 	"time"
 )
 
-// One authenticated association may carry several destinations. A packet is
-// written exactly once. The next association can demote a silent upstream.
+// One SOCKS association can serve many destinations. Only the association
+// reader mutates the map. Timers retire a single destination generation.
+// No old payload is stored, replayed, or transferred to a different exit.
 type datagramFlow struct {
-	control net.Conn
-	data    *net.UDPConn
+	control        net.Conn
+	data           *net.UDPConn
+	mu             sync.Mutex
+	closed         bool
+	waiting        *time.Timer
+	sent, reported time.Time
+	p              *pool
+	e              *engine
+	site, node     string
 }
 
-func (f *datagramFlow) close() { f.data.Close(); f.control.Close() }
+func (f *datagramFlow) close() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.retire(false)
+}
+func (f *datagramFlow) retired() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.closed
+}
+func (f *datagramFlow) retire(failed bool) {
+	if f.closed {
+		return
+	}
+	f.closed = true
+	if f.waiting != nil {
+		f.waiting.Stop()
+		f.waiting = nil
+	}
+	if failed && f.p.ctx.Err() == nil {
+		f.e.record("udp", f.site, f.node, 0, false)
+	}
+	f.data.Close()
+	f.control.Close()
+}
+
+// False means this generation was already retired and the packet has never
+// been submitted. An attempted write consumes the packet even on error.
+func (f *datagramFlow) send(b []byte) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return false
+	}
+	if f.waiting == nil {
+		f.sent = time.Now()
+		var timer *time.Timer
+		timer = time.AfterFunc(3*time.Second, func() {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.waiting == timer && !f.closed {
+				f.retire(true)
+			}
+		})
+		f.waiting = timer
+	}
+	f.data.SetWriteDeadline(time.Now().Add(time.Second))
+	if _, err := f.data.Write(b); err != nil {
+		f.retire(true)
+	}
+	return true
+}
+func (f *datagramFlow) read(sock *net.UDPConn, client *net.UDPAddr) {
+	packet := make([]byte, 65535)
+	for {
+		n, err := f.data.Read(packet)
+		if err != nil {
+			f.mu.Lock()
+			f.retire(f.waiting != nil)
+			f.mu.Unlock()
+			return
+		}
+		if n < 7 || !bytes.Equal(packet[:3], []byte{0, 0, 0}) {
+			continue
+		}
+		f.mu.Lock()
+		if f.closed {
+			f.mu.Unlock()
+			return
+		}
+		if f.waiting != nil {
+			f.waiting.Stop()
+			f.waiting = nil
+			now := time.Now()
+			if f.p.ctx.Err() == nil && now.Sub(f.reported) >= time.Second {
+				f.e.record("udp", f.site, f.node, now.Sub(f.sent), true)
+				f.reported = now
+			}
+		}
+		f.mu.Unlock()
+		if _, err := sock.WriteToUDP(packet[:n], client); err != nil {
+			f.close()
+			return
+		}
+	}
+}
+
 func (p *pool) packet(c net.Conn, e *engine) {
 	local := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}
 	sock, err := net.ListenUDP("udp4", local)
@@ -55,10 +149,22 @@ func (p *pool) packet(c net.Conn, e *engine) {
 		peer = from
 		k := string(dst)
 		if f := flows[k]; f != nil {
-			f.data.Write(buf[:n])
-			continue
+			if f.send(buf[:n]) {
+				continue
+			}
+			delete(flows, k)
 		}
 		if len(flows) >= 128 {
+			for key, f := range flows {
+				if f.retired() {
+					delete(flows, key)
+				}
+			}
+			if len(flows) >= 128 {
+				continue
+			}
+		}
+		if !p.beforeUse(e) {
 			continue
 		}
 		site := service(host)
@@ -66,51 +172,27 @@ func (p *pool) packet(c net.Conn, e *engine) {
 			if p.ctx.Err() != nil {
 				return
 			}
-			start := time.Now()
 			ctrl, b, err := p.dial(p.ctx, node, 3, []byte{1, 0, 0, 0, 0, 0, 0})
 			if err != nil {
-				e.record("udp", site, node, 0, false)
+				if p.ctx.Err() == nil {
+					e.record("udp", site, node, 0, false)
+				}
 				continue
 			}
 			if len(b) < 3 {
 				ctrl.Close()
 				continue
 			}
-			// Always pin the egress to this process's own loopback relay.
 			upstream, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: local.IP, Port: int(binary.BigEndian.Uint16(b[len(b)-2:]))})
 			if err != nil {
 				ctrl.Close()
 				e.record("udp", site, node, 0, false)
 				continue
 			}
-			f := &datagramFlow{ctrl, upstream}
+			f := &datagramFlow{control: ctrl, data: upstream, p: p, e: e, site: site, node: node}
 			flows[k] = f
-			go func(node, site string, client *net.UDPAddr) {
-				var once sync.Once
-				timer := time.AfterFunc(3*time.Second, func() {
-					once.Do(func() {
-						if p.ctx.Err() == nil {
-							e.record("udp", site, node, 0, false)
-						}
-					})
-				})
-				defer timer.Stop()
-				packet := make([]byte, 65535)
-				for {
-					n, err := upstream.Read(packet)
-					if err != nil {
-						return
-					}
-					if n < 7 || !bytes.Equal(packet[:3], []byte{0, 0, 0}) {
-						continue
-					}
-					once.Do(func() { e.record("udp", site, node, time.Since(start), true) })
-					if _, err = sock.WriteToUDP(packet[:n], client); err != nil {
-						return
-					}
-				}
-			}(node, site, peer)
-			upstream.Write(buf[:n])
+			f.send(buf[:n])
+			go f.read(sock, peer)
 			break
 		}
 	}

@@ -24,6 +24,7 @@ for(const name of fs.readdirSync(src)){
   if(name==='fetch.go')txt=txt.replace(/本机 DNS 返回模拟地址。[^"]+/,'系统 DNS 返回模拟地址，请改用文件导入。')
   fs.writeFileSync(path.join(work,name),txt)
 }
+fs.copyFileSync(path.join(src,'asn.bin'),path.join(work,'asn.bin'))
 fs.writeFileSync(path.join(work,'infin.html'),'')
 fs.copyFileSync(path.join(__dirname,'bridge.go'),path.join(work,'android_pipe.go'))
 const env={...process.env,PATH:clang+path.delimiter+process.env.PATH,GOWORK:'off',GOFLAGS:'-mod=readonly',GOOS:'android',CGO_ENABLED:'1'}

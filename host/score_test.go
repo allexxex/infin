@@ -36,7 +36,8 @@ func TestPriorityRules(t *testing.T) {
 	if first := e.order("tcp", "first")[0]; first != "basic" {
 		t.Fatal(first)
 	}
-	if first := e.order("udp", "another")[0]; first != "basic" {
+	// One site-specific TCP failure must not poison unrelated UDP destinations.
+	if first := e.order("udp", "another")[0]; first != "香港:01" {
 		t.Fatal(first)
 	}
 	e.record("udp", "another", "香港:01", time.Millisecond, true)

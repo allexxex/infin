@@ -154,8 +154,10 @@
       }
       const outbounds=[...selected]
       const weight=priority(g.priority)
+      requireValue(g.evaluateBeforeUse===undefined||typeof g.evaluateBeforeUse==='boolean','首次测速选项应为开关')
+      requireValue(!g.evaluateBeforeUse||g.type==='smart','仅 Smart 支持首次使用前测速')
       requireValue(!weight||g.type==='smart','只有 Smart 组支持节点权重')
-      return {tag:g.tag,type:g.type,outbounds,default:g.type==='selector'&&g.default||outbounds[0],interval:g.interval,tolerance:g.tolerance,...(weight?{priority:weight}:{})}
+      return {tag:g.tag,type:g.type,outbounds,default:g.type==='selector'&&g.default||outbounds[0],interval:g.interval,tolerance:g.tolerance,...(weight?{priority:weight}:{}),...(g.evaluateBeforeUse?{evaluateBeforeUse:true}:{})}
     }
     const visited=new Set()
     function visit(g,path=new Set()){
@@ -242,7 +244,7 @@
     return i
   }
   const note=s=>el('p','w-note',s)
-  function priorityField(raw){
+  function priorityField(raw,evaluateBeforeUse=false){
     const control=input('priority',raw)
     control.placeholder='Premium:0.9;Backup:1.3'
     control.spellcheck=false
@@ -251,7 +253,11 @@
     const hint=note('按节点名匹配 RE2 正则。用英文分号分隔，首条命中生效。系数越小越优先，未匹配时为 1。')
     const error=el('p','w-error')
     error.setAttribute('role','alert')
-    const box=el('div','ig-priority',field('Smart 节点权重（可选）',control),hint,error)
+    const evaluate=input('evaluateBeforeUse','1','checkbox')
+    evaluate.checked=evaluateBeforeUse===true
+    const box=el('div','ig-priority',field('Smart 节点权重（可选）',control),hint,error,
+      el('label','w-check',evaluate,'首次选路前等待测速'),
+      note('即使关闭定时测试，也会通过节点访问 gstatic。如首轮全部失败，本次连接将失败，稍后有新连接时重试。'))
     function validate(){
       error.textContent=''
       try{priority(control.value)}catch(e){error.textContent=e.message}
@@ -259,7 +265,7 @@
       return !error.textContent
     }
     control.oninput=validate
-    return {box,control,validate}
+    return {box,control,evaluate,validate}
   }
   const actions=(...children)=>el('div','w-actions',...children)
   function view(groups=[],tags=[],onChange){
@@ -298,7 +304,7 @@
       interval.min='30';interval.max='86400'
       const tolerance=input('tolerance',g.tolerance??50,'number')
       tolerance.min='0';tolerance.max='10000'
-      const weight=priorityField(g.priority)
+      const weight=priorityField(g.priority,g.evaluateBeforeUse)
 
       const filterBox=input('pattern',g.filter??'')
       filterBox.placeholder='例如 ^(香港|日本)|SG\\d+'
@@ -417,6 +423,7 @@
         const item={type:type.value,tag:name.value.trim(),outbounds:[...selected],default:pref.value,filter:type.value==='chain'?'':filterBox.value.trim(),
           interval:auto.hidden?180:interval.valueAsNumber,tolerance:auto.hidden||['fallback','load-balance'].includes(type.value)?50:tolerance.valueAsNumber}
         if(type.value==='smart'&&weight.control.value.trim())item.priority=weight.control.value.trim()
+        if(type.value==='smart'&&weight.evaluate.checked)item.evaluateBeforeUse=true
         const next=groups.slice()
         if(index<0)next.push(item)
         else{
@@ -451,7 +458,7 @@
 
         const out=resolve(g)
         const desc=kinds.get(out.type)+(out.type==='selector'?' · '+out.default:out.type==='chain'?' · '+out.outbounds.join(' → '):` · ${g.interval} 秒`)
-        info.append(el('small','',`${out.outbounds.length} 个成员 · ${desc}${g.filter?' · 正则 '+g.filter:''}`))
+        info.append(el('small','',`${out.outbounds.length} 个成员 · ${desc}${g.filter?' · 正则 '+g.filter:''}${out.evaluateBeforeUse?' · 首次测速':''}`))
       }catch(err){info.append(el('small','ig-error',err.message))}
       const change=button('编辑',()=>edit(i))
       const del=button('删除',()=>{

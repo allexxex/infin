@@ -1,5 +1,5 @@
 // Built inside the pinned sing-box source tree by build-engine.sh.
-// Only the three exported functions below cross the gomobile boundary.
+// Only lifecycle calls and bounded Smart session commands cross gomobile.
 package tunnel
 
 import (
@@ -82,6 +82,14 @@ func Start(folder, config, mode, smartSettings string) int32 {
 		relay.startNativeProbes()
 	}
 	return 0
+}
+
+// Smart dispatches a message from the containing app over PacketTunnel IPC.
+func Smart(request string) string {
+	lifecycle.Lock()
+	p := activePool
+	lifecycle.Unlock()
+	return smartMessage(p, request)
 }
 
 func Stop() {

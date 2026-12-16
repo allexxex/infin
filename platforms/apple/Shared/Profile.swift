@@ -66,6 +66,7 @@ struct Profile: Identifiable, Codable {
     // Nil on profiles saved before the Smart settings were added.
     var smartPriority: String?
     var smartProbe: Bool?
+    var smartEvaluateBeforeUse: Bool?
     var mode: ExitMode { chosenMode ?? (automatic ? .urltest : .manual) }
     var bypassLAN = true
     var directDomains = ""
@@ -77,7 +78,8 @@ struct Profile: Identifiable, Codable {
         guard mode == .smart else { return Data() }
         let priority = (smartPriority ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let probe = smartProbe ?? false
-        guard !priority.isEmpty || probe else { return Data() }
+        let evaluate = smartEvaluateBeforeUse ?? false
+        guard !priority.isEmpty || probe || evaluate else { return Data() }
         if !priority.isEmpty {
             let rules = priority.split(separator: ";", omittingEmptySubsequences: false)
             guard priority.utf8.count <= 4096, rules.count <= 32 else {
@@ -95,7 +97,7 @@ struct Profile: Identifiable, Codable {
                 }
             }
         }
-        let settings: [String: Any] = ["priority": priority, "probe": probe, "names": nodes.map(\.tag)]
+        let settings: [String: Any] = ["priority": priority, "probe": probe, "evaluateBeforeUse": evaluate, "names": nodes.map(\.tag)]
         let data = try JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys])
         guard data.count <= 64 * 1024 else { throw Problem("Smart 节点名称过长，请减少节点。") }
         return data

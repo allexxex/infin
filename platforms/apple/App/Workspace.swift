@@ -88,6 +88,24 @@ final class Workspace: ObservableObject {
         observeStatus()
     }
 
+    func smartCommand(_ data: Data) async throws -> Data {
+        guard status == .connected, profile?.mode == .smart,
+              let session = manager?.connection as? NETunnelProviderSession else {
+            throw Problem("请先连接 Smart 策略。")
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            do {
+                try session.sendProviderMessage(data) { answer in
+                    if let answer {
+                        continuation.resume(returning: answer)
+                    } else {
+                        continuation.resume(throwing: Problem("扩展没有返回状态。"))
+                    }
+                }
+            } catch { continuation.resume(throwing: error) }
+        }
+    }
+
     private func commit(_ next: Library) throws {
         try Vault.save(next)
         library = next

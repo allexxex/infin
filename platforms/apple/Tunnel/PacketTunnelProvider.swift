@@ -79,6 +79,20 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
+    // This channel is private to the containing app. A latency test may
+    // block for several seconds, so keep it off the tunnel lifecycle queue.
+    private let controls = DispatchQueue(label: "infin.smart.controls")
+    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)? = nil) {
+        guard messageData.count <= 1024, let message = String(data: messageData, encoding: .utf8) else {
+            completionHandler?(nil)
+            return
+        }
+        controls.async {
+            let reply: String? = TunnelSmart(message)
+            completionHandler?(reply?.data(using: .utf8))
+        }
+    }
+
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         worker.async {
             self.stopping = true
