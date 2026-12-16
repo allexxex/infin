@@ -1,0 +1,84 @@
+body[data-device=tv] #app{height:100dvh;display:grid;place-items:center;overflow:hidden;background:#fafbfd}
+body.dark[data-device=tv] #app{background:#10141b}
+.tv-scene{
+  --tv-back:#fafbfd;--tv-item:#fff;--tv-fg:#172031;--tv-secondary:#526074;--tv-grid:#d9dfe8;--tv-focus:#315efb;--tv-active:#008768;--tv-button:#315efb;
+  position:relative;isolation:isolate;overflow:hidden;color:var(--tv-fg);
+  font:500 min(1vw,1.777777vh)/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",sans-serif;
+  font-variant-numeric:tabular-nums;width:100em;height:56.25em;background:var(--tv-back)
+}
+.dark .tv-scene{
+  --tv-back:#10141b;--tv-item:#1b212c;--tv-fg:#f5f8ff;--tv-secondary:#a8b3c6;--tv-grid:#323b4b;--tv-focus:#7d9fff;--tv-active:#49d6b0;--tv-button:#315efb;
+}
+.tv-scene button{font:inherit;line-height:1.35;gap:.65em;border-radius:.52em;padding:0;color:inherit;cursor:pointer;display:inline-flex;align-items:center;background:transparent}
+.tv-scene button:focus{outline:.2em solid var(--tv-focus);outline-offset:.15em}
+.tv-scene button:hover{color:var(--tv-focus)}
+.tv-scene svg{width:1.32em;height:1.32em;display:block}
+.tv-toolbar,.tv-wordmark,.tv-system,.tv-row,.tv-line,.tv-dest,.tv-baseline,.tv-help,.tv-speeds,.tv-rate,.tv-rate span,.tv-end,.tv-overview{display:flex;align-items:center}
+.tv-home{position:absolute;inset:0 5.25em;display:grid;grid-template-rows:8.7em 28.6em 10.6em 8.35em}
+.tv-toolbar,.tv-baseline,.tv-row{justify-content:space-between}
+.tv-toolbar{border-bottom:1px solid var(--tv-grid)}
+.tv-wordmark{font:800 2.62em/1 Manrope,sans-serif;letter-spacing:-.05em;gap:.24em}
+.tv-wordmark svg{width:1.66em;height:1em}
+.tv-wordmark span{font:600 .5em/1.2 "Segoe UI",sans-serif;letter-spacing:.04em;margin:.23em 0 0 .35em;color:var(--tv-secondary);border-left:1px solid var(--tv-grid);padding-left:.9em}
+.tv-system{gap:1.05em;font-size:1.64em}
+.tv-system button{padding:.5em .8em;font-size:.9em;color:var(--tv-secondary)}
+.tv-system strong{font-weight:600}
+.tv-overview{justify-content:space-between}
+.tv-current{display:flex;flex-direction:column;align-items:flex-start;min-width:38em}
+.tv-line{gap:1.38em}
+.tv-line:before{content:"";width:1.18em;height:1.18em;border-radius:50%;background:var(--tv-active);margin-right:-.38em}
+.tv-idle .tv-line:before{background:var(--tv-secondary)}
+.tv-line b{font-size:4em;letter-spacing:-.045em;font-weight:600}
+.tv-line time{font:500 1.8em/1.3 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;margin-top:.52em;color:var(--tv-secondary);opacity:1;letter-spacing:.02em}
+.tv-dest{font-size:1.8em;gap:.54em;margin-top:.6em}
+.tv-dest .flag,.tv-dest svg{width:1.25em;height:1.25em}
+.tv-delay{font-size:.94em;color:var(--tv-secondary);margin-left:.5em;border-left:1px solid var(--tv-grid);padding-left:1em}
+.tv-scene .tv-switch{margin-top:2.1em;width:10.4em;height:3.13em;justify-content:center;font-size:1.7em;font-weight:600;color:white;background:var(--tv-button);border-radius:.42em}
+.tv-switch svg{width:1.16em;height:1.16em;stroke-width:2.2}
+.tv-scene .tv-switch:hover{background:#254adb;color:white}
+.tv-scene .tv-switch:focus{outline-width:.135em;outline-offset:.2em}
+.tv-throughput{width:48.5em;padding-right:.3em}
+.tv-speeds{gap:5em;padding-left:2.65em}
+.tv-rate{font-size:1.26em;gap:.5em;align-items:baseline;color:var(--tv-secondary);white-space:nowrap}
+.tv-in{color:var(--tv-focus)}
+.tv-out{color:var(--tv-active)}
+.tv-rate span{gap:.26em;font-size:1.16em;font-weight:600;align-self:center}
+.tv-rate b{font-size:1.95em;color:var(--tv-fg);letter-spacing:-.025em;font-weight:600}
+.tv-rate svg{width:1.08em;height:1.08em;stroke-width:2.5}
+.tv-plot{display:grid;grid-template-columns:2.65em 1fr;grid-template-rows:10.2em 2em;margin-top:2.3em;color:var(--tv-secondary)}
+.tv-plot svg{width:100%;height:100%;overflow:visible}
+.tv-scale,.tv-axis{display:flex;justify-content:space-between;font-size:1.15em}
+.tv-scale{flex-direction:column;line-height:0;text-align:right;padding-right:.8em}
+.tv-axis{grid-column:2;align-items:flex-end}
+.tv-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid var(--tv-grid);align-items:center}
+.tv-actions .tv-card{height:8.1em;padding:0 1.8em;display:flex;flex-direction:column;align-items:stretch;justify-content:center;text-align:left;position:relative;gap:.74em}
+.tv-card+.tv-card:before{content:"";width:1px;background:var(--tv-grid);position:absolute;left:0;top:1.3em;bottom:1.3em}
+.tv-card:nth-child(1){margin-left:-1.8em;margin-right:.2em}
+.tv-card:last-child{margin-right:-1.8em;margin-left:.2em}
+.tv-card:focus{background:var(--tv-item);outline-offset:0!important;z-index:1}
+.tv-card:focus:before,.tv-card:focus+.tv-card:before{display:none}
+.tv-row{width:100%;gap:1em}
+.tv-row b{font-size:1.82em;font-weight:600;flex:1}
+.tv-row>svg{width:1.98em;height:1.98em}
+.tv-row svg:last-child{width:1.65em;height:1.65em;color:var(--tv-secondary)}
+.tv-value{color:var(--tv-secondary);font-size:1.45em;white-space:nowrap;padding-left:2.05em}
+.tv-pill{width:3.28em;height:1.86em;background:#8492a777;display:flex;align-items:center;border-radius:1.1em;padding:.23em}
+.tv-pill:after{content:'';height:1.4em;width:1.4em;border-radius:50%;background:white}
+.tv-pill.tv-enabled{background:var(--tv-button);justify-content:flex-end}
+.tv-baseline{color:var(--tv-secondary);padding-bottom:.5em}
+.tv-help,.tv-preview{gap:.64em;font-size:1.32em}
+.tv-help span{font-weight:600;line-height:1.55;border:1px solid var(--tv-grid);padding:0 .58em;border-radius:.3em;color:var(--tv-fg)}
+.tv-help span+span{margin-left:.83em}
+.tv-sheet:empty{display:none}
+.tv-sheet{position:absolute;inset:0;display:grid;place-items:center;background:#02081796}
+.tv-sheet section{background:var(--tv-item);border-radius:1.02em;width:47em;padding:2em}
+.tv-sheet .tv-row{margin-bottom:1em;padding:0 .75em}
+.tv-sheet .tv-row b{font-size:2.14em}
+.tv-sheet .tv-row button{font-size:1.5em;padding:.45em}
+.tv-sheet section>button{display:flex;width:100%;margin:.25em 0;justify-content:flex-start;font-size:1.7em;padding:.82em 1em;text-align:left;min-height:3.1em;border-radius:.34em}
+.tv-sheet section>button:focus{outline-offset:0;outline-width:.138em;background:var(--tv-back)}
+.tv-sheet section>button svg,.tv-sheet section>button .flag{width:1.26em;height:1.26em}
+.tv-sheet small{font-size:.76em;display:block;color:var(--tv-secondary);margin-top:.24em}
+.tv-end{margin-left:auto;font-size:.9em;gap:.62em;color:var(--tv-focus)}
+.tv-end .tv-pill{font-size:.76em}
+

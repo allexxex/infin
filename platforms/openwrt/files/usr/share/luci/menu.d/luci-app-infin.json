@@ -1,0 +1,18 @@
+{
+  "admin/services/infin": {
+    "title": "infin",
+    "order": 72,
+    "action": {
+      "type": "view",
+      "path": "infin"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-infin"
+      ],
+      "uci": {
+        "infin": true
+      }
+    }
+  }
+}

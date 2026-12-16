@@ -1,0 +1,17 @@
+[Unit]
+Description=infin local profile
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/infin-console --managed-core --profile %h/.config/infin/runtime.json --port 18652
+Type=simple
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+StandardOutput=null
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

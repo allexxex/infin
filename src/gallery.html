@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!--BRAND-->
+<title>infin · 设备预览</title>
+<style>
+@font-face{font-family:Manrope;src:url("assets/manrope.woff2");font-weight:200 800;font-display:swap}
+*{box-sizing:border-box}
+body{--ink:#162033;--muted:#637083;--line:#dce2e9;--blue:#315efb;color:var(--ink);background:#f6f7f9;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;margin:0}
+.wrap{width:min(1550px,94%);margin-inline:auto}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header .wrap,.logo,nav,h2,footer,.downloads,a{display:flex;align-items:center}
+header .wrap{height:64px;gap:20px}
+.logo{font:800 28px/1 Manrope,sans-serif;letter-spacing:-.055em;gap:.23em;font-variant-ligatures:none}
+.logo svg{width:1.65em;height:1em}
+h1{border-left:1px solid var(--line);padding-left:20px;font-size:16px;line-height:22px;margin:0;font-weight:600}
+nav{margin-left:auto;gap:24px}
+a{text-decoration:none;color:inherit;gap:6px}
+a:hover{color:var(--blue)}
+a:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+nav a{color:#45536b;font-size:13px}
+.open{height:34px;padding-inline:15px;border-radius:6px;background:var(--blue);color:white}
+.open:hover{color:white;background:#1747e4}
+.open svg{width:16px}
+.gallery{padding-block:22px 26px;display:grid;gap:24px}
+section{display:grid;gap:clamp(17px,1.55vw,28px);align-items:start}
+.top{grid-template-columns:1.53fr 1.44fr .46fr}
+.bottom{grid-template-columns:1.778fr 1.458fr 1.563fr}
+section a{display:block;min-width:0;border-radius:6px}
+h2{gap:9px;margin:0 0 11px;font-size:16px;font-weight:600;line-height:24px}
+h2 span{font-size:12px;color:var(--muted);font-weight:400;margin-left:3px}
+h2 .ico{color:#495870}
+h2 .link{width:15px;margin-left:auto;color:#72809a}
+a:hover h2 .ico{color:var(--blue)}
+img{width:100%;height:auto;display:block;border-radius:7px;outline:1px solid #18284023;outline-offset:-1px;background:#fff}
+section a:hover img,section a:focus-visible img{outline:2px solid var(--blue)}
+footer{padding:18px 0 25px;border-top:1px solid var(--line);gap:16px;justify-content:space-between;flex-wrap:wrap;font-size:13px}
+footer p{color:var(--muted);margin:0}
+.downloads{gap:18px;flex-wrap:wrap}
+.downloads a{color:#2859d7;font-weight:500;gap:4px}
+.downloads .ico{width:15px;height:15px}
+.downloads a:hover{text-decoration:underline}
+@media(max-width:1100px){
+ .wrap{width:95%}
+ h2{font-size:15px;gap:6px}
+ h2 span{font-size:11px}
+ .tv h2 span{display:none}
+ section{gap:14px}
+}
+@media(max-width:900px){
+ .wrap{width:94%}
+ .gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 18px}
+ section{display:contents}
+ h2 span{display:none}
+ .gallery img{aspect-ratio:1.44;object-fit:contain}
+ .phone img{background:#e9edf4}
+ .tv img,.linux img{background:#101927}
+ .logo{font-size:25px}
+}
+@media(max-width:600px){
+ header .wrap{height:56px;gap:12px}
+ h1{font-size:14px;padding-left:12px}
+ nav{gap:10px}
+ nav .ico{display:none}
+ .open{height:32px;padding-inline:10px}
+ .wrap{width:92%}
+ .gallery{gap:18px 12px;padding-block:17px 20px}
+ h2{font-size:14px;gap:6px;margin:0 0 7px}
+ h2 .ico{width:16px}
+ h2 .link{width:13px}
+ .logo{font-size:23px}
+ footer{gap:14px}
+ .downloads{gap:12px 15px}
+ .downloads b{width:100%}
+}
+@media(max-width:435px){
+ header .wrap{gap:8px}
+ .wrap{width:93%}
+ h1{font-size:13px;padding-left:8px}
+ .logo{font-size:21px}
+ nav a{font-size:12px}
+ h2{gap:5px;font-size:13px}
+ .open{padding-inline:8px}
+ .gallery{gap:18px 10px}
+ .gallery img{aspect-ratio:1.28}
+ .linux h2 .link{display:none}
+ .downloads{font-size:12px;gap:8px}
+}
+@media(max-width:359px){
+ h1{border:0;padding:0}
+ .logo{font-size:19px}
+ nav{gap:7px}
+ .open{padding-inline:6px}
+ .downloads{gap:9px 14px}
+ .downloads a .ico{display:none}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  <symbol id="enter" viewBox="0 0 24 24"><path d="m6 18 12-12M7 6h11v11"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+ </defs>
+</svg>
+<header><div class="wrap">
+ <div class="logo"><!--LOGO-->infin</div>
+ <h1>设备预览</h1>
+ <nav aria-label="常用入口">
+  <a href="icons.html">图标下载</a>
+  <a href="infin.html" class="open">配置工作台 <svg class="ico" aria-hidden="true"><use href="#next"/></svg></a>
+ </nav>
+</div></header>
+<main class="wrap">
+<div class="gallery">
+<section class="top">
+<a class="desktop" href="web/desktop.html">
+ <h2><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>桌面<span>Windows · macOS · Linux</span><svg class="ico link" aria-hidden="true"><use href="#enter"/></svg></h2>
+ <img width="1400" height="915" src="预览/desktop.png" alt="桌面概览">
+</a>
+<a class="tablet" href="web/tablet.html">
+ <h2><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 17h4"/></svg>平板<span>iPadOS · Android</span><svg class="ico link" aria-hidden="true"><use href="#enter"/></svg></h2>
+ <img width="1180" height="820" src="预览/tablet.png" alt="平板横屏概览">
+</a>
+<a class="phone" href="web/phone.html">
+ <h2><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg>手机<svg class="ico link" aria-hidden="true"><use href="#enter"/></svg></h2>
+ <img width="402" height="874" src="预览/phone.png" alt="手机概览">
+</a>
+</section>
+<section class="bottom">
+<a class="tv" href="web/tv.html?theme=dark">
+ <h2><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="m7 18-2 3m12-3 2 3"/></svg>电视<span>方向键移动 · 确认键选择</span><svg class="ico link" aria-hidden="true"><use href="#enter"/></svg></h2>
+ <img width="1440" height="810" src="预览/tv-dark.png" alt="电视遥控界面">
+</a>
+<a class="router" href="web/router.html">
+ <h2><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="12" width="20" height="8" rx="2"/><path d="M6 12V4m12 8V4M6 16h.1M10 16h.1M16 16h2"/></svg>软路由<span>网关管理</span><svg class="ico link" aria-hidden="true"><use href="#enter"/></svg></h2>
+ <img width="1400" height="960" src="预览/router.png" alt="局域网设备与策略管理">
+</a>
+<a class="linux" href="web/linux.html">
+ <h2><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="m6 8 4 4-4 4m7 0h5"/></svg>Linux 命令行<span>命令速查</span><svg class="ico link" aria-hidden="true"><use href="#enter"/></svg></h2>
+ <img width="1250" height="800" src="预览/linux.png" alt="Linux 终端命令参考">
+</a>
+</section>
+</div>
+<footer>
+ <p>上方截图进入设备演示。工作台支持离线编辑，运行代理需启动本机控制台，可使用受管或外部 sing-box。</p>
+ <div class="downloads">
+  <a href="下载与验收.html">全部下载与验收</a>
+  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-windows-x64.zip" download>Windows 托盘版</a>
+  <a href="https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.1">macOS 与 Linux</a>
+  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-android-universal-preview.apk" download>Android 通用预览版</a>
+  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-apple-source.zip" download>iOS · iPadOS · tvOS 源码</a>
+  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-router_0.1.0-1_all.ipk" download>OpenWrt</a>
+ </div>
+ <div class="downloads">
+  <a href="控制台使用.md">控制台说明</a><a href="功能对照.md">功能对照</a><a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-console-windows-amd64.zip" download>Windows 控制台</a><b>Linux CLI</b>
+  <a href="cli/README.md">使用指南</a>
+  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-linux-amd64.tar.gz" download><svg class="ico" aria-hidden="true"><use href="#save"/></svg>x86_64</a>
+  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-linux-arm64.tar.gz" download><svg class="ico" aria-hidden="true"><use href="#save"/></svg>ARM64</a>
+  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.1/infin-linux-armv7.tar.gz" download><svg class="ico" aria-hidden="true"><use href="#save"/></svg>ARMv7</a>
+ </div>
+</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,5 @@
+.build/
+Frameworks/
+Infin.xcodeproj/
+.DS_Store
+

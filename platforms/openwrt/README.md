@@ -1,0 +1,96 @@
+# infin for OpenWrt
+
+适用于使用 opkg 的 OpenWrt 24.10。软件包提供 procd 服务、命令行、LuCI 管理页和按来源 IPv4 分流的 HTTP/SOCKS 代理。默认只监听路由器自身的 `127.0.0.1:2080`，安装后需要手动启动。
+
+## 安装
+
+1. 在路由器上安装适合 CPU 架构的 sing-box 1.14.x，执行 `/usr/bin/sing-box version` 确认路径和版本。安装包不含内核。确保有足够的闪存及内存，避免其他服务占用代理端口。
+2. 从 [packages/openwrt](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.1) 下载 IPK 和 `SHA256SUMS.txt`，在电脑上核对校验值。通过路由器的管理页或 SCP 上传 IPK 至 `/tmp/`。
+3. 在路由器 SSH 终端执行以下命令。安装前建议备份现有配置。
+
+```sh
+opkg install /tmp/infin-router_0.1.0-1_all.ipk
+/etc/init.d/rpcd reload
+```
+
+控制脚本需要 `ucode`、`ucode-mod-fs`、`ucode-mod-uci` 和 `jsonfilter`。使用图形管理页还需要 LuCI 及 `rpcd-mod-file`。如果看不到新菜单，请重新登录管理页。没有 LuCI 也可全程使用命令行。
+
+## 启用 Smart、故障转移和轮询
+
+需要动态组时，请在上面的 IPK 之外再安装与设备对应的策略程序。普通 sing-box 配置无需安装它。可执行 `uname -m` 查看架构。
+
+| 架构 | 策略程序包 |
+|---|---|
+| x86_64 | `infin-router-core-linux-amd64.tar.gz` |
+| aarch64 | `infin-router-core-linux-arm64.tar.gz` |
+| armv7l | `infin-router-core-linux-armv7.tar.gz` |
+
+先核对压缩包 SHA-256。上传至 `/tmp/` 后执行下列命令，按设备替换包名。如果正在使用旧版动态策略，请先停止服务。
+
+```sh
+tar -xzf /tmp/infin-router-core-linux-amd64.tar.gz -C /tmp infin-router-core
+cp /tmp/infin-router-core /usr/bin/infin-router-core
+chmod 755 /usr/bin/infin-router-core
+```
+
+1. 工作区中选择 Smart、故障转移或轮询策略。关闭「对 Smart、故障转移和轮询组定时测延迟」。
+2. 在「配置文件」选择 **导出运行方案**，得到 `infin-runtime.json`。将它按下文导入。若使用命令行，将示例中的 `infin-config.json` 替换为 `infin-runtime.json`。
+3. 动态组使用本机策略程序处理新连接，由外部 sing-box 转发。Smart 根据目标与连接表现选路，故障转移优先靠前的可用节点，轮询在成员间分配新连接。停止或重启会清空策略程序的运行状态。
+
+方案格式为 `infin-runtime-v1`，包含配置和策略快照，不包含持续更新订阅的任务。最多 48 个动态组，每组最多 1024 个成员，只支持真实节点。程序缺失、成员不符、开启动态组定时探测或方案格式未知时拒绝导入，保留原配置。原生 URLTest 仍可能发起网络检查，如需禁用主动探测，也请关闭 URLTest。
+
+## 导入和启动
+
+普通配置请在「配置文件」选择「导出配置」，动态方案请使用「导出运行方案」。导出文件包含节点密钥，请仅通过可信的管理网络传输。文件不超过 2 MiB。使用 LuCI 时，在「服务 → infin」选择文件，点击「校验并导入」。保存并应用页面设置，检查配置后再点击「启动或重启」。网页上传还受本机 uHTTPd 与 RPC 消息大小限制，大文件建议改用 SSH。
+
+也可将配置上传到路由器的 `/tmp/infin-config.json`，在 SSH 中执行以下命令。
+
+```sh
+infin-router import /tmp/infin-config.json
+infin-router check
+infin-router start
+infin-router status
+```
+
+导入会先生成路由器配置，再调用 sing-box 校验。失败时保留原文件。成功后如服务已经在运行，请执行 `infin-router restart` 应用变化。确认使用正常后，可按需用 `infin-router enable` 设置开机启动。请及时清理临时上传的明文配置。
+
+## 给局域网设备指定出口
+
+1. 在 DHCP 设置中为设备保留固定的私有 IPv4。确保设备能访问路由器 LAN 地址及所选端口。
+2. 在管理页开启「允许指定的局域网设备」，设置独立的随机密码，长度为 12 至 128 字节。至少添加一台设备，填写准确的 IPv4 和出站策略。选择 `@rules` 可沿用导入的分流规则，`REJECT` 拒绝连接，其他值必须对应已导入的出站标签，如 `DIRECT`、`PROXY` 或自定义组名。
+3. 保存并应用、检查配置，再重启服务。此模式只监听逻辑接口 `lan` 的首个私有 IPv4。设备上的应用需手动设置 HTTP 或 SOCKS5 代理，服务器填路由器的 LAN 地址，端口默认 `2080`，用户名 `infin`，密码为上一步设置的密码。
+4. 出口策略按照已认证连接的来源 IPv4 选择。没有列入名单的设备将被拒绝。服务不会修改系统 DNS、默认路由或防火墙，也不会接管未配置代理的应用。普通 HTTP/SOCKS 代理不提供客户端到路由器的传输加密，请勿向公网开放。
+
+也可在 SSH 中配置一台设备。执行前替换示例地址，并使用已导入配置中的实际出站标签。
+
+```sh
+uci set infin.main.lan='1'
+uci set infin.main.password="$(cat /proc/sys/kernel/random/uuid)"
+uci set infin.tablet=device
+uci set infin.tablet.address='192.168.1.14'
+uci set infin.tablet.target='@rules'
+uci commit infin
+infin-router check && infin-router restart
+```
+
+在私密终端使用 `uci get infin.main.password` 查看密码。关闭 LAN 共享时执行 `uci set infin.main.lan='0'`、`uci commit infin`、`infin-router restart`。LAN 地址变化后也需重启服务。若启用开机启动后未能启动，请先确认 `ifstatus lan` 已取得私有 IPv4，再运行 `infin-router restart`。
+
+## 运行边界
+
+- 使用外部 sing-box 独立运行。导入会替换原来的入站、日志配置，不启动 TUN 或系统代理。支持常用出站、内核 URLTest、手动选择器和本地规则。普通 sing-box JSON 不含动态计划，只能得到手动选择器。使用上文所述运行方案才会启用相应的动态策略。规则集、外部文件及插件配置会被拒绝。
+- 只导入自己信任的原生配置。设备设置和密码保存在 `/etc/config/infin`，原始 JSON 在 `/etc/infin-router/config.json`，运行文件在 `/var/run/infin-router/active.json`。这些文件和路由器备份可能含明文凭据。
+- 使用 `infin-router stop` 停止，`infin-router disable` 取消开机启动。策略程序为单独安装的可执行文件。卸载前先恢复客户端代理设置，再执行 `opkg remove infin-router`。如不再使用，请自行核对并处理保留的私密配置。
+- 仅构建 IPK 可在本目录执行 `node build.cjs --ipk-only`。全量构建先在 `host` 下使用 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags infin_router -trimpath -ldflags="-s -w" -o ../bin/host-linux-amd64/infin-router-core .`。同理构建 arm64 和 armv7（`GOARCH=arm GOARM=7`），然后在本目录执行 `node build.cjs`。程序文件按架构无关的 IPK 打包，内核另行安装。未提供 APK 包管理器版本。
+
+## 验证范围
+
+在 OpenWrt 24.10.5 x86_64 的隔离 QEMU 快照中，使用外置 sing-box 1.14.9 和合成配置测试。已确认 opkg 安装、命令行导入、错误文件被拒绝并保留旧配置、procd 启停、回环监听与 LAN 监听。对同一来宾本地 HTTP 服务发送认证代理请求，来源未列入时收到 502，加入名单后收到 200。LuCI 页面成功加载，点击「检查配置」后返回 `Configuration OK`。通过网页导入 JSON、重启、刷新得到 `running`，停止后返回 `inactive`。
+
+另用两个隔离的本地 SOCKS 出口和不同的 HTTP 响应验证运行方案。Smart 首两次使用 A，模拟 A 停机后两次均切换至 B。故障转移跳过关闭的首选节点并连接 B。轮询四次分别经 A、B、A、B。缺少策略程序、启用主动探测、组成员不一致或策略类型未知时均拒绝导入。LuCI 导入运行方案后可启动、查看运行状态并停止。截图中设备与 LAN 地址相同，仅用于隔离测试，实际使用请填写设备自己的地址。
+
+未在实体路由器、其他 CPU 或独立局域网设备上验证。开机启动及动态组的 UDP 流量未做端到端测试。一次快照关机过程记录了系统 dnsmasq 异常，后续独立快照关机未复现。
+
+![LuCI 中的 infin 页面和配置检查结果](luci.png)
+
+
+

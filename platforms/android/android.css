@@ -1,0 +1,22 @@
+.android-note{background:var(--soft);color:var(--blue);border-radius:9px;padding:10px 14px;margin:0;font-size:13px;line-height:1.5}
+html{overscroll-behavior:none}
+body[data-device=workspace]{-webkit-text-size-adjust:100%}
+.w-main button,.w-nav,.w-dialog button,.w-field input,.w-field select{min-height:42px}
+.w-dialog{max-height:94vh;max-height:94dvh}
+.tv-control .w-main{margin-left:192px}
+.tv-control .w-side,.tv-control .w-root.open .w-side{display:flex;width:192px;padding-top:15px}
+.tv-control .w-head .w-menu,.tv-control .w-mask{display:none!important}
+.tv-control .w-main article{padding:18px 22px 44px}
+.tv-control .w-dashboard{grid-template-columns:minmax(0,1fr)}
+.tv-control :is(button,input,select,textarea,[tabindex]):focus{outline:3px solid #04aeea!important;outline-offset:2px;box-shadow:0 0 0 5px #4972ff26}
+.tv-control button:focus{background:#4254e6!important;color:white!important}
+.tv-control button:focus *{color:inherit!important}
+.tv-control :focus{scroll-margin:76px 15px 48px}
+.tv-control .w-nav{min-height:43px}
+@media(max-width:720px){
+.tv-control .w-side,.tv-control .w-root.open .w-side{width:143px}
+.tv-control .w-main{margin-left:143px}
+.tv-control .w-main article{padding:10px 14px 30px}
+}
+@media(max-width:480px){.android-note{font-size:12px}}
+@media(min-width:1150px){.tv-control .w-dashboard{grid-template-columns:minmax(0,1.25fr) minmax(280px,1fr)}}

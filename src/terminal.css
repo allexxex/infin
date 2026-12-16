@@ -1,0 +1,86 @@
+.infin-manual{
+ --base:#11151c;--pane:#161c25;--edge:#2b3441;--main:#edf2fa;--note:#a2b0c3;--faint:#ced7e4;--accent:#82b6ff;
+ min-height:100dvh;background:var(--base);color:var(--main);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",sans-serif;
+}
+.infin-manual code{font:inherit;font-family:"Cascadia Mono",Consolas,"Liberation Mono",monospace}
+.infin-manual button{cursor:pointer;background:transparent;border:none;border-radius:4px;display:inline-flex;align-items:center;font:inherit;color:inherit;gap:8px}
+.infin-manual button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.infin-manual button:hover{color:var(--main);background:#232c39}
+.man-bar,.man-brand,.man-tools,.man-actions,.man-actions span,.man-detail h1,.man-note{display:flex;align-items:center}
+.man-mast{border-bottom:1px solid var(--edge);background:var(--pane)}
+.man-bar,.infin-manual .cli-columns{max-width:1240px;width:92%;margin:0 auto}
+.man-bar,.man-actions{justify-content:space-between}
+.man-bar{height:68px}
+.man-brand{gap:20px}
+.infin-manual .man-brand .brand{display:flex;align-items:center;margin:0;gap:.25em;font:800 26px/1 Manrope,sans-serif;letter-spacing:-.05em}
+.man-brand .brand .infin-mark{width:44px;height:26px}
+.man-brand span{font-size:15px;line-height:20px;padding-left:19px;border-left:1px solid #394353;color:var(--faint)}
+.man-tools{gap:20px}
+.man-tools code{font-size:13px;color:var(--note)}
+.infin-manual .device-pill{font-size:13px;padding:5px 12px;color:var(--faint);border:1px solid #394353;min-height:34px}
+.infin-manual .cli-columns{display:grid;grid-template-columns:244px minmax(0,1fr);gap:0;min-height:calc(100dvh - 69px)}
+.man-index{border-right:1px solid var(--edge);padding:40px 22px 30px 0}
+.man-caption,.man-platform{font-size:13px;color:var(--note)}
+.man-caption{margin:3px 14px 13px}
+.infin-manual .cli-columns nav{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+.infin-manual .cli-columns nav button{justify-content:space-between;padding:0 14px;gap:8px;height:45px;min-width:0;font-size:14px;color:var(--faint)}
+.infin-manual .cli-columns nav code{font-size:15px}
+.infin-manual .cli-columns nav button[aria-current]{color:var(--accent);background:#20334e}
+.man-platform{border-top:1px solid var(--edge);margin:26px 0 0;padding:23px 0 0 14px}
+.man-platform code{display:block;margin-top:6px}
+.man-detail{padding:39px 0 44px clamp(32px,4.2vw,68px);width:100%;max-width:936px;overflow-wrap:anywhere}
+.man-detail h1{font-size:32px;line-height:1.35;gap:16px;flex-wrap:wrap;color:var(--main);margin:0;letter-spacing:-.03em}
+.man-detail h1 code{font-weight:600}
+.man-detail h1 code span,.man-cmd{color:#87bcff}
+.man-detail h1>span{color:var(--note);font-weight:450;font-size:17px;letter-spacing:0}
+.man-detail p{margin:12px 0 24px;color:var(--faint);line-height:1.8}
+.man-shell{background:#090d13;border:1px solid var(--edge);border-radius:6px;overflow:hidden}
+.man-actions{height:43px;background:var(--pane);padding:0 10px 0 18px;border-bottom:1px solid var(--edge);font-size:13px;color:var(--note)}
+.man-actions span{gap:10px}
+.man-actions button{padding:5px 10px;color:var(--faint)}
+.man-source{display:flex;gap:14px;align-items:baseline;font-size:17px;padding:24px 19px}
+.man-source>span,.man-path{color:#6bdfbf}
+.man-source>span{user-select:none}
+.man-opt{color:#bdacff}
+#cli-copy{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.man-detail h2{font-size:18px;margin:32px 0 10px;font-weight:600;letter-spacing:0}
+.man-detail dl,.man-detail dd{margin:0}
+.man-detail dl{border-top:1px solid var(--edge)}
+.man-detail dl div{display:grid;grid-template-columns:minmax(170px,25%) 1fr;border-bottom:1px solid var(--edge);padding:14px 0;gap:12px}
+.man-detail dt{color:var(--accent)}
+.man-detail dd{font-size:14px;color:var(--faint)}
+.man-note{gap:9px;margin-top:27px;color:var(--note);font-size:13px;align-items:flex-start}
+.man-note svg{margin-top:3px;flex:none}
+@media(max-width:900px){
+ .infin-manual .cli-columns{grid-template-columns:194px minmax(0,1fr)}
+ .man-index{padding-right:14px}
+ .man-platform{padding-left:10px;font-size:12px}
+ .infin-manual .cli-columns nav button{padding:0 10px}
+ .man-detail{padding-left:24px}
+ .man-detail dl div{grid-template-columns:minmax(145px,30%) 1fr}
+}
+@media(max-width:735px){
+ .man-brand span,.man-caption,.man-platform,.man-tools code{display:none}
+ .man-bar{height:60px}
+ .infin-manual .cli-columns{display:block}
+ .man-index{border:0;border-bottom:1px solid var(--edge);padding:14px 0}
+ .infin-manual .cli-columns nav{display:flex;flex-flow:row wrap;gap:3px}
+ .infin-manual .cli-columns nav button{height:37px;font-size:13px}
+ .infin-manual .cli-columns nav button code{display:none}
+ .man-detail{padding:24px 0 36px}
+ .man-detail h1{font-size:25px;gap:10px}
+ .man-detail h1>span{font-size:15px}
+ .man-detail p{font-size:14px;margin-bottom:18px}
+ .man-detail h2{margin-top:24px}
+ .man-source{font-size:15px;padding:16px 14px;gap:10px}
+ .man-detail dl div{grid-template-columns:1fr;gap:2px;padding:10px 0}
+}
+
+@media(max-width:735px){
+ .infin-manual .cli-columns nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+ .infin-manual .cli-columns nav button{justify-content:center;padding-inline:0;border-radius:4px}
+ .man-source .man-path{display:inline-block}
+}
+@media(max-width:335px){
+ .infin-manual .cli-columns nav button{font-size:12px}
+}

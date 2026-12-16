@@ -1,0 +1,189 @@
+
+#toast{position:fixed;bottom:max(12vh,88px);left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;pointer-events:none;background:var(--ink);color:var(--p);padding:10px 16px;font-size:13px;border-radius:7px;opacity:0;z-index:100}
+#toast.show{opacity:1}
+#device-pick,.inspect{width:min(410px,94vw);max-height:94dvh;border:1px solid var(--line);border-radius:13px;padding:4px 20px 20px;background:var(--p);color:var(--ink);box-shadow:0 14px 44px #070c1936}
+dialog::backdrop{background:#131b2e66}
+#device-pick>small{margin:15px 0 0;text-align:center}
+.pick-logo{display:flex;align-items:center;gap:9px}.pick-logo svg{width:35px}
+.dChoice{width:100%;text-align:left;gap:17px;padding:10px 14px;min-height:58px;border-radius:6px}
+.dChoice.chosen{background:var(--soft);color:var(--blue)}
+.dChoice.chosen .tile{color:inherit}
+.inspect .fact{padding:12px 0}.inspect .fact span{color:var(--muted)}
+@media(max-width:1260px){
+.client{--rail-size:174px;--gutter:16px;--gap:13px;--pad:16px}
+.seg button{padding:0 16px}
+.session-node,.session-mode{padding-left:18px}
+.record{grid-template-columns:minmax(0,1.65fr) .55fr .77fr 1.2fr 84px;gap:6px;padding:0 6px}
+}
+@media(max-height:810px){
+body[data-device=desktop] .client{--mast:52px;--gap:13px;--gutter:15px}
+body[data-device=desktop] .hero{padding-block:14px}
+body[data-device=desktop] .heading{height:44px}
+body[data-device=desktop] .quick .item{min-height:50px}
+body[data-device=desktop] .traffic{min-height:260px}
+body[data-device=desktop] .subscription{padding:12px 0 14px}
+body[data-device=desktop] .node-panel .node-item{min-height:53px}
+body[data-device=desktop] .item.record{min-height:40px}
+}
+body[data-device=tablet] .client{--rail-size:80px;--pad:17px;--gutter:16px;--gap:14px;--radius:11px;--mast:62px}
+body[data-device=tablet] .overview{grid-template-columns:minmax(0,1fr) minmax(315px,32%);grid-template-areas:"session session" "traffic nodes" "connections quick"}
+.padnav{width:var(--rail-size);position:fixed;inset:0 auto 0 0;background:var(--p);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:7px;padding:0 8px 12px;overflow:auto;z-index:2}
+.padnav .brand{height:69px;flex:none}
+.padbtn{width:100%;flex:none;color:var(--text);flex-direction:column;border-radius:8px;gap:4px;min-height:60px;font-size:12px}
+.padbtn.on,.padbtn:hover{background:var(--soft);color:var(--blue)}
+.padbtn:last-child{margin-top:auto}
+body[data-device=tablet] .session-state{min-width:104px}
+body[data-device=tablet] .seg button{padding:0 15px;line-height:35px}
+body[data-device=tablet] .traffic{min-height:295px}
+body[data-device=tablet] .quick .item{min-height:55px}
+body[data-device=tablet] .hero{padding-block:15px}
+body[data-device=tablet] .heading{height:46px}
+body[data-device=tablet] .item.record{font-size:13px}
+body:is([data-device=tablet],[data-device=phone]) .toggle{width:44px;height:26px;background:#b9c1cc}
+body:is([data-device=tablet],[data-device=phone]) .toggle:before{width:22px;height:22px}
+body:is([data-device=tablet],[data-device=phone]) .toggle.on{background:#27b971}
+.more-row b{flex:1}.more-row span:not(.tile),.more-row>svg{color:var(--muted)}
+@media(max-width:1120px){
+body[data-device=tablet] .record{grid-template-columns:1.5fr 1fr 82px}
+body[data-device=tablet] .record :is(.proto,.process,.rule){display:none}
+body[data-device=tablet] .totals{display:none}
+body[data-device=tablet] .seg button{padding:0 13px}
+}
+@media(max-width:935px){
+body[data-device=tablet] .overview{grid-template-columns:minmax(0,1fr) minmax(280px,45%);grid-template-areas:"session session" "traffic traffic" "quick nodes" "connections connections"}
+body[data-device=tablet] .client{--rail-size:68px;--gutter:13px;--pad:14px}
+body[data-device=tablet] .record{grid-template-columns:1.5fr .6fr .8fr 1.1fr 86px}
+body[data-device=tablet] .record :is(.proto,.rule){display:inline}
+body[data-device=tablet] .session-node,body[data-device=tablet] .session-mode{padding-left:13px}
+body[data-device=tablet] .seg button{padding-inline:10px}
+body[data-device=tablet] .loc{font-size:13px;gap:6px}
+body[data-device=tablet] .overview .hero{gap:7px}
+body[data-device=tablet] .totals{display:block}
+body[data-device=tablet] .traffic{min-height:266px}
+}
+
+
+body[data-device=phone]{--bg:#f2f2f7;--blue:#1375e8;--line:#e4e5ea;--ink:#16181c;--muted:#757782;--text:#3e4759}
+body.dark[data-device=phone]{--bg:#0b0c10;--p:#1c1d23;--line:#313339;--blue:#5aa2ff;--ink:#f2f3f7;--muted:#a0a4b0;--text:#c3ccd9}
+body[data-device=phone] .client{--rail-size:0;--pad:16px;--gutter:16px;--radius:12px;--mast:65px;--gap:17px;max-width:455px;margin:auto;min-height:100dvh;background:var(--bg);font-size:15px}
+body[data-device=phone] main{padding:env(safe-area-inset-top) 0 calc(78px + env(safe-area-inset-bottom))}
+body[data-device=phone] .head{background:var(--bg);border:none}
+body[data-device=phone] .head .row{gap:6px}
+body[data-device=phone] .device-pill{background:none;border:none;min-height:37px;gap:5px;padding:0 4px;font-size:13px;color:var(--muted)}
+body[data-device=phone] .divi{display:none}
+body[data-device=phone] .ico{width:30px}
+.phone-mark{display:flex;align-items:center;font-size:27px}
+body[data-device=phone] article{padding-block:0}
+body[data-device=phone] .overview{grid-template-columns:minmax(0,1fr);grid-template-areas:'session' 'traffic' 'quick'}
+body[data-device=phone] .overview section,body[data-device=phone] .secondary{border:none}
+body[data-device=phone] .overview .hero{display:grid;grid-template-areas:"state power" "node node" "mode mode";grid-template-columns:1fr auto;align-items:center;gap:0;padding:0 16px}
+body[data-device=phone] .session-state{grid-area:state;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:0;height:61px}
+body[data-device=phone] .status{font-size:17px;gap:9px}
+body[data-device=phone] .session-state time{margin:0;font-size:13px}
+body[data-device=phone] .power{grid-area:power;justify-self:end}
+body[data-device=phone] .session-node{flex-direction:row;align-items:center;justify-content:space-between;height:52px;padding:0;grid-area:node;border-left:none;border-top:1px solid var(--line)}
+body[data-device=phone] .session-node small{color:var(--ink);font-size:15px}
+body[data-device=phone] .loc{height:100%;gap:7px;font-size:14px}
+body[data-device=phone] .loc b{font-weight:500}
+body[data-device=phone] .loc .delay{margin:0}
+body[data-device=phone] .session-mode{padding:0 0 15px;border:none;grid-area:mode}
+body[data-device=phone] .session-mode small{display:none}
+body[data-device=phone] .seg{display:flex;align-items:center;width:100%;padding:3px;background:var(--bg);border:none;border-radius:8px}
+body[data-device=phone] .seg button{padding:0;flex:1;line-height:30px;border:none;font-size:14px;border-radius:6px;color:var(--text)}
+body[data-device=phone] .seg button.on{background:var(--p);box-shadow:0 1px 3px #14223621;color:var(--ink);font-weight:600}
+body[data-device=phone] .seg button:after{content:none}
+body[data-device=phone] .traffic{min-height:239px}
+body[data-device=phone] .heading{height:48px}
+body[data-device=phone] .period{border:none}
+body[data-device=phone] .period button{border:none;color:var(--muted);padding:2px 9px;border-radius:6px}
+body[data-device=phone] .period button:last-child{margin-right:-5px}
+body[data-device=phone] .period button.on{background:none;color:var(--blue);font-weight:600}
+body[data-device=phone] .period button:after{content:none}
+body[data-device=phone] .nums{gap:0;margin:0}
+body[data-device=phone] .measure{width:50%}
+body[data-device=phone] .measure strong{font-size:24px}
+body[data-device=phone] .totals{display:none}
+body[data-device=phone] .plot{margin:13px 2px 0 23px;min-height:91px}
+body[data-device=phone] .plot label{right:calc(100% + 8px);font-size:10px}
+body[data-device=phone] .ticks{margin:8px 0 12px 21px;font-size:10px}
+body[data-device=phone] .quick .item{min-height:52px}
+body[data-device=phone] .quick .heading{display:none}
+body[data-device=phone] .quick .item small{display:none}
+body[data-device=phone] .quick .item b{font-weight:400}
+body[data-device=phone] .quick .tile{color:var(--blue)}
+body[data-device=phone] .subscription{padding:14px 0 16px}
+body[data-device=phone] .subscription b{font-weight:500;font-size:14px}
+body[data-device=phone] .secondary{padding:6px 13px 12px}
+body[data-device=phone] .secondary .item{gap:9px;font-size:14px}
+body[data-device=phone] .secondary .pin{max-width:47%;font-size:12px}
+body[data-device=phone] .node-item{padding:9px 7px;gap:9px;font-size:14px}
+body[data-device=phone] .node-item .delay svg{display:none}
+body[data-device=phone] .node-item .delay{font-size:12px}
+body[data-device=phone] .node-item small{font-size:12px}
+body[data-device=phone] .full-logs .heading{height:auto;align-items:start;flex-direction:column;margin:12px 0;gap:13px}
+body[data-device=phone] .search{width:100%}
+body[data-device=phone] .search input{flex:1}
+body[data-device=phone] .record{grid-template-columns:minmax(0,1fr) minmax(0,.78fr) 70px;padding:0 2px;font-size:12px}
+body[data-device=phone] .record :is(.rule,.proto,.process){display:none}
+.mobile{display:flex;position:fixed;inset:auto 0 0;max-width:455px;margin:auto;background:var(--p);padding:6px 2px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--line);z-index:6}
+.mobile button{flex:1;flex-direction:column;font-size:11px;color:var(--muted);gap:4px;padding:3px 0}
+.mobile button.on{color:var(--blue);font-weight:600}
+@media(min-width:701px){
+ body[data-device=phone]{background:color-mix(in srgb,var(--bg) 92%,#34568a)}
+ body[data-device=phone] .client{box-shadow:0 0 38px #173d6912}
+}
+@media(max-width:399px){
+ body[data-device=phone] .head .device-pill span{display:none}
+ body[data-device=phone] .client{--gutter:12px;--gap:14px;--pad:14px}
+ body[data-device=phone] .head .row{gap:4px}
+ body[data-device=phone] h1:not(.phone-mark){font-size:17px}
+ body[data-device=phone] .session-node small{font-size:14px}
+ body[data-device=phone] .loc{gap:4px;font-size:13px}
+ body[data-device=phone] .loc .flag{width:19px}
+ body[data-device=phone] .node-item{font-size:13px;gap:7px}
+ body[data-device=phone] .secondary .item{font-size:13px;gap:6px}
+ body[data-device=phone] .record{font-size:11px}
+}
+@media(max-width:354px){
+ body[data-device=phone] .session-node small{display:none}
+ body[data-device=phone] .loc{width:100%;justify-content:start;gap:8px}
+ body[data-device=phone] .loc .delay{margin-left:auto}
+ body[data-device=phone] .session-state{gap:6px}
+ body[data-device=phone] .node-item{padding-inline:3px}
+ body[data-device=phone] .node-item .flag{width:19px}
+}
+
+
+/* Keep touch targets tall enough while fitting the two landscape panes. */
+@media(min-width:936px) and (max-height:850px) {
+ body[data-device=tablet] .client{--gutter:13px;--gap:12px;--mast:56px}
+ body[data-device=tablet] .node-panel .node-item{min-height:54px}
+ body[data-device=tablet] .list .record.item{min-height:40px}
+ body[data-device=tablet] .hero{padding-block:12px}
+ body[data-device=tablet] .traffic{min-height:282px}
+}
+@media(min-width:936px) and (max-height:778px) {
+ body[data-device=tablet] .client{--gutter:11px;--gap:10px}
+ body[data-device=tablet] .node-panel .node-item{min-height:50px;padding-block:4px}
+ body[data-device=tablet] .list .record.item{min-height:36px}
+ body[data-device=tablet] .heading{height:41px}
+ body[data-device=tablet] .traffic{min-height:266px}
+ body[data-device=tablet] .quick .item{min-height:50px}
+ body[data-device=tablet] .subscription{padding-block:12px}
+}
+@media(min-height:820px){
+ body[data-device=phone] .traffic{min-height:clamp(244px,31vh,298px)}
+ body[data-device=phone] .quick .item{min-height:56px}
+}
+@media(min-width:710px){
+ .rail .brand .infin-mark,.rt-logo .infin-mark{filter:brightness(1.25) saturate(.9)}
+}
+.tv-scene .flag,.tv-sheet section>button .flag{width:1.35em;height:.9em}
+.tv-scene .flag svg{width:100%;height:100%}
+.client [hidden]{display:none!important}
+.node-tools{margin-top:4px;display:flex;align-items:center;justify-content:space-between;gap:9px}
+.node-tools .search{flex:1;max-width:340px}
+.node-tools .search input{width:100%}
+.node-tools button{min-height:34px;white-space:nowrap;font-size:13px}
+.node-tools+.node-sort{margin-top:19px;border-bottom:1px solid var(--line);margin-bottom:5px}
+

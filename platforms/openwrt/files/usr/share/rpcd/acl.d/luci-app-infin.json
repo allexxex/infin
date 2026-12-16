@@ -1,0 +1,48 @@
+{
+  "luci-app-infin": {
+    "description": "Manage infin router proxy",
+    "read": {
+      "uci": [
+        "infin"
+      ],
+      "ubus": {
+        "file": [
+          "exec"
+        ]
+      },
+      "file": {
+        "/usr/bin/infin-router status": [
+          "exec"
+        ]
+      }
+    },
+    "write": {
+      "uci": [
+        "infin"
+      ],
+      "ubus": {
+        "file": [
+          "exec",
+          "write"
+        ]
+      },
+      "file": {
+        "/etc/infin-router/pending.json": [
+          "write"
+        ],
+        "/usr/bin/infin-router upload": [
+          "exec"
+        ],
+        "/usr/bin/infin-router check": [
+          "exec"
+        ],
+        "/usr/bin/infin-router restart": [
+          "exec"
+        ],
+        "/usr/bin/infin-router stop": [
+          "exec"
+        ]
+      }
+    }
+  }
+}

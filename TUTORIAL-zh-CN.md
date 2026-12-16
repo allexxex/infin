@@ -1,0 +1,116 @@
+# infin 预发布版安装与使用
+
+首次试用请按平台选择一个入口。Windows x64 推荐托盘版，Android 架构不确定时选通用 APK。OpenWrt 的动态策略需要另加一个组件。下载后请按本次发布的 SHA-256 清单核对文件。预发布版请先备份现有配置，初次测试保持系统代理和 TUN 关闭。
+
+## Windows、macOS 和桌面 Linux
+
+系统对应的两列任选其一。桌面包已含控制台。macOS 和 Linux 用 `uname -m` 核对架构。
+
+| 平台 | 桌面包 | 仅本机控制台 |
+|---|---|---|
+| Windows x64 | `infin-windows-x64.zip` | `infin-console-windows-amd64.zip` |
+| macOS Apple 芯片 | `infin-desktop-darwin-arm64.tar.gz` | `infin-console-darwin-arm64.tar.gz` |
+| macOS Intel | `infin-desktop-darwin-amd64.tar.gz` | `infin-console-darwin-amd64.tar.gz` |
+| Linux x86_64 | `infin-desktop-linux-amd64.tar.gz` | `infin-console-linux-amd64.tar.gz` |
+| Linux aarch64 | `infin-desktop-linux-arm64.tar.gz` | `infin-console-linux-arm64.tar.gz` |
+| Linux armv7l | `infin-desktop-linux-armv7.tar.gz` | `infin-console-linux-armv7.tar.gz` |
+
+**Windows 托盘版**解压后双击 `infin.exe`。首次运行如缺少内核，右击托盘图标选择「安装或更新受管内核」。双击图标可重新打开工作台。使用结束选择「停止并退出」。
+
+**Windows 仅控制台版**在解压目录打开 PowerShell，运行以下命令。
+
+```powershell
+.\infin-console.exe --auto-update --port 18652 --open
+```
+
+**macOS 和 Linux** 在解压目录打开终端，运行以下命令。
+
+```sh
+chmod +x ./infin-console
+./infin-console --auto-update --port 18652 --open
+```
+
+- `--auto-update` 会在启动时联网检查并安装受支持的官方 sing-box 1.14.x，客户端本身需手动更新。已有内核可将该参数替换为 `--core ./sing-box`，Windows 使用 `--core .\sing-box.exe`。外部内核需包含 `with_clash_api`。
+- 保持终端打开。浏览器没有自动打开时，使用终端输出的完整本机网址。网址含临时令牌，请勿分享。关闭标签后内核仍可能运行，先在「概览」停止，再按 Ctrl+C 退出。
+- macOS 桌面包另含菜单栏源码。macOS 13 以上安装 Xcode 命令行工具后可运行 `bash build.sh` 生成本机应用。Linux 桌面托盘用 `python3 infin-tray.py`，需要 PyGObject、GTK 3 和 AyatanaAppIndicator3 或 AppIndicator3。
+
+### 第一次连接
+
+1. 进入「订阅管理 → 导入」，粘贴公网 HTTPS 订阅地址或节点链接，也可选本地文件或二维码图片。点击「解析并预览」，核对节点和警告后确认。Clash YAML 和 sing-box JSON 只提取支持的节点，原分流规则、DNS 和脚本不会一并导入。
+2. 在「代理节点」点选节点，或在「策略组」选择 Smart、按序故障转移、轮询或 URLTest 后保存。需要按域名指定出口时，在「路由规则」添加规则，并在「概览」选择规则模式。
+3. 在「配置文件」点击「内核校验」，再回「概览」启动。先把一个应用的 HTTP 或 SOCKS5 代理设为 `127.0.0.1:2080`，发起请求后到「连接」检查出口。**18652 供管理，2080 才是默认代理端口。** 系统代理和 TUN 会影响其他应用，需要另行确认。
+4. 在「安全与备份」启用加密保存或导出加密备份。默认使用临时会话。下次使用相同浏览器用户和端口，输入密码解锁。密码遗失无法找回。
+5. 在「订阅管理 → 编辑」设置刷新间隔，填 0 关闭。定时刷新需要控制台页面打开、工作区已解锁。节点有变化时点击「应用更改」，重启会短暂断开已有连接。
+
+「配置文件 → 导出运行方案」生成 `infin-runtime.json`，保留 Smart、故障转移及轮询。「导出配置」生成标准 `infin-config.json`，上述动态组会变成手动选择器。两者均含明文凭据，均不含订阅刷新任务。请勿公开文件、二维码或完整订阅地址。
+
+## 无桌面的 Linux
+
+**只运行标准 sing-box 配置**，按架构选择 `infin-linux-amd64.tar.gz`、`infin-linux-arm64.tar.gz` 或 `infin-linux-armv7.tar.gz`。另装 sing-box 并加入 PATH，在解压目录执行以下命令。
+
+```sh
+chmod +x ./infin
+./infin check --config ./infin-config.json
+./infin run --config ./infin-config.json
+```
+
+**需要动态策略**，选上表 Linux 的「仅本机控制台」包，把运行方案和可信的 sing-box 放在解压目录，执行以下命令。
+
+```sh
+chmod 600 infin-runtime.json
+./infin-console --core ./sing-box --profile ./infin-runtime.json --check-profile
+./infin-console --core ./sing-box --profile ./infin-runtime.json --port 18652
+```
+
+前台进程可按 Ctrl+C 停止。独立 CLI 的后台命令需已有专用 systemd 服务。
+
+## Android 手机、平板和电视
+
+需要 Android 10 以上及可用的 Android System WebView。只安装一个 APK。
+
+| 设备 | 文件 |
+|---|---|
+| 不确定架构 | `infin-android-universal-preview.apk` |
+| 64 位 ARM 设备 | `infin-android-arm64-v8a-preview.apk` |
+| 32 位 ARM 设备 | `infin-android-armeabi-v7a-preview.apk` |
+| x86_64 设备 | `infin-android-x86_64-preview.apk` |
+
+在「概览」导入订阅，选择节点或策略，校验后启动本机代理。要转发其他应用的流量，点「开启 VPN」并通过 Android 系统授权，可能断开原有 VPN。修改配置前先断开 VPN。桌面 TUN 和系统代理选项在 Android 上保持关闭。电视没有文件选择器时可粘贴链接。
+
+## iPhone、iPad 和 Apple TV
+
+`infin-apple-source.zip` 是 iOS、iPadOS 和 tvOS 17 以上的 SwiftUI 源码，发布附件中没有已签名的 IPA。需要 Mac、Xcode 16 以上、对应 SDK、Go 1.26.12、Node.js 22 以上和 XcodeGen 2.41 以上。在解压后的 `apple` 文件夹执行以下命令，构建需要联网。
+
+```sh
+bash test.sh
+bash build.sh
+open Infin.xcodeproj
+```
+
+按包内 README 修改 `INFIN_BASE_ID`，为应用及扩展配置同一开发团队的签名和 Packet Tunnel 权限。iPhone、iPad 选择 `Infin`，Apple TV 选择 `InfinTV`，在已配对的真机运行后导入订阅。
+
+## OpenWrt 软路由
+
+适用采用 opkg 的 OpenWrt 24.10。安装外部 `/usr/bin/sing-box` 1.14.x，将 `infin-router_0.1.0-1_all.ipk` 上传至路由器的 `/tmp/`。
+
+```sh
+opkg install /tmp/infin-router_0.1.0-1_all.ipk
+/etc/init.d/rpcd reload
+```
+
+使用 Smart、故障转移或轮询时，另选 `infin-router-core-linux-amd64.tar.gz`、`infin-router-core-linux-arm64.tar.gz` 或 `infin-router-core-linux-armv7.tar.gz`。解压后将 `infin-router-core` 放到 `/usr/bin/`，执行 `chmod 755 /usr/bin/infin-router-core`。在桌面关闭动态组「定时测延迟」，再导出运行方案。路由器不支持远程规则集。
+
+在 LuCI「服务 → infin」校验并导入 JSON，检查配置后启动。没有 LuCI 时可执行下列命令，普通配置请替换文件名。
+
+```sh
+infin-router import /tmp/infin-runtime.json
+infin-router check
+infin-router start
+infin-router status
+```
+
+默认仅监听回环地址。局域网共享需启用指定设备访问，设置至少 12 字节的独立密码，并填写设备固定 IPv4 和出口。用 `@rules` 沿用导入规则。保存并应用、重启后，在设备上手动填写路由器 LAN 地址、端口和用户名 `infin`。请勿开放到公网。执行 `infin-router stop` 停止。
+
+## 预览版验证范围
+
+Windows x64、隔离的 Linux x86_64 与 OpenWrt 24.10.5 x86_64 虚拟机已进行本地验证。macOS 菜单栏、Linux 图形托盘、ARM 设备、移动端和电视仍需实机验证。Android 采用预览签名，Apple 源码尚未完成 Xcode 构建和真机验收。网页中的设备设计预览使用示例数据。

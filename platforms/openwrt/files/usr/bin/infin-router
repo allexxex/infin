@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+umask 077
+cfg=/etc/infin-router
+run=/var/run/infin-router
+fail() { echo "$1" >&2; exit 1; }
+case "${1:-}" in
+  status|stop|enable|disable) exec /etc/init.d/infin-router "$1" ;;
+  start|restart)
+    "$0" check
+    exec /etc/init.d/infin-router "$1" ;;
+  import|upload|prepare|check) ;;
+  *) fail 'infin-router import FILE | check | start | restart | stop | status | enable | disable' ;;
+esac
+[ ! -L "$run" ] && [ ! -L "$cfg" ] || fail 'Invalid runtime or configuration directory'
+mkdir -p "$cfg" "$run"
+chmod 700 "$cfg" "$run"
+temp=$(mktemp -d "$run/work.XXXXXX") || exit 1
+trap 'rm -rf "$temp"; if [ "$1" = upload ]; then rm -f "$cfg/pending.json"; fi' EXIT
+[ -x /usr/bin/sing-box ] || fail 'Install sing-box in /usr/bin first'
+src=$cfg/config.json
+case "$1" in
+  import) [ "$#" -eq 2 ] || fail "Specify a JSON file"; src=$2 ;;
+  upload) src=$cfg/pending.json ;;
+esac
+[ -f "$src" ] && [ ! -L "$src" ] || fail 'Import a regular JSON file first'
+[ "$(wc -c < "$src")" -le 2097152 ] || fail 'Configuration exceeds 2 MiB'
+cp "$src" "$temp/source"
+addr=$(ifstatus lan 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null || true)
+/usr/bin/ucode /usr/libexec/infin-render.uc "$temp/source" "$addr" > "$temp/render" || fail 'Invalid profile or device policy'
+IFS= read -r kind < "$temp/render"
+sed '1d' "$temp/render" > "$temp/result"
+case "$kind" in
+  dynamic)
+    [ -x /usr/bin/infin-router-core ] || fail 'Dynamic groups require /usr/bin/infin-router-core. Existing profile unchanged.'
+    /usr/bin/infin-router-core check -c "$temp/result" >/dev/null 2>&1 || fail 'infin-router-core check failed' ;;
+  native)
+    /usr/bin/sing-box check -D "$temp" -c "$temp/result" >/dev/null 2>&1 || fail 'sing-box check failed' ;;
+  *) fail 'Unexpected profile type' ;;
+esac
+case "$1" in
+  import|upload)
+    dest=$(mktemp "$cfg/import.XXXXXX") || exit 1
+    cat "$temp/source" > "$dest" && mv -f "$dest" "$cfg/config.json" || { rm -f "$dest"; exit 1; }
+    echo 'Imported. Restart manually to apply.' ;;
+  prepare) mv -f "$temp/result" "$run/active.json"; echo "$kind" ;;
+  check) echo 'Configuration OK' ;;
+esac
+

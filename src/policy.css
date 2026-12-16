@@ -1,0 +1,76 @@
+
+.ipol{display:grid;gap:16px;min-width:0;width:100%;max-width:1150px;margin-inline:auto;container-type:inline-size;color:var(--ink)}
+.ipol [hidden]{display:none!important}
+.ipol .ip-pane{display:block;min-width:0;background:var(--p);border:1px solid var(--line);border-radius:var(--radius,9px);padding:4px 20px}
+.ipol .ip-title,.ipol .ip-field,.ipol .ip-actions,.ipol .ip-right,.ipol .ip-ops{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ipol .ip-title{min-height:56px}
+.ipol .ip-title h2{font-size:16px;font-weight:600}
+.ipol .ip-field{min-height:58px;padding:13px 0;gap:20px}
+.ipol .ip-field+.ip-field,.ipol .ip-nested:not([hidden])+.ip-field,.ipol .ip-nested .ip-field:first-child{border-top:1px solid var(--line)}
+.ipol .ip-key{min-width:0;font-weight:500;overflow-wrap:anywhere}
+.ipol .ip-help{font-weight:400;line-height:1.65;font-size:12px;color:var(--muted)}
+.ipol .ip-key .ip-help{margin-top:3px}
+.ipol .ip-input{border:1px solid var(--line);padding:8px 10px;width:42%;max-width:450px;min-width:0;flex:none;font:inherit;font-size:14px;line-height:1.4;border-radius:6px;outline-offset:2px;background:var(--p);color:var(--ink)}
+.ipol textarea.ip-input{font-family:inherit;resize:vertical}
+.ipol .ip-input::placeholder{color:var(--muted)}
+.ipol .ip-switch{appearance:none;display:inline-block;flex:none;width:36px;height:21px;border:none;border-radius:12px;cursor:pointer;background:#aab4c3;position:relative}
+.ipol .ip-switch::before{position:absolute;content:'';width:17px;height:17px;left:2px;top:2px;border-radius:50%;background:#fff}
+.ipol .ip-switch:checked{background:#315ef1}
+.ipol .ip-switch:checked::before{left:auto;right:2px}
+.ipol button{cursor:pointer;font-size:13px;border-radius:5px;padding:7px 11px;white-space:nowrap;color:var(--blue);line-height:1.5;min-height:33px}
+.ipol button:hover{background:var(--soft)}
+.ipol button:disabled{cursor:default;color:var(--muted);opacity:.45;background:transparent}
+.ipol .ip-main{background:#315ef1;color:#fff;padding-inline:15px}
+.ipol .ip-main:hover{background:#224bd0}
+.ipol .ip-actions{align-items:center;margin:0 1px;gap:20px}
+.ipol .ip-right{justify-content:flex-end;padding-top:6px}
+.ipol .ip-editor:empty,.ipol .ip-warn:empty{display:none}
+.ipol .ip-editor{margin-block:14px;background:var(--bg);border-radius:7px;padding:0 16px 14px}
+.ipol .ip-editor .ip-title{min-height:42px;padding-top:6px}
+.ipol .ip-warn,.ipol .ip-danger{color:#cc3d48}
+.ipol .ip-warn{font-size:13px;overflow-wrap:anywhere;padding:8px 0}
+.ipol .ip-search{margin:14px 0;width:min(100%,310px)}
+.ipol .ip-row{display:grid;grid-template-columns:50px minmax(86px,.74fr) minmax(90px,1.5fr) minmax(72px,1.1fr) 154px;align-items:center;min-height:53px;padding:7px 12px;gap:12px;overflow-wrap:anywhere;font-size:13px}
+.ipol .ip-row+.ip-row{border-top:1px solid var(--line)}
+.ipol .ip-captions{min-height:35px;color:var(--muted);font-size:12px;background:var(--bg)}
+.ipol .ip-captions span:last-child{text-align:right;padding-right:10px}
+.ipol .ip-ops{gap:2px;justify-content:flex-end}
+.ipol .ip-ops button{padding:5px 7px}
+.ipol .ip-ops button:nth-child(-n+2){min-width:29px;font-size:17px;line-height:1.25}
+.ipol .ip-blank{text-align:center;color:var(--muted);padding:32px 0}
+@container(max-width:660px){
+ .ipol .ip-pane{padding-inline:14px}
+ .ipol .ip-row{grid-template-columns:44px 1fr auto;grid-template-rows:auto auto auto;gap:7px 10px;padding:14px 0}
+ .ipol .ip-captions{display:none}
+ .ipol .ip-row .ip-switch{grid-row:1/3}
+ .ipol .ip-row .ip-condition{grid-column:2;grid-row:1;color:var(--muted);font-size:12px}
+ .ipol .ip-row .ip-value{grid-column:2;grid-row:2;font-size:14px}
+ .ipol .ip-row .ip-target,.ipol .ip-row>span.ip-danger{grid-column:1/3;grid-row:3;align-self:center}
+ .ipol .ip-row .ip-ops{grid-row:3;grid-column:3}
+ .ipol .ip-row .ip-value,.ipol .ip-row .ip-condition{grid-column:2/4}
+ .ipol .ip-field{gap:10px}
+ .ipol .ip-field:has(.ip-input){flex-direction:column;align-items:stretch}
+ .ipol .ip-input{width:100%;max-width:none}
+ .ipol .ip-actions{gap:10px}
+ .ipol .ip-ops button{min-height:35px}
+ .ipol .ip-title h2{font-size:15px}
+ .ipol .ip-editor{padding-inline:12px}
+}
+
+
+.ipol .ip-set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;margin-top:8px;border-top:1px solid var(--line)}
+.ipol .ip-set-row .ip-ops{flex:none}
+.ipol .ip-set-row .ip-ops button{font-size:13px}
+.ipol .ip-set-list{margin-bottom:12px}
+.ipol .ip-set-editor:not(:empty){margin-block:14px;background:var(--bg);border-radius:7px;padding:0 16px 14px}
+.ipol .ip-set-error{font-size:13px;color:#cc3d48;overflow-wrap:anywhere}
+.ipol .ip-set-error:not(:empty){margin:10px 0}
+.ipol .ip-clause{margin-top:10px;border-radius:6px;border:1px solid var(--line);background:var(--p);padding:0 13px}
+.ipol .ip-clause .ip-title{padding-top:2px;color:var(--text);font-size:13px}
+.ipol .ip-clause .ip-field{min-height:48px;padding-block:8px}
+.ipol .ip-logical>button{margin-top:6px}
+@container(max-width:480px){
+ .ipol .ip-set-row{flex-wrap:wrap}
+ .ipol .ip-set-editor:not(:empty),.ipol .ip-clause{padding-inline:10px}
+}
+

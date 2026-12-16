@@ -1,0 +1,106 @@
+<!doctype html><html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>infin · 图标</title><link rel="icon" href="assets/infin-small.svg">
+<style>
+@font-face{font-family:Manrope;src:url('assets/manrope.woff2');font-weight:200 800}
+*{box-sizing:border-box}
+body{margin:0;color:#12223f;background:#f3f6fc;font:15px Manrope,"Microsoft YaHei UI",sans-serif}
+main{width:min(94%,1080px);margin:auto;padding:4vh 0}
+header,.pack,.line,.card,.word,.strip,.strip a{display:flex;align-items:center}
+header{justify-content:space-between;margin:0 0 24px}
+h1{font-size:25px;margin:0}
+a{color:#295cec;text-decoration:none;font-weight:650}
+a:hover{text-decoration:underline}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{flex-direction:column;justify-content:center;padding:clamp(24px,4.6vw,58px) 0 clamp(21px,3vw,37px);border-radius:25px;background:radial-gradient(ellipse at 8% 0%,#ddf6ff,transparent 62%),linear-gradient(135deg,#c6e2fc,#e5eaff 69%,#d3d5ff)}
+.night{color:#f6faff;background:radial-gradient(ellipse at 100% 0%,#272f57,transparent 65%),linear-gradient(140deg,#1e3554,#0b1426 65%,#11122b)}
+.app-tile{width:48%;filter:drop-shadow(0 3px 3px #25478a12) drop-shadow(0 15px 15px #3253a324)}
+.night .app-tile{filter:drop-shadow(0 15px 17px #03091782)}
+.word{font:800 clamp(20px,3vw,36px) Manrope,sans-serif;display:flex;align-items:center;gap:.25em;letter-spacing:-.055em;margin-top:clamp(18px,2.6vw,31px);font-variant-ligatures:none}
+.word img{width:1.7em}
+.strip{margin-top:12px;justify-content:center;gap:clamp(26px,6vw,74px);padding:30px 16px;background:white;border-radius:20px}
+.strip a{gap:14px;flex-direction:column;justify-content:flex-end;min-height:95px;color:#6b7b97;font-size:12px}
+.strip a:hover{color:#2456d2}
+.line{justify-content:space-between;gap:25px;border-bottom:1px solid #dce5f3;padding:20px 10px}
+section{padding-top:20px}
+.line p{margin:5px 0 0;font-size:14px;color:#586b89}
+.pack{gap:20px;flex-wrap:wrap}
+@media(max-width:680px){
+ .tiles{grid-template-columns:1fr 1fr;gap:8px}
+ .app-tile{width:66%}
+ .card{border-radius:14px}
+ .strip{gap:16px;flex-wrap:wrap;justify-content:space-around}
+ .line{align-items:start;gap:14px;flex-direction:column}
+ .pack{gap:17px}
+}
+
+.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:8px 2px}
+.choice{font:inherit;border:1px solid #dce5f3;overflow:hidden;color:inherit;background:#fff;cursor:pointer;border-radius:21px;padding:0;transition:box-shadow .2s ease}
+.choice:hover{border-color:#698eff}
+.choice[aria-pressed=true]{border-color:#356cff;box-shadow:0 0 0 1px #356cff}
+.choice:focus-visible{outline:3px solid #356cff;outline-offset:3px}
+.preview{display:flex;gap:7%;align-items:center;justify-content:center;background:linear-gradient(125deg,#e4effb,#eef2fc);padding:14% 0}
+.preview img{width:37%;filter:drop-shadow(0 6px 9px #112c651a) drop-shadow(0 1px 1px #0a2a6210)}
+.choice strong{display:flex;align-items:center;justify-content:center;padding:17px;gap:10px;font-size:17px}
+.choice em{font-weight:800;font-style:normal;color:#2660e9}
+.tools{display:flex;justify-content:space-between;align-items:center;padding:18px 1px 21px;gap:6px}
+.tools b{font-size:18px}.tools a{padding:10px 18px;color:white;background:#2362ee;border-radius:11px}
+@media(max-width:710px){
+ .choices{gap:7px}.choice{border-radius:13px}.choice strong{font-size:14px;padding:10px 0;gap:5px}
+ .preview img{width:42%}.preview{gap:5%;padding:22% 0}
+ .tools b{font-size:15px}.tools a{padding:9px 12px;font-size:14px}
+}
+@media(max-width:480px){.preview img:nth-child(2){display:none}.preview img{width:72%}.preview{padding:18% 0}.choice strong{font-size:13px}}
+</style></head>
+<body><main><header><h1>infin 图标</h1><a href="index.html">设备总览 →</a></header>
+<div class="choices" role="group" aria-label="选择图标样式">
+<button class="choice" data-design="flow" aria-pressed="false"><div class="preview"><img alt="" src="assets/flow/infin-app.svg"><img alt="" src="assets/flow/infin-app-dark.svg"></div><strong><em>A</em> 流线</strong></button>
+<button class="choice" data-design="fold" aria-pressed="false"><div class="preview"><img alt="" src="assets/fold/infin-app.svg"><img alt="" src="assets/fold/infin-app-dark.svg"></div><strong><em>B</em> 折带</strong></button>
+<button class="choice" data-design="loop" aria-pressed="true"><div class="preview"><img alt="" src="assets/infin-app.svg"><img alt="" src="assets/infin-app-dark.svg"></div><strong><em>C</em> 圆环</strong></button>
+</div>
+<div class="tools"><b aria-live="polite">C 圆环 · B 配色</b><a href="infin.html?logo=loop" id="try">带入预览 →</a></div>
+<div class="tiles">
+<div class="card"><img class="app-tile" src="assets/infin-app.svg" alt="浅色应用图标"><div class="word"><img src="assets/infin.svg" alt="">infin</div></div>
+<div class="card night"><img class="app-tile" src="assets/infin-app-dark.svg" alt="深色应用图标"><div class="word"><img src="assets/infin-dark.svg" alt="">infin</div></div>
+</div>
+<div class="strip" aria-label="按实际像素大小预览，选择下载"></div>
+<section>
+<div class="line"><div><b>无穷符号</b><p>透明底，适用于标题栏和导航栏。</p></div><div class="pack"><a download href="assets/infin.svg">彩色 SVG ↓</a><a download href="assets/infin-dark.svg">深色界面 SVG ↓</a><a download href="assets/infin-mono.svg">单色 SVG ↓</a><a download href="assets/icons/infin-mark.png">PNG ↓</a></div></div>
+<div class="line"><div><b>浅色应用图标</b><p>适用于桌面、手机与浏览器。</p></div><div class="pack"><a download href="assets/infin-app.svg">浅色 SVG ↓</a><a download href="assets/icons/infin.ico">Windows ICO ↓</a><a download href="assets/icons/infin.icns">macOS ICNS ↓</a></div></div>
+<div class="line"><div><b>深色应用图标</b><p>深色底板搭配高亮曲线。</p></div><div class="pack"><a download href="assets/infin-app-dark.svg">深色 SVG ↓</a><a download href="assets/icons/infin-dark.ico">Windows ICO ↓</a><a download href="assets/icons/infin-dark.icns">macOS ICNS ↓</a></div></div>
+<div class="line"><div><b>浅色 PNG</b><p>点击上方的小图标也可以下载对应尺寸。</p></div><div class="pack" id="sizes"></div></div>
+<div class="line"><div><b>深色 PNG</b></div><div class="pack" id="dark-sizes"></div></div>
+</section></main>
+<script>
+function downloads(el,sizes,actual,dark=false){
+ for (const n of sizes) {
+  const link=document.createElement('a')
+  link.href='assets/icons/infin-'+(dark?'dark-':'')+n+'.png'
+  link.download=''
+  if(actual){const icon=new Image(n,n);icon.src=link.getAttribute('href');icon.alt='';link.append(icon)}
+  link.append(n+' px'+(actual?'':' ↓'));el.append(link)
+ }
+}
+downloads(document.querySelector('.strip'),[16,20,24,32,40,48,64],true)
+downloads(document.querySelector('#sizes'),[96,128,180,192,256,512,1024],false)
+downloads(document.querySelector('#dark-sizes'),[96,128,180,192,256,512,1024],false,true)
+
+const choices=[...document.querySelectorAll('.choice')]
+const media=[...document.querySelectorAll('.tiles img,.strip img, a[download],link[rel=icon]')].map(el=>{
+ const attr=el.tagName==='IMG'?'src':'href'
+ return [el,attr,el.getAttribute(attr).slice('assets/'.length)]
+})
+function applyChoice(button){
+ const design=button.dataset.design
+ for(const choice of choices)choice.setAttribute('aria-pressed',choice===button)
+ const dir=design==='loop'?'assets/':'assets/'+design+'/'
+ for(const [el,attr,relative] of media)el.setAttribute(attr,dir+relative)
+ document.querySelector('.tools b').textContent=button.textContent.trim()+(design==='loop'?' · B 配色':'')
+ document.getElementById('try').href='infin.html?logo='+design
+}
+for(const button of choices)button.onclick=()=>{
+ applyChoice(button)
+ try{history.replaceState(null,'','#'+button.dataset.design)}catch{}
+}
+applyChoice(choices.find(btn=>btn.dataset.design===location.hash.slice(1))||choices.find(btn=>btn.dataset.design==='loop'))
+</script></body></html>
