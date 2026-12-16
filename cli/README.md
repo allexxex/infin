@@ -1,4 +1,4 @@
-# ∞ infin CLI 0.1.0
+# ∞ infin CLI · v0.1.0-pre.3
 
 每个 Linux 终端包都包含两个程序。两者均可在没有桌面、浏览器或窗口管理器的机器上直接运行。请按配置类型选择一个程序，避免重复监听同一端口。
 
@@ -46,6 +46,52 @@ chmod 600 ./infin-runtime.json
 可选的 `--check-profile` 只做校验。运行时不用打开浏览器，程序会启动本机回环控制台并在前台持续执行 Smart。终端打印的地址含有管理令牌，请勿分享或写入公共日志。按 Ctrl+C 停止。默认不会授权方案创建 TUN 或修改系统代理。将需要测试的应用手动指向方案里的本机代理端口即可。
 
 Smart 根据真实响应、故障及站点表现为新连接选路。节点权重示例为 `Premium:0.9;Backup:1.3`，按节点名正则的首条匹配计算，数值越小越优先。方案保留导出时的节点，更新订阅后需重新导出并替换方案。若已将核心安装到 PATH，可省略 `--core ./sing-box`。
+
+可在导出前勾选「首次选路前等待测速」。它对应 Smart 组的 `evaluateBeforeUse`，与顶层 `probe` 定时复测开关相互独立。首轮最多等待 8 秒。若所有节点都无法通过 gstatic 测试，本次连接会失败，稍后新连接可重试。只有 IP 时，Smart 通过内置 ASN 表查找同网络的选路经验，查询无需联网。
+
+## 在终端临时调整 Smart
+
+保持 `infin-console --profile` 运行，在**这台主机**另开一个 Bash 终端。以下函数只请求本机回环地址，使用 curl 7.55 或更新版。使用控制台打印的端口，令牌只复制 `#token=` 后的 64 位值，按提示输入。不要把令牌写进命令行、脚本或服务文件。
+
+```bash
+infin_smart() (
+  set +x
+  read -r -p '控制台端口> ' port || exit 1
+  [[ $port =~ ^[0-9]{1,5}$ ]] || exit 1
+  read -r -s -p '本次会话令牌> ' token || exit 1
+  printf '\n'
+  [[ $token =~ ^[0-9a-f]{64}$ ]] || exit 1
+  url="http://127.0.0.1:$port/api"
+  if [[ $# == 0 ]]; then
+    set -- "$url/strategies"
+  else
+    set -- "$url/smart" -H 'Content-Type: application/json' --data "$1"
+  fi
+  printf 'Authorization: Bearer %s\n' "$token" |
+    curl -q --noproxy '*' -fsS --max-time 12 -H @- "$@"
+)
+```
+
+先执行 `infin_smart` 查看分组、成员和最近选路。输出含访问站点和节点名，不要公开。需要调整时，把下方组名、节点名换成实际值，**只执行需要的一条**。如果节点名含双引号、反斜杠或单引号，请用 JSON 工具或本机工作台构造请求。
+
+```bash
+# 在 PROXY 组将 Premium 固定 15 分钟
+infin_smart '{"group":"PROXY","action":"pin","node":"Premium","seconds":900}'
+# 取消本组的全部固定和避开操作
+infin_smart '{"group":"PROXY","action":"reset","node":"","seconds":0}'
+```
+
+`GET /api/strategies` 返回各组的 `initialCheck`、临时调整和最近最多 80 条选路记录。`POST /api/smart` 操作成功返回 `{"ok":true}`。除 `reset` 外均需指定组内节点。
+
+| action | 对运行中的影响 |
+|---|---|
+| `pin` | 新连接只使用该节点，失败时也不自动换线 |
+| `avoid` | 优先尝试其余成员，全部失败后仍可尝试该节点 |
+| `unavoid` | 取消指定节点的避开标记 |
+| `reset` | 清除本组的所有临时操作，保留已学习的表现 |
+| `test` | 经此节点向 gstatic 测延迟并反馈给所有包含它的 Smart 组。测速未通过时返回 HTTP 502 |
+
+`pin` 和 `avoid` 的 `seconds` 为 0 至 86400 的整数，0 表示直到停止或重启内核。其余操作使用 0。调整只影响新连接，接口不会改写运行方案。切勿把本机管理端口转发到局域网或公网。
 
 ## 运行原生 sing-box JSON
 

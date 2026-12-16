@@ -691,12 +691,19 @@ func (e *engine) recordTransfer(site, node string, elapsed time.Duration) {
 
 // Only new flows can change exits. Never replay application data.
 func (e *engine) order(netw, site string) []string {
+	nodes, _ := e.orderedCandidates(netw, site)
+	return nodes
+}
+
+// Return a consistent snapshot of the order and the boundary before
+// temporarily avoided nodes. A slow usable handshake must finish first.
+func (e *engine) orderedCandidates(netw, site string) ([]string, int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := time.Now()
 	out := append([]string(nil), e.plan.Outbounds...)
 	if len(out) == 0 {
-		return out
+		return out, len(out)
 	}
 	if e.plan.Type != "smart" {
 		if e.plan.Type == "load-balance" {
@@ -707,7 +714,7 @@ func (e *engine) order(netw, site string) []string {
 		sort.SliceStable(out, func(i, j int) bool {
 			return !e.metric(netw, out[i]).Blocked.After(now) && e.metric(netw, out[j]).Blocked.After(now)
 		})
-		return out
+		return out, len(out)
 	}
 	e.expireControls(now)
 	k := netw + ":" + site
@@ -731,7 +738,7 @@ func (e *engine) order(netw, site string) []string {
 	}
 	if e.pin != "" {
 		e.decisionFor(a, netw, site, e.pin, "临时固定", 0, now)
-		return []string{e.pin}
+		return []string{e.pin}, 1
 	}
 	as := e.networkFor(netw, site, now)
 	type rank struct {
@@ -741,6 +748,7 @@ func (e *engine) order(netw, site string) []string {
 		why   string
 	}
 	ranks := make(map[string]rank, len(out))
+	regular := len(out)
 	h := e.transfers[site]
 	for _, tag := range out {
 		m := e.metric(netw, tag)
@@ -757,6 +765,7 @@ func (e *engine) order(netw, site string) []string {
 		_, avoid := e.avoid[tag]
 		switch {
 		case avoid:
+			regular--
 			r.level, r.why = 3, "临时避开"
 		case m.Blocked.After(now) && m.High >= 3:
 			r.level, r.why = 2, "持续高延迟"
@@ -846,7 +855,7 @@ func (e *engine) order(netw, site string) []string {
 	a.Member = selected
 	a.Reason = ""
 	e.decisionFor(a, netw, site, selected, reason, 0, now)
-	return out
+	return out, regular
 }
 
 // Automatic probes sample a bounded mix. Real traffic contributes to recent

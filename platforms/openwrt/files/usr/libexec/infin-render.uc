@@ -58,8 +58,10 @@ let seen={};
 for (let p in plans) {
     need(type(p)=='object' && type(p.tag)=='string' && !seen[p.tag],'Missing or duplicate group');
     for (let k in keys(p))
-        need(index(['type','tag','outbounds','interval','tolerance','priority'],k)>=0,'Unsupported group field');
+        need(index(['type','tag','outbounds','interval','tolerance','priority','evaluateBeforeUse'],k)>=0,'Unsupported group field');
     need(index(['smart','fallback','load-balance'],p.type)>=0,'Invalid dynamic policy');
+    if (exists(p,'evaluateBeforeUse'))
+        need((p.type=='smart' && p.evaluateBeforeUse===true) || p.evaluateBeforeUse===false,'Invalid Smart evaluation mode');
     if (exists(p,'priority'))
         need(type(p.priority)=='string' && length(p.priority)<=4096 && (p.type=='smart'||!length(p.priority)),'Invalid Smart priority expression');
     need(type(p.interval)=='int' && p.interval>=30 && p.interval<=86400,'Invalid interval');

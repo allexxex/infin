@@ -33,6 +33,19 @@ func runSmartClient(args []string) error {
 		return badPlan
 	}
 	req.Action = args[0]
+	switch req.Action {
+	case "status":
+	case "reset":
+		if len(args) < 2 {
+			return badPlan
+		}
+	case "test", "pin", "avoid", "unavoid":
+		if len(args) < 3 {
+			return badPlan
+		}
+	default:
+		return badPlan
+	}
 	for i, key := range []*int{&req.Group, &req.Member, &req.Seconds} {
 		if len(args) > i+1 {
 			n, err := strconv.Atoi(args[i+1])
@@ -41,6 +54,9 @@ func runSmartClient(args []string) error {
 			}
 			*key = n
 		}
+	}
+	if req.Seconds != 0 && req.Action != "pin" && req.Action != "avoid" {
+		return badPlan
 	}
 	if len(args) == 5 {
 		if len(args[4]) != 16 {
@@ -137,7 +153,9 @@ func routerLabel(s string) string {
 }
 
 func (p *pool) routerResponse(req routerRequest, generation string) result {
-	if p.ctx.Err() != nil || req.Seconds < 0 || req.Seconds > 86400 || (req.Generation != "" && req.Generation != generation) {
+	if p.ctx.Err() != nil || req.Seconds < 0 || req.Seconds > 86400 ||
+		(req.Seconds != 0 && req.Action != "pin" && req.Action != "avoid") ||
+		(req.Generation != "" && req.Generation != generation) {
 		return nil
 	}
 	var engines []*engine
@@ -203,5 +221,5 @@ func (p *pool) routerResponse(req routerRequest, generation string) result {
 		}
 		decisions = append(decisions, copy)
 	}
-	return result{"groups": tags, "generation": generation, "group": req.Group, "total": len(list), "members": rows, "pinned": routerLabel(pinned), "decisions": decisions, "notice": notice, "initialCheck": snap["initialCheck"], "evaluate": e.plan.EvaluateBeforeUse}
+	return result{"groups": tags, "generation": generation, "group": req.Group, "total": len(list), "members": rows, "pinned": routerLabel(pinned), "decisions": decisions, "notice": notice, "initialCheck": snap["initialCheck"]}
 }

@@ -8,7 +8,12 @@ Windows x64 请解压后双击 infin.exe。首次未安装内核时，在托盘�
 
 在工作台导入节点，在「策略组」选择 Smart 后保存并启动。按需填写权重，例如 `Premium:0.9;Backup:1.3`。从左到右匹配节点名，第一条命中生效，正数系数越小越优先。开启定时测延迟后，Smart 每轮通过最多 12 个节点访问 gstatic。查看「动态策略实况」了解当前评分和样本。
 
-TCP 建连变慢时可提前尝试备用线路。Smart 从收到首字节起记录首个 1 MiB 的传输用时。下载反复变慢会让后续连接尝试其他线路，多线均慢时暂停按此原因换线。只有能读取上游 TCP 样本时才计入重传惩罚。桌面 TUN、QUIC 和使用自定义 DNS 解析节点域名等情况会跳过该项。详见[Smart 使用教程](https://github.com/allexxex/infin/blob/v0.1.0-pre.2/TUTORIAL-zh-CN.md)。
+- 「首次选路前等待测速」独立于定时测试，默认关闭。开启后首次连接至多等待 8 秒，若没有节点通过 gstatic 测试，本次连接会失败，稍后新连接可重试。
+- 「代理节点 → 测延迟」会把成功和失败反馈给 Smart，主动取消除外。完整的 4 MiB 下载测速结果只作辅助参考。
+- 「动态策略实况 → 调整」可临时固定或避开某节点。固定后只用该节点，避开时会最后尝试。点「恢复自动」清除本组临时操作，已有连接不受影响。
+- 「选路记录」显示最近 80 条站点、协议、节点和选路原因。只有 IP 时会查本地 ASN 表，参考同一自治系统的记录。选路记录和临时操作随内核重启清空。
+
+UDP 发送后约 3 秒无响应时，后续新包可重新选路，旧包不会重复发送。TCP 建连变慢时可提前尝试备用线路。Smart 从收到首字节起记录首个 1 MiB 的传输用时。下载反复变慢会让后续连接尝试其他线路，多线均慢时暂停按此原因换线。只有能读取上游 TCP 样本时才计入重传惩罚。域名节点可使用简单的本地或 HTTPS 引导解析。桌面 TUN、QUIC 和复杂 DNS 路由等情况会跳过这项统计。详见[Smart 使用教程](https://github.com/allexxex/infin/blob/v0.1.0-pre.3/TUTORIAL-zh-CN.md)。
 
 
 ## macOS
@@ -32,6 +37,8 @@ TCP 建连变慢时可提前尝试备用线路。Smart 从收到首字节起记�
 
 可选的 `infin-profile.service` 是 systemd 用户服务示例，要求已经安装受管内核、程序在 ~/.local/bin/infin-console、私有方案在 ~/.config/infin/runtime.json。需要时再复制到 ~/.config/systemd/user 并执行 `systemctl --user daemon-reload`、`systemctl --user enable --now infin-profile.service`。撤销方式为 `systemctl --user disable --now infin-profile.service`。不应与托盘同时占用相同端口。
 
+在 Linux 本机终端调用 `GET /api/strategies` 查看选路，用 `POST /api/smart` 调整运行中的节点。见[本机令牌与调用示例](https://github.com/allexxex/infin/blob/v0.1.0-pre.3/cli/README.md#在终端临时调整-smart)。
+
 ## 测试范围
 
-本次实测和待验项目见 [pre.2 发布说明](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.2)。此前 Windows 托盘启动、子进程停止和退出管道通过无人值守自测。未在当前用户账户启用登录启动或接管系统网络。Linux x64 无界面版在独立 QEMU 内通过内核和策略测试。macOS 菜单源代码和 Linux GTK 托盘未做桌面会话验收。桌面应用均未配商业代码签名。
+本次实测和待验项目见 [pre.3 发布说明](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.3)。此前 Windows 托盘启动、子进程停止和退出管道通过无人值守自测。未在当前用户账户启用登录启动或接管系统网络。Linux x64 无界面版在独立 QEMU 内通过内核和策略测试。macOS 菜单源代码和 Linux GTK 托盘未做桌面会话验收。桌面应用均未配商业代码签名。

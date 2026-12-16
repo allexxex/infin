@@ -30,6 +30,9 @@
         "/etc/infin-router/pending.json": [
           "write"
         ],
+        "/usr/bin/infin-router smart *": [
+          "exec"
+        ],
         "/usr/bin/infin-router upload": [
           "exec"
         ],

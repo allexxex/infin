@@ -48,8 +48,8 @@ return view.extend({
                     const data=JSON.parse(text)
                     const cfg=data.format==='infin-runtime-v1'?data.config:data
                     if(!cfg||!Array.isArray(cfg.outbounds))throw new Error('请选择 sing-box JSON 或 infin 运行方案。')
-                    if(data.probe===true && data.plans?.length &&
-                       !window.confirm('此方案启用了定时测试。启动后会通过组内节点访问 www.gstatic.com，产生少量流量。继续导入吗？')){
+                    if(((data.probe===true && data.plans?.length) || data.plans?.some(p=>p.evaluateBeforeUse===true)) &&
+                       !window.confirm('此方案启用了首次或定时测试。运行时会通过组内节点访问 www.gstatic.com，产生少量流量。继续导入吗？')){
                         result.textContent='已取消导入，保留原配置。'
                         return
                     }
@@ -59,6 +59,11 @@ return view.extend({
                 if(response.code&&action!=='status')throw new Error(response.stderr||'操作未完成，请核对配置。')
                 result.textContent=response.stdout||'操作已提交，请刷新状态。'
                 if(action==='upload')file.value=''
+                if(action==='restart'||action==='stop'){
+                    panel.replaceChildren()
+                    current=null
+                    status.textContent=''
+                }
             }catch(e){result.textContent=e.message||'操作失败'}
         }
         function btn(title,command){
@@ -66,14 +71,88 @@ return view.extend({
             b.addEventListener('click',async()=>{b.disabled=true;try{await run(command)}finally{b.disabled=false}})
             return b
         }
+        const smart=E('div',{'class':'cbi-section'})
+        const status=E('p',{'role':'status'})
+        const panel=E('div')
+        const title=E('h3',{},'Smart · 当前会话')
+        const reload=E('button',{type:'button',class:'btn cbi-button'},'查看 Smart 选路')
+        const control=(label,fn)=>{
+            const b=E('button',{type:'button',class:'btn cbi-button'},label)
+            b.addEventListener('click',fn)
+            return b
+        }
+        const select=()=>E('select',{'class':'cbi-input-select'})
+        const duration=select()
+        for(const [s,label] of [[900,'15 分钟'],[3600,'1 小时'],[0,'直到服务停止']])
+            duration.add(new Option(label,String(s)))
+        let current=null, busy=false
+        smart.append(title,E('p',{},'查看后会在管理页显示近期访问的站点和选择原因。请仅在受信任的设备上操作。'),reload,status,panel)
+        function draw(state){
+            current=state
+            panel.replaceChildren()
+            const groups=select()
+            state.groups.forEach((s,i)=>groups.add(new Option(s,String(i))))
+            groups.value=String(state.group)
+            groups.addEventListener('change',()=>command('status',Number(groups.value)))
+            const summary=E('p')
+            const gate={waiting:'待使用',ready:'已通过',checking:'测试中',retry:'未通过，稍后重试',disabled:'关闭'}
+            summary.textContent='固定出口 · '+(state.pinned||'自动')+'　首次测速 · '+(gate[state.initialCheck]||'未知')
+            panel.append(E('p',{},['策略组 ',groups,'　控制时长 ',duration]),summary,
+                E('p',{},'仅影响新连接。固定时只用该节点，避开的节点仅在其余出口均失败时尝试。测速通过该节点访问 www.gstatic.com 并更新包含该节点的 Smart 组评分。'),
+                control('恢复自动并清除临时设置',()=>command('reset',state.group)),
+                control('刷新选路',()=>command('status',state.group,state.members[0].index)))
+            for(const member of state.members){
+                const row=E('div',{'class':'cbi-value'})
+                const label=E('span',{'class':'cbi-value-title'})
+                const ms=member.tcp?.ms||0
+                label.textContent=member.name+(member.pin?' · 已固定':'')+(member.avoid?' · 已避开':'')+(ms?' · '+ms+' ms':' · 无样本')
+                const act=action=>command(action,state.group,member.index)
+                row.append(label,E('div',{'class':'cbi-value-field'},[
+                    control('测速',()=>act('test')),control('临时固定',()=>act('pin')),
+                    control(member.avoid?'取消避开':'临时避开',()=>act(member.avoid?'unavoid':'avoid'))
+                ]))
+                panel.append(row)
+            }
+            const start=state.members[0].index
+            if(start>0)panel.append(control('上一页',()=>command('status',state.group,start-1)))
+            if(start+state.members.length<state.total)panel.append(control('下一页',()=>command('status',state.group,start+state.members.length)))
+            panel.append(E('h4',{},'最近选路 · 最多 16 条'))
+            if(!state.decisions.length)panel.append(E('p',{},'暂无记录，访问网站后请刷新。'))
+            for(const d of state.decisions){
+                const item=E('p')
+                item.textContent=new Date(d.at).toLocaleTimeString()+'　'+d.site+' · '+d.network.toUpperCase()+'　'+
+                    (d.from||'自动')+' → '+d.to+'　'+d.reason+(d.ms>0?' · '+d.ms+' ms':'')
+                panel.append(item)
+            }
+        }
+        async function command(action,group=0,node=0){
+            if(busy)return
+            busy=true
+            status.textContent='正在读取 Smart…'
+            const seconds=(action==='pin'||action==='avoid')?Number(duration.value):0
+            const args=['smart',action,String(group),String(node),String(seconds)]
+            if(action!=='status')args.push(current.generation)
+            try{
+                const r=await fs.exec('/usr/bin/infin-router',args)
+                if(r.code)throw new Error(r.stderr||'请确认已启动 Smart 策略。')
+                const state=JSON.parse(r.stdout)
+                draw(state)
+                status.textContent=state.notice||'已刷新'
+            }catch(e){
+                panel.replaceChildren()
+                current=null
+                status.textContent='请确认已启动同版本的 Smart 策略并刷新。'+(e.message||'')
+            }finally{busy=false}
+        }
+        reload.addEventListener('click',()=>command('status'))
         return map.render().then(node=>E('div',{},[node,
             E('div',{class:'cbi-section'},[
                 E('h3',{},'导入与运行'),
-                E('p',{},'支持 sing-box JSON 或 infin 运行方案。Smart、故障转移和轮询需要同版本的 infin-router-core。在工作台设置 Smart 权重和定时测试后，导出运行方案并在这里导入。'),
+                E('p',{},'支持 sing-box JSON 或 infin 运行方案。Smart、故障转移和轮询需要同版本的 infin-router-core。在工作台设置 Smart 权重、首次和定时测试后，导出运行方案并在这里导入。'),
                 E('p',{},'导入会替换保存的配置。原入站和日志设置将被替换，远程规则集不可用。凭据存放在路由器上，请仅从可信的 HTTPS 管理页操作。'),
                 E('div',{},[file,btn('校验并导入','upload')]),
                 E('p',{},[btn('检查配置','check'),btn('启动或重启','restart'),btn('停止','stop'),btn('刷新状态','status')]),result
-            ])
+            ]),smart
         ]))
     }
 })

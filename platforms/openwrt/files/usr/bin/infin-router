@@ -5,12 +5,15 @@ cfg=/etc/infin-router
 run=/var/run/infin-router
 fail() { echo "$1" >&2; exit 1; }
 case "${1:-}" in
+  smart)
+    [ -x /usr/bin/infin-router-core ] || fail 'Install infin-router-core first'
+    exec /usr/bin/infin-router-core "$@" ;;
   status|stop|enable|disable) exec /etc/init.d/infin-router "$1" ;;
   start|restart)
     "$0" check
     exec /etc/init.d/infin-router "$1" ;;
   import|upload|prepare|check) ;;
-  *) fail 'infin-router import FILE | check | start | restart | stop | status | enable | disable' ;;
+  *) fail 'infin-router import FILE | check | start | restart | stop | status | enable | disable | smart status [GROUP] [MEMBER] | smart reset GROUP | smart pin|avoid|unavoid|test GROUP MEMBER [SECONDS]' ;;
 esac
 [ ! -L "$run" ] && [ ! -L "$cfg" ] || fail 'Invalid runtime or configuration directory'
 mkdir -p "$cfg" "$run"

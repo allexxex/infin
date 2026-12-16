@@ -43,7 +43,7 @@ type connectFunc func(context.Context, string) (net.Conn, error)
 // Only transport setup may race. Each result has exactly one owner: the
 // receiver on this unbuffered channel, or the canceled dial goroutine.
 func chooseConnection(parent context.Context, e *engine, site string, dial connectFunc) (attempt, bool) {
-	nodes := e.order("tcp", site)
+	nodes, regular := e.orderedCandidates("tcp", site)
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
 	results := make(chan attempt)
@@ -64,7 +64,7 @@ func chooseConnection(parent context.Context, e *engine, site string, dial conne
 		n := nodes[next]
 		active[n] = next
 		next++
-		if e.plan.Type == "smart" && len(active) == 1 && next < len(nodes) {
+		if e.plan.Type == "smart" && len(active) == 1 && next < len(nodes) && next != regular {
 			timer = time.NewTimer(e.hedgeDelay(n))
 			early = timer.C
 		}
@@ -120,7 +120,9 @@ func chooseConnection(parent context.Context, e *engine, site string, dial conne
 				return attempt{}, false
 			}
 			e.record("tcp", site, r.node, 0, false)
-			if next < len(nodes) {
+			// An avoided candidate is eligible only when all unmarked
+			// candidates have finished, even if a parallel dial fails first.
+			if next < len(nodes) && (next != regular || len(active) == 0) {
 				launch()
 			} else if len(active) == 0 {
 				return attempt{}, false
