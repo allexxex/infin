@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,10 +23,11 @@ const maxSubscription = 4 << 20
 var subscriptionDoH bool
 
 var (
-	fakeV4     = netip.MustParsePrefix("198.18.0.0/15")
-	fakeV6     = netip.MustParsePrefix("2001:2::/48")
-	errFakeDNS = errors.New("本机 DNS 返回模拟地址。请导入文件，或用 --subscription-doh 启动控制台以向 Cloudflare 查询订阅域名")
-	errDoH     = errors.New("无法通过 Cloudflare 安全解析订阅域名，请改用文件导入")
+	fakeV4         = netip.MustParsePrefix("198.18.0.0/15")
+	fakeV6         = netip.MustParsePrefix("2001:2::/48")
+	errFakeDNS     = errors.New("系统 DNS 返回了模拟 IP，无法连接订阅服务器。可仅本次使用 Cloudflare 安全解析订阅域名，或改用文件导入")
+	errRedirectDNS = errors.New("订阅跳转到了其他域名或端口，系统 DNS 返回了模拟 IP。本次解析授权仅限原地址，请改用文件导入")
+	errDoH         = errors.New("无法通过 Cloudflare 安全解析订阅域名，请改用文件导入")
 )
 
 var excludedRanges = func() []netip.Prefix {
@@ -62,6 +64,11 @@ func publicIP(ip netip.Addr) bool {
 func validSubscription(u *url.URL) bool {
 	if u == nil || u.User != nil || u.Scheme != "https" || u.Hostname() == "" || u.Opaque != "" || u.Fragment != "" || strings.ContainsAny(u.Host, "%\\") {
 		return false
+	}
+	if port := u.Port(); port != "" {
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return false
+		}
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	for _, suffix := range []string{"localhost", "local", "internal", "home.arpa", "onion", "invalid", "test", "example"} {
@@ -241,23 +248,50 @@ func lookupDoH(ctx context.Context, host string) ([]netip.Addr, error) {
 	return ips, nil
 }
 
-// Resolve once per actual connection. The TLS stack retains the original DNS name.
+type subscriptionResolver struct {
+	system func(context.Context, string, string) ([]netip.Addr, error)
+	doh    func(context.Context, string) ([]netip.Addr, error)
+}
+
+func defaultSubscriptionResolver() subscriptionResolver {
+	return subscriptionResolver{system: net.DefaultResolver.LookupNetIP, doh: lookupDoH}
+}
+
+// Keep only the HTTPS authority in the permission. Never pass the URL, path,
+// query string, or a redirect's destination to a resolver as a DNS name.
+func subscriptionOrigin(host, port string) string {
+	if port == "" {
+		port = "443"
+	}
+	return net.JoinHostPort(strings.ToLower(strings.TrimSuffix(host, ".")), port)
+}
+
+// Other consumers (remote rules) only inherit the process-wide CLI opt-in.
 func publicDial(ctx context.Context, network, address string) (net.Conn, error) {
+	return defaultSubscriptionResolver().dial(ctx, network, address, "", false)
+}
+
+// Resolve once per actual connection. The TLS stack retains the original DNS name.
+func (d subscriptionResolver) dial(ctx context.Context, network, address, origin string, once bool) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, errUnsafe
 	}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	ips, err := d.system(ctx, "ip", host)
 	if err != nil || len(ips) == 0 {
 		return nil, errUnsafe
 	}
-	ips, err = resolveSubscription(ctx, host, ips, subscriptionDoH, lookupDoH)
+	sameOrigin := origin == subscriptionOrigin(host, port)
+	ips, err = resolveSubscription(ctx, host, ips, subscriptionDoH || (once && sameOrigin), d.doh)
+	if err == errFakeDNS && origin != "" && !sameOrigin {
+		return nil, errRedirectDNS
+	}
 	if err != nil {
 		return nil, err
 	}
-	d := net.Dialer{Timeout: 4 * time.Second}
+	dialer := net.Dialer{Timeout: 4 * time.Second}
 	for _, ip := range ips {
-		c, e := d.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
+		c, e := dialer.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
 		if e == nil {
 			return c, nil
 		}
@@ -266,6 +300,10 @@ func publicDial(ctx context.Context, network, address string) (net.Conn, error) 
 }
 
 func loadSubscription(ctx context.Context, raw string) (string, error) {
+	return defaultSubscriptionResolver().load(ctx, raw, false)
+}
+
+func (d subscriptionResolver) load(ctx context.Context, raw string, once bool) (string, error) {
 	if len(raw) > 8192 {
 		return "", errUnsafe
 	}
@@ -273,7 +311,13 @@ func loadSubscription(ctx context.Context, raw string) (string, error) {
 	if err != nil || !validSubscription(u) {
 		return "", errUnsafe
 	}
-	transport := &http.Transport{DialContext: publicDial, DisableKeepAlives: true, TLSHandshakeTimeout: 6 * time.Second, MaxResponseHeaderBytes: 128 << 10, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
+	origin := subscriptionOrigin(u.Hostname(), u.Port())
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return d.dial(ctx, network, address, origin, once)
+		},
+		DisableKeepAlives: true, TLSHandshakeTimeout: 6 * time.Second, MaxResponseHeaderBytes: 128 << 10, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+	}
 	defer transport.CloseIdleConnections()
 	c := &http.Client{Timeout: 15 * time.Second, Transport: transport,
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
@@ -290,6 +334,9 @@ func loadSubscription(ctx context.Context, raw string) (string, error) {
 	req.Header.Set("User-Agent", "infin/0.1 sing-box")
 	resp, err := c.Do(req)
 	if err != nil {
+		if errors.Is(err, errRedirectDNS) {
+			return "", errRedirectDNS
+		}
 		if errors.Is(err, errFakeDNS) {
 			return "", errFakeDNS
 		}

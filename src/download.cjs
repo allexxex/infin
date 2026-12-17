@@ -1,34 +1,36 @@
 // Run after platform packaging. Verify each package before linking to it.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 process.chdir(path.resolve(__dirname,'..'))
-const packs=[]
+const packs=[],checked=[]
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex')
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
-for(const item of fs.readdirSync('packages',{recursive:true})){
+for(const item of fs.readdirSync('packages',{recursive:true}).sort()){
  if(!item.endsWith('SHA256SUMS.txt'))continue
  const file=path.join('packages',item)
  for(const row of fs.readFileSync(file,'utf8').trim().split(/\r?\n/)){
   const m=row.trim().match(/^([0-9a-fA-F]{64})\s+\*?([^/\\]+)$/)
-  if(!m)throw Error('Invalid checksum entry in '+file)
+  if(!m||m[2]==='.'||m[2]==='..'||/[:\x00-\x1f]/.test(m[2]))throw Error('Invalid checksum entry in '+file)
   const [,digest,name]=m,rel=path.join(path.dirname(file),name).replaceAll('\\','/')
   const data=fs.readFileSync(rel)
   if(hash(data)!==digest.toLowerCase())throw Error('Hash mismatch '+name)
+  checked.push({rel,digest})
+  if(!/\.(?:zip|msi|apk|ipa|ipk|tar\.gz)$/i.test(name))continue
   packs.push({name,rel,digest,size:(data.length/1048576).toFixed(data.length<1048576?3:1)})
  }
 }
 const categories=[
- ['Windows','windows','x64 已验收控制台和托盘通信','解压托盘版后启动 infin.exe。首次安装内核可右击托盘图标。','控制台使用.md'],
- ['Android','android','手机 · 平板 · Android TV','Android 10 及以上。已验证原生组件和模拟隧道，整机 VPN 授权待测。不确定处理器架构时选通用包。','platforms/android/README.md'],
+ ['Windows','windows','x64 已验收控制台和托盘通信','完整解压免安装版后启动 infin.exe。已有节点时可直接测延迟和 UDP。','platforms/desktop/README.md'],
+ ['Android','android','手机 · 平板 · Android TV','Android 10 及以上。已在 Android 13 虚拟机检查授权、断网恢复和本机流量，实体设备待验。不确定处理器架构时选通用包。','platforms/android/README.md'],
  ['Apple 移动设备与电视','apple','iPhone · iPad · Apple TV','需在 Mac 上生成工程、编译及签名。这里提供源码包，不能直接装到手机上。','platforms/apple/README.md'],
- ['macOS','darwin','Intel · Apple 芯片','已交叉编译控制台。桌面包还包含菜单栏应用的源码和编译脚本，尚未实机测试。','platforms/desktop/README.md'],
- ['Linux','linux','x64 在独立虚拟机通过，ARM 仅构建','桌面包附可选 GTK 托盘。无图形界面使用运行方案时选控制台，管理现有 sing-box 服务选 CLI。','platforms/desktop/README.md'],
+ ['macOS','darwin','Intel · Apple 芯片','双架构本地套件包含增强内核和控制台。AppKit 应用需在 Mac 上构建，尚未实机测试。','platforms/desktop/macos/README.md'],
+ ['Linux','linux','x64、ARM64、ARMv7 虚拟系统已验收','GTK 桌面包包含增强内核。无桌面版可用同架构的 CLI 和控制台管理服务与运行方案。ARM 图形界面待验。','platforms/desktop/README.md'],
  ['OpenWrt','openwrt','24.10.5 x86_64 虚拟机已验收','安装 LuCI 与服务包，另装 sing-box。Smart 还需对应架构的策略组件。局域网客户端使用显式代理。','platforms/openwrt/README.md']
 ]
 function type(p){
- if(p.rel.includes('/openwrt/'))return 'openwrt'
+ if(p.rel.toLowerCase().includes('/openwrt/')||p.name.startsWith('infin-router'))return 'openwrt'
  if(p.name.includes('android'))return 'android'
  if(p.name.includes('apple'))return 'apple'
- if(p.name.includes('darwin'))return 'darwin'
+ if(p.name.includes('darwin')||p.name.includes('macos'))return 'darwin'
  if(p.name.includes('windows'))return 'windows'
  if(p.name.includes('linux'))return 'linux'
  return 'other'
@@ -39,10 +41,14 @@ function label(p) {
  if(type(p)==='openwrt')return n.endsWith('_all.ipk')?'LuCI 与服务':cpu+' · 策略组件'
  if(type(p)==='android')return cpu+' · 预览 APK'
  if(type(p)==='apple')return 'Xcode 工程源码'
- return cpu+' · '+(p.rel.includes('desktop/')?'桌面版':p.rel.includes('/console/')?'控制台':'独立 CLI')
+ if(n.includes('-macos-local'))return '通用 · 本机构建套件'
+ if(n.startsWith('infin-core-'))return cpu+' · 增强内核'
+ if(n.endsWith('.msi'))return cpu+' · 安装包'
+ if(n.includes('windows')&&!n.includes('console'))return cpu+' · 免安装版'
+ return cpu+' · '+(n.includes('desktop-')?'桌面版':n.includes('console-')?'控制台':'命令行和控制台')
 }
 function priority(p){
- return (p.name.includes('universal')||p.name.endsWith('_all.ipk')?-10:0)+(p.rel.includes('/desktop/')?-6:p.rel.includes('/console/')?-3:0)+(p.name.includes('amd64')?0:p.name.includes('arm64')?1:2)
+ return (p.name.includes('universal')||p.name.endsWith('_all.ipk')?-10:0)+(p.name.includes('desktop-')||p.name.includes('-macos-local')?-6:p.name.includes('console-')?-3:0)+(p.name.includes('amd64')?0:p.name.includes('arm64')?1:2)
 }
 function row(p){return `<div class="file"><details><summary>${esc(label(p))}</summary><code>${esc(p.name)}</code><small>SHA-256</small><code>${p.digest}</code></details><span>${p.size} MiB</span><a href="${esc(p.rel)}" download>下载</a></div>`}
 const blocks=categories.map(([title,id,verified,body,help])=>{
@@ -65,5 +71,5 @@ h1{font-size:26px;margin:25px 0 4px;font-weight:650}h2{font-size:20px;margin:0}.
 <header><div class="nav"><img src="assets/infin.svg" alt=""><strong>infin</strong><a href="infin.html">配置工作台</a><a href="功能对照.md">验收报告</a></div></header>
 <main><h1>下载与验收</h1><p>当前为开发预览。共 ${packs.length} 个文件，点击文件类型可展开查看文件名和 SHA-256。</p><div class="links">${categories.map(([t,id])=>`<a href="#${id}">${t}</a>`).join('')}</div><div class="grid">${blocks.join('')}</div></main></html>`
 fs.writeFileSync('下载与验收.html',index)
-fs.writeFileSync('SHA256SUMS.txt',packs.map(p=>p.digest+'  '+p.rel).join('\n')+'\n')
+fs.writeFileSync('SHA256SUMS.txt',checked.map(p=>p.digest+'  '+p.rel).join('\n')+'\n')
 console.log('Verified '+packs.length+' package files')

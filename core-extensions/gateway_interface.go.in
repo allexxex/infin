@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package adapter
+
+import "net/netip"
+
+// This interface deliberately cannot add a peer, set a key, assign addresses,
+// change routing, extend a grant or return a remote endpoint.
+type InfinGateway interface {
+	InfinAttach(func(netip.Addr)) bool
+	InfinChange(int, string) bool
+	InfinStatus() []InfinPeerState
+}
+
+type InfinPeerState struct {
+	Slot        int    `json:"slot"`
+	Enabled     bool   `json:"enabled"`
+	Session     string `json:"session"`
+	Established int64  `json:"established,omitempty"`
+	Active      int    `json:"active"`
+	Upload      int64  `json:"upload"`
+	Download    int64  `json:"download"`
+}

@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Observe only explicitly annotated decisions. No connection identifiers,
+// program names, addresses, paths or packet bytes are stored.
+package route
+
+import (
+	"encoding/json"
+	"github.com/sagernet/sing-box/option"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+type infinNoticeRow struct {
+	ID   uint64 `json:"id"`
+	At   int64  `json:"at"`
+	Rule int    `json:"rule"`
+	DNS  bool   `json:"dns,omitempty"`
+	Text string `json:"text"`
+}
+
+type infinNoticeTable struct {
+	generation uint64
+	rules      map[int]option.InfinNotice
+	dns        map[int]option.InfinNotice
+	mu         sync.Mutex
+	recent     map[option.InfinNotice]time.Time
+	next       uint64
+	rows       []infinNoticeRow
+}
+type infinNoticePort struct {
+	book  atomic.Pointer[infinNoticeTable]
+	final *option.InfinNotice
+	dns   map[int]option.InfinNotice
+}
+
+func validInfinNotice(n *option.InfinNotice) bool {
+	return n != nil && n.Rule >= 0 && n.Rule <= 65536 && n.Seconds >= 0 && n.Seconds <= 31536000 &&
+		len(n.Text) <= 640 && utf8.RuneCountInString(n.Text) <= 160 && strings.TrimSpace(n.Text) != "" &&
+		!strings.ContainsFunc(n.Text, func(c rune) bool {
+			return unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == 0x2028 || c == 0x2029
+		})
+}
+func newInfinNoticePort(options option.RouteOptions, dns option.DNSOptions) *infinNoticePort {
+	p := &infinNoticePort{final: options.InfinFinalNotice}
+	for i, r := range dns.Rules {
+		n := r.DefaultOptions.InfinNotice
+		if n == nil {
+			n = r.LogicalOptions.InfinNotice
+		}
+		if !validInfinNotice(n) || n.Rule == 0 {
+			continue
+		}
+		if p.dns == nil {
+			p.dns = make(map[int]option.InfinNotice)
+		}
+		p.dns[i] = *n
+	}
+	p.replace(0, options.Rules)
+	return p
+}
+
+func (p *infinNoticePort) replace(generation uint64, rules []option.Rule) {
+	var table map[int]option.InfinNotice
+	for i, r := range rules {
+		n := r.DefaultOptions.InfinNotice
+		if n == nil {
+			n = r.LogicalOptions.InfinNotice
+		}
+		if !validInfinNotice(n) || n.Rule == 0 {
+			continue
+		}
+		if table == nil {
+			table = make(map[int]option.InfinNotice)
+		}
+		table[i] = *n
+	}
+	if validInfinNotice(p.final) && p.final.Rule == 0 {
+		if table == nil {
+			table = make(map[int]option.InfinNotice)
+		}
+		table[-1] = *p.final
+	}
+	if len(table)+len(p.dns) == 0 {
+		p.book.Store(nil)
+		return
+	}
+	p.book.Store(&infinNoticeTable{generation: generation, rules: table, dns: p.dns, recent: make(map[option.InfinNotice]time.Time)})
+}
+
+func (p *infinNoticePort) hit(index int, generation uint64) {
+	if p == nil {
+		return
+	}
+	table := p.book.Load()
+	if table == nil || table.generation != generation {
+		return
+	}
+	if n, ok := table.rules[index]; ok {
+		table.push(n, false)
+	}
+}
+
+func (r *Router) InfinDNSNotice(index int) {
+	if r.infinNotice == nil {
+		return
+	}
+	table := r.infinNotice.book.Load()
+	if table == nil {
+		return
+	}
+	if n, ok := table.dns[index]; ok {
+		table.push(n, true)
+	}
+}
+
+func (t *infinNoticeTable) push(n option.InfinNotice, dns bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := time.Now()
+	if prev, ok := t.recent[n]; ok && now.Sub(prev) < time.Duration(n.Seconds)*time.Second {
+		return
+	}
+	t.recent[n] = now
+	t.next++
+	if len(t.rows) == 32 {
+		copy(t.rows, t.rows[1:])
+		t.rows = t.rows[:31]
+	}
+	t.rows = append(t.rows, infinNoticeRow{ID: t.next, At: now.UnixMilli(), Rule: n.Rule, DNS: dns, Text: n.Text})
+}
+
+func (r *Router) InfinRuleNotices(clearHistory bool) string {
+	const empty = `{"rows":[]}`
+	if r.infinNotice == nil {
+		return empty
+	}
+	table := r.infinNotice.book.Load()
+	if table == nil {
+		return empty
+	}
+	table.mu.Lock()
+	if clearHistory {
+		table.rows = nil
+	}
+	rows := make([]infinNoticeRow, len(table.rows))
+	for i := range rows {
+		rows[i] = table.rows[len(rows)-1-i]
+	}
+	table.mu.Unlock()
+	data, err := json.Marshal(map[string]any{"generation": table.generation, "rows": rows})
+	if err != nil {
+		return empty
+	}
+	return string(data)
+}

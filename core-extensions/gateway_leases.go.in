@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package wireguard
+
+import (
+	"errors"
+	"net/netip"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/wireguard-go/device"
+)
+
+var errInfinGateway = errors.New("invalid local gateway grant")
+
+type infinGateway struct {
+	// Both maps are populated once before the WireGuard device starts.
+	grants     map[int]*infinGrant
+	keys       map[device.NoisePublicKey]*infinGrant
+	disconnect func(netip.Addr)
+}
+
+type infinGrant struct {
+	peer  peerConfig
+	key   device.NoisePublicKey
+	until int64
+	// The WireGuard callback is atomic-only: no calls into the device, no
+	// endpoint locks, no keys in the response. Remaining fields use stateAccess.
+	session                  atomic.Uint32
+	established              atomic.Int64
+	timer                    *time.Timer
+	paused, expired, revoked bool
+}
+
+func newInfinGateway(o EndpointOptions, peers []peerConfig) (*infinGateway, error) {
+	if o.InfinLeases == nil {
+		return nil, nil
+	}
+	if o.InfinBind == "" || o.Tag != "shared-devices" || o.System || o.ListenPort < 1024 || len(peers) < 1 || len(peers) > 32 || len(peers) != len(o.InfinLeases) || len(o.Address) != 1 {
+		return nil, errInfinGateway
+	}
+	prefix := o.Address[0]
+	if !prefix.Addr().Is4() || !prefix.Addr().IsPrivate() || prefix.Bits() != 24 || prefix.Addr().As4()[3] != 1 {
+		return nil, errInfinGateway
+	}
+	access := &infinGateway{grants: make(map[int]*infinGrant), keys: make(map[device.NoisePublicKey]*infinGrant)}
+	for i, p := range peers {
+		lease := o.InfinLeases[i]
+		if len(p.allowedIPs) != 1 || p.endpoint.IsValid() || p.destination.IsDomain() || p.preSharedKeyHex != "" || p.keepalive != 0 || lease.Until < 0 {
+			return nil, errInfinGateway
+		}
+		cidr := p.allowedIPs[0]
+		if !cidr.Addr().Is4() || cidr.Bits() != 32 || !prefix.Contains(cidr.Addr()) {
+			return nil, errInfinGateway
+		}
+		slot := int(cidr.Addr().As4()[3])
+		var key device.NoisePublicKey
+		if slot < 2 || slot > 253 || access.grants[slot] != nil || key.FromHex(p.publicKeyHex) != nil || key == (device.NoisePublicKey{}) || access.keys[key] != nil {
+			return nil, errInfinGateway
+		}
+		grant := &infinGrant{peer: p, key: key, until: lease.Until, paused: lease.Paused}
+		access.grants[slot] = grant
+		access.keys[key] = grant
+	}
+	return access, nil
+}
+
+// Registration runs while sing-box is constructing the existing, authenticated
+// loopback controller. Every other WireGuard endpoint declines registration.
+func (e *Endpoint) InfinAttach(disconnect func(netip.Addr)) bool {
+	if e == nil || e.infinAccess == nil || disconnect == nil {
+		return false
+	}
+	e.stateAccess.Lock()
+	defer e.stateAccess.Unlock()
+	if e.infinAccess.disconnect != nil || e.device != nil {
+		return false
+	}
+	e.infinAccess.disconnect = disconnect
+	return true
+}
+
+func (e *Endpoint) startInfinGateway(wg *device.Device) error {
+	e.stateAccess.Lock()
+	defer e.stateAccess.Unlock()
+	a := e.infinAccess
+	if a.disconnect == nil {
+		return errInfinGateway
+	}
+	e.device = wg
+	wg.SetSessionStateFunc(func(key device.NoisePublicKey, state device.PeerSessionState) {
+		if grant := a.keys[key]; grant != nil {
+			if state == device.PeerSessionEstablished {
+				grant.established.Store(time.Now().UnixMilli())
+			}
+			grant.session.Store(uint32(state))
+		}
+	})
+	for _, g := range a.grants {
+		if g.until != 0 {
+			due := time.Until(time.UnixMilli(g.until))
+			if due <= 0 {
+				g.expired = true
+				continue
+			}
+			g.timer = time.AfterFunc(due, func() {
+				e.stateAccess.Lock()
+				defer e.stateAccess.Unlock()
+				if e.device == wg && !g.expired && !g.revoked {
+					e.infinRemove(g)
+					g.expired = true
+				}
+			})
+		}
+		if !g.paused && !e.infinPermit(g) {
+			e.infinStopTimers()
+			e.device = nil
+			return errInfinGateway
+		}
+	}
+	return nil
+}
+
+func (e *Endpoint) infinStopTimers() {
+	if e.infinAccess == nil {
+		return
+	}
+	for _, g := range e.infinAccess.grants {
+		if g.timer != nil {
+			g.timer.Stop()
+		}
+	}
+}
+func (e *Endpoint) infinPermit(g *infinGrant) bool {
+	if g.revoked || g.expired || g.until > 0 && time.Now().UnixMilli() >= g.until {
+		return false
+	}
+	// The public key and /32 come exclusively from the original validated
+	// configuration. Administrative requests provide only an opaque slot.
+	if e.device.IpcSet(strings.TrimPrefix(g.peer.GenerateIpcLines(), "\n")) != nil || e.device.LookupPeer(g.key) == nil {
+		e.device.RemovePeer(g.key)
+		return false
+	}
+	g.paused = false
+	return true
+}
+func (e *Endpoint) infinRemove(g *infinGrant) {
+	e.device.RemovePeer(g.key)
+	g.session.Store(uint32(device.PeerSessionNone))
+	e.infinAccess.disconnect(g.peer.allowedIPs[0].Addr())
+}
+func (e *Endpoint) InfinChange(slot int, action string) bool {
+	e.stateAccess.Lock()
+	defer e.stateAccess.Unlock()
+	if e.device == nil || e.infinAccess == nil {
+		return false
+	}
+	g := e.infinAccess.grants[slot]
+	if g == nil || g.revoked {
+		return false
+	}
+	switch action {
+	case "pause":
+		if g.expired || g.paused {
+			return false
+		}
+		e.infinRemove(g)
+		g.paused = true
+	case "revoke":
+		e.infinRemove(g)
+		g.revoked = true
+		if g.timer != nil {
+			g.timer.Stop()
+		}
+	case "resume":
+		if !g.paused {
+			return false
+		}
+		return e.infinPermit(g)
+	default:
+		return false
+	}
+	return true
+}
+func (e *Endpoint) InfinStatus() []adapter.InfinPeerState {
+	e.stateAccess.Lock()
+	defer e.stateAccess.Unlock()
+	if e.device == nil || e.infinAccess == nil {
+		return nil
+	}
+	rows := make([]adapter.InfinPeerState, 0, len(e.infinAccess.grants))
+	for slot, g := range e.infinAccess.grants {
+		if g.revoked {
+			continue
+		}
+		// Handle a forward wall clock adjustment as well as timer expiration.
+		if !g.expired && g.until > 0 && time.Now().UnixMilli() >= g.until {
+			e.infinRemove(g)
+			g.expired = true
+			if g.timer != nil {
+				g.timer.Stop()
+			}
+		}
+		state := "idle"
+		switch device.PeerSessionState(g.session.Load()) {
+		case device.PeerSessionHandshake:
+			state = "handshake"
+		case device.PeerSessionEstablished:
+			state = "established"
+		case device.PeerSessionExpired:
+			state = "expired"
+		}
+		rows = append(rows, adapter.InfinPeerState{Slot: slot, Enabled: !g.paused && !g.expired, Session: state, Established: g.established.Load()})
+	}
+	return rows
+}

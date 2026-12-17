@@ -58,14 +58,18 @@ Smart 根据实际连接的首次响应、近期失败和站点偏好选择节�
 - 仅有 IP 的公网目标通过嵌入的 `asn.bin` 查询 ASN。相同自治系统的 IP 可以参考彼此的成功及多地址失败记录，同时保留按站点和协议的独立样本。域名按注册域名与内置服务映射归类，查表无需额外 DNS 或网络请求。
 - UDP 按目标跟踪返回包。在发送后约 3 秒没有响应时释放该目标路径，后续新包可以重新选路，包括先正常响应、随后中断的情况。已发出的数据包不会重放。单向通信和极慢响应也可能触发这种判断。
 - 只在 TCP 建连阶段并行尝试备用线路，最多两路同时建连，已发送的业务请求不会被重放。从收到首字节开始计时，TCP 连接累计转发满首个 1 MiB 后才产生下载样本。持续变慢时尝试其他成员，多条线路都慢时暂缓因此换线。
-- 可测的上游 TCP 节点使用带随机认证的本机转接通道，只允许连接该节点预先配置的地址和端口。读取本机到代理服务器的 TCP 计数器增量，约每 10 秒和结束时采样。重传影响随时间衰减。域名节点支持无额外解析规则的本机 DNS，以及用 IP 指定服务器的简单 HTTPS 引导解析。缺少计数器、桌面 TUN、QUIC、定制拨号及带额外 DNS 路由或复杂 TLS 选项的域名解析会跳过重传计分，详见[采集范围与评分条件](https://github.com/allexxex/infin/blob/v0.1.0-pre.3/功能对照.md#smart-如何选择节点)。
+- 可测的上游 TCP 节点使用带随机认证的本机转接通道，只允许连接该节点预先配置的地址和端口。读取本机到代理服务器的 TCP 计数器增量，约每 10 秒和结束时采样。重传影响随时间衰减。域名节点支持无额外解析规则的本机 DNS，以及用 IP 指定服务器的简单 HTTPS 引导解析。缺少计数器、桌面 TUN、QUIC、定制拨号及带额外 DNS 路由或复杂 TLS 选项的域名解析会跳过重传计分，详见[采集范围与评分条件](https://github.com/allexxex/infin/blob/v0.2.2/功能对照.md#smart-如何选择节点)。
 - 运行方案的顶层 `probe` 控制定时测延迟。开启后通过组内节点访问 gstatic，Smart 超过 12 个节点时分批抽测。手动下载测速另外通过选定的节点访问 Cloudflare，每次约 4 MiB。连接列表可能同时包含应用连接与内部转接。启动后按需查看「策略组 → 动态策略实况」。
 
 ### 临时控制和诊断
 
 工作台「动态策略实况」使用本机接口 `GET /api/strategies`。每个组有独立的首测状态 `initialCheck`（`disabled`、`waiting`、`checking`、`ready`、`retry`）。`decisions` 返回最多 80 条记录，按时间从新到旧排列，含站点、协议、前后节点、原因与时间。记录只保存在内存。`pinnedUntil` 和 `avoidUntil` 中的有效期为 Unix 毫秒，临时操作的到期值为 0 表示至内核停止。
 
-`POST /api/smart` 接收 `{"group":"PROXY","action":"pin","node":"Premium","seconds":900}`。固定时只用该节点，避开时将它放到最后尝试。仅影响后续新连接。用 `reset` 恢复自动，用 `test` 主动测延迟。手动延迟测试成功与失败均计入相关 Smart 组，主动取消除外。只有完整下载 4 MiB 后，手测速度才作为 TCP 评分的次要参考。下载失败不直接扣分。详见[本机授权和临时控制示例](https://github.com/allexxex/infin/blob/v0.1.0-pre.3/cli/README.md#在终端临时调整-smart)。
+`POST /api/fetch` 收到模拟 DNS 答案且未授权时，返回 HTTP 422 和 `code: "fake_dns"`。用户同意后按原 URL 附带 `subscriptionDoh: true` 重试，仅原始 HTTPS 主机和端口遇到模拟地址才查询 Cloudflare。控制台保持全局开关不变。客户端可把授权与该订阅的 `subscriptionDohOrigin` 一起保存，编辑时可撤销。更换域名或端口会清除授权。
+
+`POST /api/smart/explain` 使用相同的本机鉴权。示例请求为 `{"group":"PROXY","host":"www.example.com","network":"tcp"}`。支持 `tcp`、`udp`，可附带当前 `pid` 防止进程更换。只接受主机名或 IP，国际化域名用 Punycode。返回当前 Smart 组内预选、站点键、原因、固定状态、初检状态和最多 64 条候选，`total` 是完整成员数，`uncertain` 表示可能探索接近最优的线路。`rescue.mode` 可为 `parallel`、`serial`、`pinned`、`single`、`explore` 或 `udp`。`next` 是条件成立时可尝试的下一节点，`delayMs` 是 TCP 并行建连的等待阈值，`alternatives` 是可探索的近优备选数。每个候选的 `protocolKnown` 表示该协议曾有成功样本，`tcpHint` 表示 UDP 排序此时参考了 TCP 延迟。`known` 沿用排序器含义，不能单独用于判断 UDP 可达。评分包含惩罚和偏好，不等于实测延迟。不会发请求或新增样本。规则是否会把流量送进此组需另行核对。
+
+`POST /api/smart` 接收 `{"group":"PROXY","action":"pin","node":"Premium","seconds":900}`。固定时只用该节点，避开时将它放到最后尝试。仅影响后续新连接。用 `reset` 恢复自动，用 `test` 主动测延迟。手动延迟测试成功与失败均计入相关 Smart 组，主动取消除外。运行时完整下载设定的数据量后，手测速度才作为 TCP 评分的次要参考。下载失败不直接扣分。详见[本机授权和临时控制示例](https://github.com/allexxex/infin/blob/v0.2.2/cli/README.md#在终端临时调整-smart)。
 
 远程规则集仅允许公网 HTTPS 的 JSON 和 SRS 资源，限制 16 MiB，不跟随重定向。启用 `--subscription-doh` 后，规则集域名也适用与订阅相同的模拟 DNS 处理方式。只有需要加载或刷新规则集时才会请求。
 
@@ -90,15 +94,17 @@ Smart 根据实际连接的首次响应、近期失败和站点偏好选择节�
 
 ## 源码构建
 
-在项目根目录运行 `node build.cjs` 生成网页。随后进入 `host` 目录，使用 Go 1.23 或更高版本编译。构建脚本将上级目录的 `infin.html` 复制到当前目录，静态嵌入各平台程序。构建也需要仓库内的 `host/asn.bin`，无需每次构建重新下载数据。直接修改网页后需再次构建才能更新程序中的页面。
+在项目根目录运行 `node build.cjs` 生成网页。随后进入 `host` 目录，使用 Go 1.26.12 编译。构建脚本将上级目录的 `infin.html` 复制到当前目录，静态嵌入各平台程序。构建也需要仓库内的 `host/asn.bin` 和 `host/country.bin`，无需每次构建重新下载数据。直接修改网页后需再次构建才能更新程序中的页面。
 
 ```sh
 go run ./cmd/build
 go test ./...
 go vet ./...
 go run ./cmd/package
-# INFIN_MENU_DIR 可指向本版 Apple preview checks 工作流解压后的目录，内含两份 infin-menu-*.tar.gz。未提供时仅附菜单源码。
-go run ./cmd/package desktop
+# 生成全部桌面包，准备未改动的上游源码和 Windows 原生构建，输出目录使用新路径。
+go run ./cmd/package desktop --source /path/to/sing-box-1.14.9 --out ../packages/desktop-0.2.1
+# 只取 Windows 版时可改为下面一条命令。
+go run ./cmd/package desktop --platform windows --out ../packages/win-0.2.1
 ```
 
 构建结果在 `../bin/host-<系统>-<架构>/`，支持 Windows amd64、Linux amd64/arm64/armv7、macOS amd64/arm64。程序未做平台签名。设置 `INFIN_TEST_CORE` 为可信的 sing-box 可执行文件绝对路径，即可在 `go test -count=1 -v ./...` 中启用本地集成测试。该测试使用回环端口、两个直连出口及本地策略组，不设置系统代理或 TUN，不使用个人订阅。

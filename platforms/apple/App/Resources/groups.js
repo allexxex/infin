@@ -1,0 +1,971 @@
+
+;(() => {
+  'use strict'
+  const builtins=new Set(['PROXY','DIRECT','REJECT','AUTO','GLOBAL','MATCH','BLOCK'])
+  const smartBuiltins=new Set(['DIRECT','REJECT','REJECT-DROP','REJECT-TINYGIF','REJECT-NO-DROP','CELLULAR','CELLULAR-ONLY','HYBRID','NO-HYBRID'])
+  const reserved=[...builtins,'REJECT-DROP','REJECT-TINYGIF','PASS','COMPATIBLE','__PROTO__','PROTOTYPE','CONSTRUCTOR']
+  const key=s=>s.trim().normalize('NFKC').toUpperCase()
+  const validName=s=>typeof s==='string'&&s.trim()===s&&s.length>0&&!/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s)
+  const testURL='https://www.gstatic.com/generate_204'
+  function requireValue(ok,why){if(!ok)throw new Error(why)}
+  function nodes(tags){
+    requireValue(Array.isArray(tags),'缺少节点列表')
+    const names=new Set()
+    for(const name of tags){
+      requireValue(validName(name)&&!names.has(name)&&!builtins.has(name),'节点名称无效或重复，请先检查代理节点')
+      names.add(name)
+    }
+    return names
+  }
+
+  const kinds=new Map([['selector','手动选择'],['subnet','按网络选择 · Subnet'],['urltest','自动优选 · URLTest'],['fallback','故障转移 · Fallback'],['load-balance','负载均衡 · Load Balance'],['smart','智能优选 · Smart'],['chain','链式代理']])
+  const nested=t=>t==='selector'||t==='urltest'
+  const canReference=(parent,child)=>nested(parent)&&nested(child)||['selector','subnet'].includes(parent)&&['smart','fallback','load-balance','chain','urltest','selector','subnet'].includes(child)
+  const managed=t=>['fallback','load-balance','smart'].includes(t)
+
+  // Only check syntax in the editor. Never run a user expression on names
+  // with the browser's backtracking matcher. Go's RE2 compiler is authoritative.
+  function priority(raw=''){
+    requireValue(typeof raw==='string','Smart 权重需要填写文本')
+    raw=raw.trim()
+    if(!raw)return ''
+    requireValue(new TextEncoder().encode(raw).length<=4096,'Smart 权重最长 4096 字节')
+    const rules=raw.split(';')
+    requireValue(rules.length<=32,'Smart 权重最多 32 条')
+    rules.forEach((rule,i)=>{
+      const cut=rule.lastIndexOf(':'),pattern=rule.slice(0,cut).trim(),value=rule.slice(cut+1).trim()
+      const msg='Smart 权重第 '+(i+1)+' 条'
+      requireValue(cut>0&&pattern,msg+'需要节点名正则和系数，例如 Premium:0.9')
+      requireValue(/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(value)&&Number.isFinite(+value)&&+value>0,msg+'的系数必须是正数，例如 0.9')
+      // Translate common RE2-only constructs for an offline syntax check.
+      const syntax=pattern.replace(/\\Q.*?(?:\\E|$)|\\[pP]\{[^}]+\}|\\x\{[\da-fA-F]+\}|\\[0-7]{2,3}|\\./g,s=>{
+        requireValue(!/^\\(?:[1-9]|k)$/.test(s),msg+'不支持反向引用')
+        return 'x'
+      }).replace(/\[\[:\^?[a-z]+:\]\]/g,'x')
+        .replace(/\(\?[imsU-]+([:)])/g,(_,end)=>end===')'?'':'(?:')
+        .replace(/\(\?P?<[\w]+>/g,'(?:')
+      requireValue(!/\(\?(?:[!=]|<[!=])/.test(syntax),msg+'不支持前瞻或后顾断言')
+      try{new RegExp(syntax)}catch{throw new Error(msg+'的正则格式有误，请使用 RE2 语法')}
+    })
+    return raw
+  }
+
+  // Compile a bounded regular expression to an NFA. Only one-character tests
+  // reach RegExp, so an imported pattern cannot trigger recursive backtracking.
+  function filterNodes(raw,tags){
+    if(raw==null||raw==='')return []
+    if(raw==='.*')return tags
+    requireValue(typeof raw==='string'&&raw.length<=128,'正则最长 128 个字符')
+    const chars=Array.from(raw.replace(/^\(\?i\)/,''))
+    let i=0
+    const node=()=>({next:[]})
+    const link=(from,to,test)=>from.next.push({to,test})
+    const syntax='正则格式有误。支持分组、竖线、字符类、锚点及 * + ?，不支持断言、反向引用或大括号'
+    function expression(){
+      const start=node(),end=node()
+      for(;;){
+        let prev=start
+        while(i<chars.length&&![')', '|'].includes(chars[i])){
+          let c=chars[i++],a=node(),b=node()
+          if(c==='('){
+            if(chars[i]==='?'&&chars[i+1]===':')i+=2
+            const sub=expression()
+            requireValue(chars[i++]===')',syntax)
+            a=sub.start;b=sub.end
+          }else if(c==='^'||c==='$')link(a,b,c)
+          else{
+            requireValue(!['*','+','?','{','}',']'].includes(c),syntax)
+            if(c==='['){
+              while(i<chars.length&&chars[i]!==']'){
+                if(chars[i]==='\\')c+=chars[i++]
+                if(i<chars.length)c+=chars[i++]
+              }
+              requireValue(chars[i++]===']',syntax)
+              c+=']'
+            }else if(c==='\\'){
+              requireValue(i<chars.length&&!/[0-9bBpPkxu]/.test(chars[i]),syntax)
+              c+=chars[i++]
+            }
+            let atom
+            try{atom=new RegExp(c,'iu')}catch{throw new Error(syntax)}
+            link(a,b,atom)
+          }
+          link(prev,a)
+          const op=chars[i]
+          if(['*','+','?'].includes(op)){
+            requireValue(c!=='^'&&c!=='$',syntax)
+            if(op!=='?')link(b,a)
+            if(op!=='+')link(prev,b)
+            i++
+          }
+          prev=b
+        }
+        link(prev,end)
+        if(chars[i]!=='|')break
+        i++
+      }
+      return {start,end}
+    }
+    const {start,end}=expression()
+    requireValue(i===chars.length,syntax)
+    return tags.filter(tag=>{
+      const text=Array.from(tag)
+      let active=new Set()
+      for(let j=0;j<=text.length;j++){
+        active.add(start)
+        const next=new Set()
+        for(const state of active){
+          if(state===end)return true
+          for(const {to,test} of state.next){
+            if(!test||(test==='^'&&!j)||(test==='$'&&j===text.length))active.add(to)
+            else if(j<text.length&&test instanceof RegExp&&test.test(text[j]))next.add(to)
+          }
+        }
+        active=next
+      }
+      return false
+    })
+  }
+
+  // The network group is a live selector. Its rules contain member references
+  // only. Resolving them at import time would freeze the current network.
+  const subnetLabels={type:'TYPE',gateway:'ROUTER',ssid:'SSID',bssid:'BSSID',cidr:'IP-CIDR',interface:'INTERFACE',legacy:''}
+  function checkedSubnet(test){
+    const i=typeof test==='string'?test.indexOf(':'):-1
+    requireValue(i>0,'请填写接入条件')
+    const kind=test.slice(0,i),value=test.slice(i+1)
+    requireValue(Object.hasOwn(subnetLabels,kind)&&validName(value)&&new TextEncoder().encode(value).length<=256&&!value.includes('://'),'接入条件无效')
+    if(kind==='type')requireValue(['wifi','ethernet','cellular','other'].includes(value),'网络类型可用 WIFI、WIRED、CELLULAR 或 OTHER')
+    if(kind==='bssid')requireValue(/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/.test(value)||/^[a-f0-9:*?]{1,24}$/.test(value)&&/[*?]/.test(value),'无线接入点格式无效')
+    if(kind==='gateway'||kind==='cidr'){
+      requireValue(kind==='gateway'?!value.includes('/'):/\/[0-9]{1,3}$/.test(value),'请填写有效网关或接口网段')
+      const [address,bits]=value.split('/')
+      const v4=address.split('.').length===4&&address.split('.').every(t=>/^(0|[1-9]\d{0,2})$/.test(t)&&+t<256)
+      const v6=/^[a-f\d:]+$/i.test(address)&&address.includes(':')&&!address.includes(':::')&&address.split('::').length<=2&&address.split(':').every(t=>t.length<=4)&&
+       (address.includes('::')?address.split(':').filter(Boolean).length<8:address.split(':').length===8&&address.split(':').every(Boolean))
+      requireValue((v4||v6)&&(bits===undefined||+bits<=(v4?32:128)),'网关或接口网段格式无效')
+      if(typeof InfinPolicy!=='undefined')InfinPolicy.match(kind==='cidr'?'default_interface_address':'gateway_ip',value)
+    }
+    return test
+  }
+  function networkTest(raw){
+    const pos=raw.indexOf(':')
+    if(pos<0||/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$/i.test(raw)||/^[a-f\d]*:[a-f\d:]*:/i.test(raw))return checkedSubnet('legacy:'+raw)
+    const key=raw.slice(0,pos).trim().toLowerCase(),v=raw.slice(pos+1).trim()
+    const kind=({router:'gateway',type:'type',ssid:'ssid',bssid:'bssid','ip-cidr':'cidr','ip-cidr6':'cidr',interface:'interface'})[key]
+    requireValue(typeof kind==='string',key==='mccmnc'?'此平台无法核实运营商编号，请用 TYPE:CELLULAR 或单独的网络组':'无法识别接入条件')
+    return checkedSubnet(kind+':'+(kind==='type'&&v.toLowerCase()==='wired'?'ethernet':['type','bssid'].includes(kind)?v.toLowerCase():v))
+  }
+  function subnetLabel(test){
+    const ix=test.indexOf(':'),k=test.slice(0,ix),raw=test.slice(ix+1)
+    const value=k==='type'?(raw==='ethernet'?'WIRED':raw.toUpperCase()):raw
+    return (k==='legacy'?'':subnetLabels[k]+':')+value
+  }
+  function networkGroup(name,items,settings){
+    const subnet=[],seen=new Set(),g={type:'subnet',tag:name,subnet,interval:300,tolerance:50}
+    let cellular=''
+    for(const item of items){
+      requireValue(validName(item.name)&&validName(item.value),'请按「接入条件 = 目标」填写网络策略')
+      const k=item.name.toLowerCase(),value=item.value
+      if(k==='default'){requireValue(!g.default,'默认出口重复');g.default=value;continue}
+      if(k==='cellular'){requireValue(!cellular,'蜂窝网络入口重复');cellular=value;continue}
+      if(['category','icon-url','hidden'].includes(k)){
+        requireValue(!k.startsWith('hidden')||/^(true|false)$/i.test(value),'hidden 只能填 true 或 false')
+        g.omittedStyle=true
+        continue
+      }
+      requireValue(!['interval','tolerance','strategy','policy-path','include-all-proxies','include-other-group','policy-regex-filter','policy-priority','no-alert','update-interval','evaluate-before-use','timeout','url','test-url','persistent','timeout-ms'].includes(k),'按网络选择不支持测速参数或其他成员来源')
+      const test=networkTest(item.name)
+      requireValue(!seen.has(test),'重复的网络条件')
+      seen.add(test)
+      subnet.push({test,target:value})
+    }
+    if(cellular){
+      const j=subnet.findIndex(v=>v.test==='type:cellular')
+      if(j>=0)subnet.splice(j,1)
+      subnet.unshift({test:'type:cellular',target:cellular})
+    }
+    requireValue(g.default,'网络策略组必须指定 default 默认出口')
+    requireValue(subnet.length>0&&subnet.length<=128,'网络策略组需 1 至 128 个接入条件')
+    g.outbounds=[...new Set([g.default,...subnet.map(v=>v.target)])]
+    for(const t of g.outbounds)requireValue(validName(t)&&!t.includes('://')&&(!builtins.has(t)||t==='PROXY'||settings?.allowDirect&&['DIRECT','REJECT'].includes(t)),'网络策略的目标需为节点、策略组、DIRECT 或 REJECT')
+    return g
+  }
+  function subnetEntries(g){
+    const a=g.subnet
+    requireValue(Array.isArray(a)&&a.length>0&&a.length<=128&&validName(g.default)&&Array.isArray(g.outbounds),'网络策略缺少有效条件或默认出口')
+    requireValue(!g.filter&&!g.includes&&!g.externalId&&!g.includeAll&&!g.scheduled&&!g.priority&&!g.onDemand&&!g.strategy,'网络策略存在冲突的来源或组参数')
+    const seen=new Set(),targets=new Set([g.default])
+    const rows=a.map(r=>{
+      requireValue(validName(r?.target)&&!seen.has(r.test),'接入条件重复或目标无效')
+      seen.add(r.test);targets.add(r.target)
+      return {test:checkedSubnet(r.test),target:r.target}
+    })
+    requireValue(targets.size===g.outbounds.length&&g.outbounds.every(t=>targets.has(t))&&new Set(g.outbounds).size===targets.size,'条件目标与成员列表不符')
+    return rows
+  }
+
+  function graph(groups,tags){
+    requireValue(Array.isArray(groups),'策略组数据无效')
+    const names=nodes(tags),index=new Map(),counts=new Map()
+    const occupied=new Set([...reserved,...tags.map(key)])
+    for(const g of groups)if(validName(g?.tag)){
+      counts.set(key(g.tag),(counts.get(key(g.tag))||0)+1)
+      index.set(g.tag,g)
+    }
+    const cache=new Map(),visiting=new Set()
+    function resolve(g){
+      if(cache.has(g))return cache.get(g)
+      requireValue(g&&validName(g.tag)&&g.tag.length<=64,'请填写 1 至 64 个字符的策略组名称')
+      requireValue(!occupied.has(key(g.tag))&&counts.get(key(g.tag))===1,'名称已被节点、其他策略组或系统占用')
+      requireValue(kinds.has(g.type)&&Array.isArray(g.outbounds),'策略组类型或成员无效')
+      requireValue(!visiting.has(g),'存在循环引用，请检查嵌套组和 include-other-group')
+      requireValue(visiting.size<64,'策略组嵌套过深')
+      visiting.add(g)
+      try{
+       requireValue(g.type==='subnet'||g.subnet===undefined,'此类型不能携带网络条件')
+       const subnet=g.type==='subnet'?subnetEntries(g):null
+       const selected=new Set()
+       function add(tag,explicit=false){
+         const child=index.get(tag)
+         if(!explicit&&g.type==='smart'&&g.physicalOnly===true&&(child||tag==='DIRECT'))return
+         if(child&&g.type==='smart')throw new Error('Smart 只能直接使用节点，不能引用其他策略组')
+         const direct=tag==='DIRECT'&&g.type==='selector'&&g.allowDirect||g.type==='subnet'&&['DIRECT','REJECT'].includes(tag)
+         const nestedAllowed=child&&canReference(g.type,child.type)&&!g.onDemand
+         requireValue(names.has(tag)||direct||nestedAllowed,'第 '+(selected.size+1)+' 个成员不存在或不允许嵌套，请检查已启用的节点和策略组')
+         if(explicit)requireValue(!selected.has(tag),'同一成员不能重复添加')
+         if(child)resolve(child)
+         selected.add(tag)
+       }
+       for(const tag of g.outbounds)add(tag,true)
+       if(g.type==='chain'){
+         requireValue(!g.filter&&!g.includes&&!g.externalId&&selected.size>=2,'链式代理至少需要两个不同的节点，不能使用正则')
+       }else{
+         const inherited=[]
+         requireValue(!g.includes||(Array.isArray(g.includes)&&g.includes.length<=64),'引用组列表无效')
+         for(const ref of g.includes||[]){
+           requireValue(index.has(ref),'include-other-group 指定了不存在的策略组')
+           const source=resolve(index.get(ref))
+           for(const member of source.outbounds)inherited.push(member)
+           requireValue(inherited.length<=32768,'引入的组成员过多')
+         }
+         if(g.includeAll||g.filter&&!g.includes&&!g.externalId)inherited.push(...tags)
+         if(g.externalId){
+           requireValue(Array.isArray(g.externalTags)&&g.externalTags.length>0,'外部来源已停用或没有可用节点')
+           inherited.push(...g.externalTags)
+         }
+         for(const name of g.filter?filterNodes(g.filter,[...new Set(inherited)]):inherited)add(name)
+       }
+       requireValue(selected.size,'请至少选择一个节点，或检查正则匹配结果')
+       if(g.type==='selector')requireValue(selected.has(g.default)||(!g.default&&(g.filter||g.includes||g.externalId||g.includeAll)),'请选择组内有效的默认节点')
+       if(g.type==='urltest'||managed(g.type)){
+         requireValue(Number.isInteger(g.interval)&&g.interval>=30&&g.interval<=86400,'检测间隔应为 30 至 86400 秒的整数')
+         requireValue(Number.isInteger(g.tolerance)&&g.tolerance>=0&&g.tolerance<=10000,'切换容差应为 0 至 10000 毫秒的整数')
+       }
+       const outbounds=[...selected],weight=priority(g.priority)
+       requireValue(!weight||g.type==='smart','只有 Smart 组支持节点权重')
+       for(const k of ['evaluateBeforeUse','onDemand','scheduled','noAlert'])requireValue(g[k]===undefined||typeof g[k]==='boolean','首次测速和其他策略组选项应为开关')
+       requireValue(!g.evaluateBeforeUse||g.type==='smart'||g.onDemand,'Smart 以外须启用按需检测')
+       requireValue(!g.onDemand||['urltest','fallback','load-balance'].includes(g.type),'此策略不支持按需检测')
+       requireValue(!g.scheduled||g.type==='smart','仅 Smart 支持固定周期检测')
+       requireValue(g.timeoutMS===undefined||Number.isInteger(g.timeoutMS)&&g.timeoutMS>0&&g.timeoutMS<=600000&&g.onDemand,'可用性上限须为 0.001 至 600 秒')
+       requireValue(!g.strategy||g.type==='load-balance'&&['persistent','random','round-robin'].includes(g.strategy),'不支持的负载均衡方式')
+       const spec={tag:g.tag,type:g.type,outbounds,default:(g.type==='selector'||g.type==='subnet')&&g.default||outbounds[0],interval:g.scheduled?300:g.interval,tolerance:g.tolerance}
+       if(subnet)spec.subnet=subnet
+       if(weight)spec.priority=weight
+       for(const k of ['strategy','timeoutMS','onDemand','scheduled','noAlert','evaluateBeforeUse'])if(g[k])spec[k]=g[k]
+       cache.set(g,spec)
+       return spec
+      }finally{visiting.delete(g)}
+    }
+    return resolve
+  }
+  function expand(groups,tags){
+    const resolve=graph(groups,tags)
+    return Array.from(groups,(g,i)=>{
+      try{return resolve(g)}
+      catch(err){throw new Error(`策略组「${typeof g?.tag==='string'?g.tag:i+1}」${err.message}`)}
+    })
+  }
+  function plan(groups=[],tags=[]){
+    return expand(groups,tags).filter(g=>managed(g.type)||g.onDemand)
+  }
+
+  // Read one assignment followed by comma-separated members or options.
+  // Quoted commas and regex escapes must survive the round trip to the editor.
+  function configFields(line){
+    const fields=[]
+    let left=null,value='',quote='',closed=false
+    function take(){
+      const text=closed?value:value.trim()
+      requireValue(text.trim(),'组名、成员或参数值不能为空')
+      value='';closed=false
+      return text
+    }
+    function push(){
+      fields.push({name:left,value:take()})
+      left=null
+    }
+    for(let i=0;i<line.length;i++){
+      const c=line[i],next=line[i+1]
+      if(quote){
+        if(c==='\\'&&next==='\\'){value+='\\\\';i++}
+        else if(c==='\\'&&next===quote){value+=next;i++}
+        else if(c===quote&&next===quote){value+=quote;i++}
+        else if(c===quote){quote='';closed=true}
+        else value+=c
+        continue
+      }
+      if(/\s/.test(line[i-1])&&(c==='#'||c==='/'&&next==='/'||
+        c===';'&&(closed||left?.toLowerCase()!=='policy-priority')))break
+      if(c==='='&&left===null)left=take()
+      else if(c===',')push()
+      else if(closed)requireValue(/\s/.test(c),'引号结束后应使用逗号分隔')
+      else if(!value&&/\s/.test(c))continue
+      else if(!value&&(c==='"'||c==="'"))quote=c
+      else if(c==='\\'&&next===','){value+=next;i++}
+      else value+=c
+    }
+    requireValue(!quote,'引号未闭合')
+    push()
+    return fields
+  }
+
+  function configGroup(line,settings={}){
+    const [header,...items]=configFields(line)
+    requireValue(header.name!==null,'请使用「组名 = 类型, 成员」格式')
+    requireValue(validName(header.name)&&header.name.length<=64&&!header.name.includes('://'),'请填写 1 至 64 个字符的策略组名称')
+    const kind=header.value.toLowerCase()
+    if(kind==='subnet'||kind==='ssid')return networkGroup(header.name,items,settings)
+    const type=new Map([['smart','smart'],['select','selector'],['url-test','urltest'],['fallback','fallback'],['load-balance','load-balance']]).get(kind)
+    requireValue(type,'仅支持 smart、select、url-test、fallback、load-balance、subnet')
+    const standard=type!=='smart'&&type!=='selector'
+    const g={tag:header.name,type,outbounds:[],interval:standard?600:300,tolerance:standard?100:50}
+    if(standard)g.onDemand=true
+    if(type==='smart'&&settings.scheduled)g.scheduled=true
+    if(type==='load-balance')g.strategy='random'
+    const options=new Set()
+    let all=false
+    for(const {name,value} of items){
+      requireValue(!(name??value).includes('://'),'不支持把外链当作成员')
+      if(name===null){
+        if(type==='smart'&&settings.surgeSmart&&smartBuiltins.has(value)){
+          g.outbounds.push(value)
+          continue
+        }
+        if(value==='DIRECT'&&type==='selector'&&settings.allowDirect)g.allowDirect=true
+        else requireValue(!builtins.has(value)||value==='PROXY','不支持内置策略作为成员 · '+value)
+        g.outbounds.push(value)
+        continue
+      }
+      const option=name.toLowerCase()
+      requireValue(/^[a-z][a-z0-9-]*$/.test(option)&&option.length<=48,'参数名无效，含等号的节点名请加引号')
+      requireValue(!options.has(option),'参数重复 · '+option)
+      options.add(option)
+      const flag=()=>{
+        requireValue(/^(true|false)$/i.test(value),option+' 只能填 true 或 false')
+        return value.toLowerCase()==='true'
+      }
+      if(option==='include-all-proxies')all=flag()
+      else if(option==='policy-regex-filter')g.filter=value.trim()
+      else if(option==='include-other-group'){
+        g.includes=value.split(',').map(t=>t.trim())
+        requireValue(g.includes.every(validName),'引用的策略组名称无效')
+      }else if(option==='policy-path'){
+        const source=settings.sources?.get?.(value)
+        requireValue(source?.id&&source.tags?.length,'未授权或不支持的 policy-path，请在完整配置预览时确认读取外部来源')
+        g.externalId=source.id
+        g.externalTags=source.tags.slice()
+      }else if(option==='update-interval'){
+        requireValue(/^-?\d+$/.test(value)&&(+value<0||+value>=60&&+value<=2592000),'刷新间隔为 60 至 2592000 秒，负数关闭')
+        g.refreshSeconds=Math.max(0,+value)
+      }else if(option==='persistent'&&type==='load-balance')g.strategy=flag()?'persistent':'random'
+      else if(option==='strategy'&&type==='load-balance')g.strategy=value
+      else if(option==='timeout'&&standard){
+        requireValue(/^\d+(\.\d{1,3})?$/.test(value),'可用性上限按秒填写')
+        g.timeoutMS=Math.round(Number(value)*1000)
+      }else if(option==='no-alert'&&type!=='selector')g.noAlert=flag()
+      else if(option==='policy-priority'&&type==='smart')g.priority=priority(value)
+      else if(option==='evaluate-before-use'&&type!=='selector')g.evaluateBeforeUse=flag()
+      else if(['interval','tolerance'].includes(option)&&type!=='selector'){
+        requireValue(/^\d+$/.test(value),option+' 需要非负整数')
+        g[option]=Number(value)
+      }else throw new Error('不支持策略组参数 · '+option)
+    }
+    requireValue(!g.refreshSeconds||g.externalId,'不支持没有 policy-path 的 update-interval')
+    requireValue(!g.filter||all||!options.has('include-all-proxies')||g.includes||g.externalId,'正则筛选与 include-all-proxies=false 冲突')
+    requireValue(!(options.has('strategy')&&options.has('persistent')),'不可同时指定 strategy 和 persistent')
+    if(all&&!g.filter)g.filter='.*'
+    if(all&&(g.includes||g.externalId))g.includeAll=true
+    if(g.type==='selector')g.default=g.outbounds[0]||''
+    return g
+  }
+  // Parse groups without mutating the workspace. Callers that import rules
+  // must resolve their targets against this same merged graph and PROXY alias.
+  function parseBatch(text,tags,groups=[],options={}){
+    requireValue(typeof text==='string'&&new TextEncoder().encode(text).length<=4194304,'请提供 4 MiB 以内的策略组文本')
+    requireValue(Array.isArray(groups),'策略组数据无效')
+    nodes(tags)
+    const lines=text.split(/\r\n?|\n/).map(line=>line.trim())
+    const section=/^\[([^\]]+)\]\s*(?:(?:#|;|\/\/).*)?$/
+    let active=!lines.some(line=>section.test(line))
+    const added=[],positions=new Map()
+    for(const [i,line] of lines.entries()){
+      const header=section.exec(line)
+      if(header){active=/^proxy\s+group$/i.test(header[1].trim());continue}
+      if(!active||!line)continue
+      try{
+        requireValue(!/^#(?:!\s*)?(?:include|managed-config)(?:\s|=|$)/i.test(line),'不支持远程配置来源，请粘贴策略组内容')
+        if(/^(?:#|;|\/\/)/.test(line))continue
+        const g=configGroup(line,options);positions.set(g,i+1);added.push(g)
+      }catch(err){throw new Error('第 '+(i+1)+' 行 · '+err.message)}
+    }
+    requireValue(added.length,'未找到策略组，请粘贴 [Proxy Group] 段或独立的策略组定义')
+    const replace=options?.replaceExisting===true
+    // PROXY belongs to the workspace. Rename only an explicitly declared
+    // group and its local references, leaving existing groups untouched.
+    const proxy=added.find(g=>g.tag==='PROXY')
+    let alias=''
+    if(proxy){
+      requireValue(added.filter(g=>g.tag==='PROXY').length===1,'PROXY 策略组重复')
+      // A translated name alone cannot establish that a previous PROXY
+      // declaration owns it. Only reuse an alias marked at import time.
+      const previous=replace?groups.filter(g=>g?.sourceTag==='PROXY'):[]
+      requireValue(previous.length<=1,'存在多个已导入的 PROXY，请先为它们分别命名')
+      if(previous.length){
+        alias=previous[0].tag
+        requireValue(validName(alias)&&!added.some(g=>key(g.tag)===key(alias)),'PROXY 别名与本次策略组名称冲突')
+      }else{
+        const all=groups.concat(added)
+        const taken=new Set([...tags,...all.map(g=>g?.tag).filter(validName)].map(key))
+        // A missing member must not silently become a reference to the alias.
+        for(const g of all)if(Array.isArray(g?.outbounds)){
+          for(const tag of g.outbounds)if(validName(tag))taken.add(key(tag))
+        }
+        const base=proxy.type==='smart'?'默认智能':'默认选择'
+        alias=base
+        for(let i=2;taken.has(key(alias));i++)alias=base+' ('+i+')'
+      }
+      proxy.tag=alias
+      proxy.sourceTag='PROXY'
+      for(const g of added){
+        g.outbounds=g.outbounds.map(tag=>tag==='PROXY'?alias:tag)
+        if(g.default==='PROXY')g.default=alias
+        if(g.subnet)g.subnet=g.subnet.map(r=>r.target==='PROXY'?{...r,target:alias}:r)
+        if(g.includes)g.includes=g.includes.map(t=>t==='PROXY'?alias:t)
+      }
+    }
+    // Match replacements exactly. graph() rejects case/normalization
+    // collisions and verifies references from unchanged parent groups too.
+    const merged=groups.slice()
+    const index=new Map(groups.map((g,i)=>[g?.tag,i]))
+    const seen=new Set()
+    for(const g of added){
+      requireValue(!seen.has(g.tag),'本次配置中有重复的策略组名称')
+      seen.add(g.tag)
+      if(replace&&index.has(g.tag))merged[index.get(g.tag)]=g
+      else merged.push(g)
+    }
+    requireValue(merged.filter(g=>managed(g?.type)||g?.onDemand).length<=48,'最多使用 48 个动态组')
+    for(const item of added)if(item.includes?.some(tag=>!merged.some(g=>g.tag===tag)))throw new Error('第 '+positions.get(item)+' 行 · 不支持不存在的引入组')
+    // Translate imported Smart definitions only. Keep the editor and the
+    // runtime graph strict, and never discard an unknown node (e.g. a typo).
+    const notes=[]
+    for(const g of added)if(g.type==='subnet'){
+      if(g.omittedStyle){notes.push('本地未导入网络组的图标、隐藏和分类设置。');delete g.omittedStyle}
+      notes.push('「'+g.tag+'」对新连接按网络选择出口，未命中或读不到网络条件时使用 '+g.default+'。需开启 infin 增强内核。')
+      if(g.subnet.some(r=>/^(ssid|bssid|legacy):/.test(r.test)))notes.push('无线网络名称和接入点信息受系统权限限制。建议核对当前网络组命中结果。')
+    }
+    if(options.surgeSmart){
+      const known=new Set(merged.map(g=>g.tag)),physical=new Set(tags)
+      for(const g of added)if(g.type==='smart'){
+        const at='第 '+positions.get(g)+' 行 · Smart「'+g.tag+'」'
+        const filtered=[]
+        g.outbounds=g.outbounds.filter(tag=>{
+          if(tag===g.tag||physical.has(tag))return true
+          if(known.has(tag)||smartBuiltins.has(tag)){
+            filtered.push(tag===alias?'PROXY':tag)
+            return false
+          }
+          return true
+        })
+        if(filtered.length)notes.push(at+'跳过了 '+filtered.length+' 个内置策略或嵌套组（'+filtered.slice(0,6).map(t=>t.slice(0,64)).join('、')+(filtered.length>6?'…':'')+'）。')
+        if(g.includes?.length){
+          g.physicalOnly=true
+          notes.push(at+'只从引用的组中取节点，跳过直连与嵌套策略。')
+        }
+        if(g.interval!==300){
+          g.interval=300
+          notes.push(at+'忽略自定义 interval。开启定时检测后每 5 分钟执行一次。')
+        }
+        requireValue(g.outbounds.length||g.filter||g.includes?.length||g.externalId,at+'没有可用节点，请至少添加一个代理节点')
+      }
+    }
+    const plans=plan(merged,tags)
+    requireValue(plans.every(g=>g.outbounds.length<=1024),'每个动态组最多 1024 个节点')
+    return {added,merged,alias,...(notes.length?{notes}: {})}
+  }
+
+  function parseConfig(text,tags,groups=[],options={}){
+    return parseBatch(text,tags,groups,options).added
+  }
+
+  function build(groups=[],tags=[],nodes=[]){
+    const resolved=expand(groups,tags)
+    const sources=new Map(nodes.map(n=>[n.tag,n]))
+    const occupied=new Set([...reserved,...tags.map(key),...resolved.map(g=>key(g.tag))])
+    return resolved.flatMap(g=>{
+      const {tag,type,outbounds,interval,tolerance}=g
+      if(type==='chain'){
+        let previous=''
+        return outbounds.map((name,i)=>{
+          const source=sources.get(name)
+          requireValue(source&&(source.type==='wireguard'&&i===0||['socks','http','vmess','vless','shadowsocks','hysteria2','tuic','trojan','anytls','ssh','snell'].includes(source.type)&&source.server&&source.server_port),`链式代理「${tag}」缺少支持的节点配置`)
+          requireValue(!source.detour&&!source.bind_interface&&!source.bind_address&&!source.routing_mark,`节点「${name}」已设置其他拨号路径，无法串联`)
+          let id=tag
+          if(i<outbounds.length-1){
+            id=`${tag} · hop ${i+1}`
+            while(occupied.has(key(id)))id+='_'
+            occupied.add(key(id))
+          }
+          const copy={...source,tag:id}
+          if(i){
+            const prev=sources.get(outbounds[i-1])
+            const udp=source.type==='hysteria2'||source.type==='tuic'||source.transport?.type==='quic'||['masque','trust-h3'].includes(source.infin_connect)
+            const onlyTCP=prev.type==='ssh'||prev.type==='http'&&!prev.infin_udp||prev.network==='tcp'||(prev.type==='socks'&&['4','4a'].includes(prev.version))
+            requireValue(!udp||!onlyTCP,`节点「${name}」需要前一跳支持 UDP`)
+            requireValue(udp||prev.network!=='udp',`节点「${name}」需要前一跳支持 TCP`)
+            copy.detour=previous
+          }
+          previous=id
+          return copy
+        })
+      }
+      if(type==='urltest'&&!g.onDemand){
+        const out={type,tag,outbounds,url:testURL,interval:interval+'s',tolerance}
+        if(interval>1800)out.idle_timeout=(interval*2)+'s'
+        return [out]
+      }
+      return [{type:'selector',tag,outbounds,default:g.default,...(g.subnet?{infin_subnet:g.subnet}:{})}]
+    })
+  }
+
+  function el(tag,cls,...children){
+    const node=document.createElement(tag)
+    node.className=cls
+    node.append(...children)
+    return node
+  }
+  function button(label,click,style=''){
+    const b=el('button','work-btn '+style,label)
+    b.type='button'
+    b.addEventListener('click',click)
+    return b
+  }
+  function field(caption,control){
+    return el('label','w-field',el('span','',caption),control)
+  }
+  function input(name,value,type='text'){
+    const i=el('input','')
+    i.type=type
+    i.name=name
+    i.value=String(value??'')
+    return i
+  }
+  const note=s=>el('p','w-note',s)
+  function priorityField(raw,evaluateBeforeUse=false){
+    const control=input('priority',raw)
+    control.placeholder='Premium:0.9;Backup:1.3'
+    control.spellcheck=false
+    control.autocomplete='off'
+    control.setAttribute('autocapitalize','off')
+    const hint=note('按节点名匹配 RE2 正则。用英文分号分隔，首条命中生效。系数越小越优先，未匹配时为 1。')
+    const error=el('p','w-error')
+    error.setAttribute('role','alert')
+    const evaluate=input('evaluateBeforeUse','1','checkbox')
+    evaluate.checked=evaluateBeforeUse===true
+    const box=el('div','ig-priority',field('Smart 节点权重（可选）',control),hint,error,
+      el('label','w-check',evaluate,'首次选路前等待测速'),
+      note('即使关闭定时测试，也会通过节点访问 gstatic。如首轮全部失败，本次连接将失败，稍后有新连接时重试。'))
+    function validate(){
+      error.textContent=''
+      try{priority(control.value)}catch(e){error.textContent=e.message}
+      control.setAttribute('aria-invalid',String(!!error.textContent))
+      return !error.textContent
+    }
+    control.oninput=validate
+    return {box,control,evaluate,validate}
+  }
+  const actions=(...children)=>el('div','w-actions',...children)
+  function subnetEditor(g,tags,children){
+    const routes=el('div','ig-net-routes')
+    const select=(entries,value,key)=>{
+      const input=el('select','')
+      input.name=key
+      for(const [tag,label] of entries)input.append(new Option(label,tag))
+      if(value!=null&&value!==''){
+        if(!entries.some(([k])=>k===value))input.append(new Option(value+' · 已失效',value))
+        input.value=value
+      }
+      return input
+    }
+    const kinds=[['type','网络类型'],['ssid','无线网络名'],['bssid','无线接入点'],['gateway','默认网关'],['cidr','接口网段'],['interface','接口名'],['legacy','兼容条件']]
+    const types=[['wifi','Wi-Fi'],['ethernet','有线网络'],['cellular','蜂窝网络'],['other','其他']]
+    const hints={ssid:'例如 Home*',bssid:'例如 02:11:22:33:44:55',gateway:'例如 192.168.1.1',cidr:'例如 192.168.1.0/24',interface:'例如 eth*',legacy:'网络名、接入点或网关'}
+    const choices=[...[...children.keys()].map(k=>[k,'策略组 · '+k]),...tags.map(k=>[k,k]),['DIRECT','DIRECT · 直连'],['REJECT','REJECT · 拒绝']]
+    // Large subscriptions share one list of completions across all rules.
+    const data=el('datalist','')
+    if(choices.length>160){
+      data.id='ig-net-choices'
+      for(const [value,label] of choices)data.append(new Option(label,value))
+    }
+    function dest(value,key){
+      if(!data.id)return select([['','选择出口'],...choices],value,key)
+      const field=input(key,value)
+      field.autocomplete='off'
+      field.setAttribute('list',data.id)
+      field.placeholder='搜索组或节点名称'
+      return field
+    }
+    const fallback=dest(g.type==='subnet'?g.default:'','networkDefault')
+    const entries=[]
+    const more=button('添加网络条件',()=>append('',true))
+    const box=el('div','ig-net',data,field('默认出口',fallback),routes,actions(more),
+      note('从上到下匹配首条可用条件。网络名、接入点和接口名支持 * 与 ?。无法读取或未命中时使用默认出口。'))
+    function refresh(){
+      entries.forEach((e,i)=>{
+        e.caption.textContent='条件 '+(i+1)
+        e.up.disabled=i===0;e.down.disabled=i===entries.length-1
+        e.up.setAttribute('aria-label','上移第 '+(i+1)+' 条')
+        e.down.setAttribute('aria-label','下移第 '+(i+1)+' 条')
+        e.remove.setAttribute('aria-label','删除第 '+(i+1)+' 条')
+      })
+      more.disabled=entries.length>=128
+    }
+    function append(rule,focus){
+      if(entries.length>=128)return
+      const test=typeof rule?.test==='string'?rule.test:'type:wifi'
+      const kind=test.slice(0,test.indexOf(':')),v=test.slice(test.indexOf(':')+1)
+      const which=select(kinds,kind,'networkKind')
+      const type=select(types,kind==='type'?v:'wifi','networkType')
+      const value=input('networkValue',kind==='type'?'':v)
+      value.spellcheck=false;value.autocomplete='off'
+      const content=field('匹配内容',type)
+      function change(){
+        value.placeholder=hints[which.value]||''
+        content.replaceChildren(el('span','','匹配内容'),which.value==='type'?type:value)
+      }
+      which.onchange=change;change()
+      const target=dest(rule?.target,'networkTarget')
+      const caption=el('span','')
+      const item={caption,which,type,value,target}
+      function move(step){
+        const i=entries.indexOf(item),to=i+step
+        if(i<0||!entries[to])return
+        entries.splice(to,0,...entries.splice(i,1))
+        routes.insertBefore(item.row,entries[to+1]?.row||null)
+        refresh()
+        which.focus({preventScroll:true})
+      }
+      item.up=button('↑',()=>move(-1))
+      item.down=button('↓',()=>move(1))
+      item.remove=button('删除',()=>{
+        const pos=entries.indexOf(item)
+        if(pos<0)return
+        entries.splice(pos,1);item.row.remove();refresh()
+        ;(entries[pos]?.which||more).focus()
+      },'danger')
+      item.row=el('div','ig-net-row',el('div','w-split',caption,actions(item.up,item.down,item.remove)),
+        el('div','ig-fields',field('匹配方式',which),content),field('命中后使用',target))
+      entries.push(item);routes.append(item.row);refresh()
+      if(focus)which.focus()
+    }
+    for(const r of Array.isArray(g.subnet)&&g.subnet.length?g.subnet:[null])append(r)
+    return {box,build(tag){
+      const rows=entries.map(({which,type,value,target})=>{
+        const kind=which.value
+        const text=kind==='type'?type.value:value.value.trim()
+        const test=checkedSubnet(kind+':'+(kind==='bssid'?text.toLowerCase():text))
+        return {test,target:target.value}
+      })
+      const group={type:'subnet',tag,subnet:rows,default:fallback.value,interval:300,tolerance:50}
+      group.outbounds=[...new Set([group.default,...rows.map(r=>r.target)])]
+      requireValue(validName(group.default),'请选择默认出口')
+      requireValue(rows.every(v=>validName(v.target)),'请为每条条件选择出口')
+      subnetEntries(group)
+      return group
+    }}
+  }
+  function view(groups=[],tags=[],onChange,globalProbe=false){
+    const root=el('section','igroups w-block')
+    const editor=el('div','ig-editor')
+    const list=el('div','ig-list')
+    const add=button('添加策略组',()=>edit(-1),'primary')
+    root.append(el('div','w-title',el('h2','','独立策略组'),add),
+      note('从已启用的订阅中选择节点，再到「路由规则」指定这些策略组为出口。'),editor,list)
+    let names
+    try{
+      requireValue(Array.isArray(groups),'策略组数据无效')
+      names=nodes(tags)
+    }catch(err){
+      add.disabled=true
+      list.append(el('p','ig-error',err.message))
+      return root
+    }
+    const resolve=graph(groups,tags)
+    const rows=[]
+    function close(){
+      editor.replaceChildren()
+      for(const b of rows)b.disabled=false
+      add.disabled=!tags.length
+    }
+    function edit(index){
+      const g=index<0?{}:groups[index]||{}
+      const name=input('tag',typeof g.tag==='string'?g.tag:'')
+      name.maxLength=64
+      name.placeholder='例如 视频'
+      const type=el('select','')
+      type.name='type'
+      for(const [k,title] of kinds)type.append(new Option(title,k))
+      type.value=kinds.has(g.type)?g.type:'selector'
+      const interval=input('interval',g.interval??180,'number')
+      interval.min='30';interval.max='86400'
+      const tolerance=input('tolerance',g.tolerance??50,'number')
+      tolerance.min='0';tolerance.max='10000'
+      const weight=priorityField(g.priority,g.evaluateBeforeUse)
+      const method=el('select','');method.name='method'
+      for(const [kind,label] of [['random','随机分配'],['persistent','按主机保持出口'],['round-robin','顺序轮询']])method.append(new Option(label,kind))
+      method.value=g.strategy||(g.type==='load-balance'?'round-robin':'random')
+      const methodBox=field('分配方式',method)
+      const sample=input('onDemand','1','checkbox');sample.checked=g.onDemand??index<0
+      const wait=input('waitFirst','1','checkbox');wait.checked=!!g.evaluateBeforeUse
+      const timeout=input('availableTimeout',g.timeoutMS?g.timeoutMS/1000:'','number')
+      timeout.step='.001';timeout.min='0.001';timeout.max='600';timeout.placeholder='不限制'
+      const testBox=el('div','ig-auto',el('label','w-check',sample,'首次使用和结果过期时按需检测'),el('label','w-check',wait,'等待首轮检测完成'),field('可用性上限（秒）',timeout),
+        note('通过节点访问 gstatic 检查延迟。可用性上限用于筛选已测结果，不改变请求超时时间。'))
+      const schedule=input('scheduled','1','checkbox');schedule.checked=g.scheduled??index<0
+      const scheduleBox=el('label','w-check',schedule,'启动时检测本组，随后每 5 分钟复测')
+      const inc=input('includeGroups',g.includes?.join(', ')||'')
+      inc.placeholder='例如 香港, 台湾'
+      const incBox=field('引入其他组的成员（逗号分隔）',inc)
+      const includeAll=input('all','1','checkbox');includeAll.checked=!!g.includeAll
+      const allBox=el('label','w-check',includeAll,'同时加入全部启用节点，再按正则筛选')
+      const extra=el('div','ig-advanced',methodBox,testBox,scheduleBox,incBox,allBox)
+      sample.onchange=schedule.onchange=weight.evaluate.onchange=()=>sync()
+
+      const filterBox=input('pattern',g.filter??'')
+      filterBox.placeholder='例如 ^(香港|日本)|SG\\d+'
+      filterBox.maxLength=128
+      const filterField=field('动态选组 · 节点名称正则（可选，忽略大小写）',filterBox)
+      const filtered=note('')
+      const auto=el('div','ig-auto',el('div','ig-fields',field('检测间隔（秒）',interval),field('切换容差（毫秒）',tolerance)))
+      const details=note('')
+      const pref=el('select','')
+      pref.name='default'
+      const manual=field('默认节点',pref)
+      const selected=new Set()
+      const missing=[]
+      const summary=el('span','')
+      const search=input('filter','','search')
+      search.placeholder='搜索可选成员'
+      search.setAttribute('aria-label','搜索组成员')
+      const checks=el('div','ig-checks')
+      const order=el('div','ig-order')
+      const warning=el('p','ig-error')
+      warning.setAttribute('role','alert')
+      const choices=new Map()
+      const children=new Map(groups.filter((child,j)=>j!==index&&validName(child?.tag)&&canReference('selector',child.type)).map(child=>[child.tag,child.type]))
+      const allowed=tag=>names.has(tag)||type.value==='selector'&&tag==='DIRECT'||canReference(type.value,children.get(tag))
+      const tools=el('div','ig-tools',search,summary,actions(button('全选匹配',()=>toggleMatches(true)),button('取消匹配',()=>toggleMatches(false))))
+      const net=el('div','ig-net-wrap')
+      let subnet
+      function sync(){
+        const network=type.value==='subnet'
+        net.hidden=!network
+        tools.hidden=checks.hidden=order.hidden=extra.hidden=network
+        if(network){
+          if(!subnet){subnet=subnetEditor(g,tags,children);net.append(subnet.box)}
+          manual.hidden=auto.hidden=weight.box.hidden=filterField.hidden=filtered.hidden=testBox.hidden=true
+          details.textContent='由增强内核为每条新连接按网络选择出口，切网不重放业务请求。'
+          return
+        }
+        const chain=type.value==='chain'
+        manual.hidden=type.value!=='selector'
+        auto.hidden=chain||!manual.hidden
+        weight.box.hidden=type.value!=='smart'
+        scheduleBox.hidden=weight.box.hidden
+        methodBox.hidden=type.value!=='load-balance'
+        testBox.hidden=!['urltest','fallback','load-balance'].includes(type.value)
+        timeout.disabled=wait.disabled=!sample.checked
+        interval.disabled=type.value==='smart'&&schedule.checked
+        incBox.hidden=allBox.hidden=chain
+        if(!scheduleBox.hidden&&schedule.checked)interval.value='300'
+        auto.querySelector('label:last-child').hidden=['fallback','load-balance'].includes(type.value)
+        filterField.hidden=chain
+        filtered.hidden=chain
+        const pattern=chain?'':filterBox.value.trim()
+        let dynamic=[]
+        try{
+          dynamic=filterNodes(pattern,tags)
+          filtered.textContent=pattern?`自动匹配 ${dynamic.length} 个。${dynamic.slice(0,4).join('、')}${dynamic.length>4?'…':''}`:'匹配结果会随订阅更新，与勾选项合并去重。支持分组、竖线、字符类和 * + ?。'
+        }catch(err){filtered.textContent=err.message}
+        const all=new Set([...selected,...dynamic])
+        const previous=pref.options.length?pref.value:g.default
+        const opts=Array.from(all,t=>new Option(t,t))
+        if(pattern||inc.value||includeAll.checked||g.externalId)opts.unshift(new Option('按顺序使用首个匹配成员',''))
+        pref.replaceChildren(...opts)
+        if(all.has(previous))pref.value=previous
+        pref.disabled=!all.size
+        summary.textContent=`已选 ${selected.size} · 共 ${all.size}`
+        details.textContent=chain?'按连接顺序添加节点，第一跳连接下一跳，最后一跳访问目标。':managed(type.value)?'由 infin 为新连接选择出口。单独导出 JSON 时仅保留手动选择器。':manual.hidden?'运行时将通过选中的节点定期访问 '+testURL+'，按延迟自动选择出口。':'手动选择可引用 Smart、URLTest 或其他手动选择组。'
+        if(type.value==='smart'||!testBox.hidden){
+          if(type.value==='smart'&&schedule.checked)details.textContent+=weight.evaluate.checked?' 首轮将在使用时或 5 分钟后检测。':' 本组独立定时检测已开启。'
+          else if(!testBox.hidden&&sample.checked)details.textContent='首次使用时检测，结果到期后等新连接再检测。'
+          else if(type.value!=='urltest')details.textContent+=globalProbe?' PROXY 高级设置已开启定时检测。':' 不定时检测。'
+        }
+        if(type.value==='fallback')details.textContent+=' 优先使用靠前的可用节点，正则匹配项排在勾选项之后。'
+        order.replaceChildren()
+        if(chain||type.value==='fallback'){
+          const sequence=[...selected]
+          sequence.forEach((tag,i)=>{
+            function move(step){
+              const b=button(step<0?'↑':'↓',()=>{
+                sequence.splice(i+step,0,...sequence.splice(i,1))
+                selected.clear()
+                sequence.forEach(n=>selected.add(n))
+                sync()
+              })
+              b.disabled=!sequence[i+step]
+              b.setAttribute('aria-label',(step<0?'上移':'下移')+tag)
+              return b
+            }
+            order.append(el('div','w-split',el('div','w-grow',(i+1)+' · '+tag),actions(move(-1),move(1))))
+          })
+        }
+      }
+      function visible(name){return allowed(name)&&key(name).includes(key(search.value))}
+      function filter(){
+        let shown=0
+        for(const [name,box] of choices){
+          box.parentNode.hidden=!visible(name)
+          if(!box.parentNode.hidden)shown++
+        }
+        empty.hidden=!!shown
+      }
+      function toggleMatches(check){
+        for(const [name,box] of choices)if(visible(name)){
+          box.checked=check
+          if(check)selected.add(name)
+          else selected.delete(name)
+        }
+        sync()
+      }
+      for(const tag of new Set([...tags,...children.keys(),'DIRECT'])){
+        const box=input('member',tag,'checkbox')
+        box.onchange=()=>{
+          if(box.checked)selected.add(tag)
+          else selected.delete(tag)
+          sync()
+        }
+        choices.set(tag,box)
+        checks.append(el('label','w-check',box,el('span','',tag==='DIRECT'?'DIRECT · 直连':names.has(tag)?tag:'策略组 · '+tag)))
+      }
+      for(const tag of Array.isArray(g.outbounds)?g.outbounds:[]){
+        if(g.type==='subnet'&&['DIRECT','REJECT'].includes(tag))continue
+        if(!allowed(tag)||!choices.has(tag)){missing.push(tag);continue}
+        choices.get(tag).checked=true
+        selected.add(tag)
+      }
+      const empty=note(tags.length?'未找到匹配成员':'请先启用订阅或添加节点')
+      checks.append(empty)
+      search.oninput=filter
+      type.onchange=()=>{
+        for(const tag of selected)if(!allowed(tag)){
+          choices.get(tag).checked=false
+          selected.delete(tag)
+        }
+        filter()
+        sync()
+      }
+      filterBox.oninput=sync
+      filter()
+      sync()
+      const save=()=>{
+        if(type.value==='smart'&&!weight.validate()){weight.control.focus();return}
+        let item
+        if(type.value==='subnet'){
+          try{item=subnet.build(name.value.trim())}catch(err){warning.textContent=err.message;return}
+        }else{
+          item={type:type.value,tag:name.value.trim(),outbounds:[...selected],default:pref.value,filter:type.value==='chain'?'':filterBox.value.trim(),
+            interval:auto.hidden?180:interval.valueAsNumber,tolerance:auto.hidden||['fallback','load-balance'].includes(type.value)?50:tolerance.valueAsNumber}
+          if(item.outbounds.includes('DIRECT')&&type.value==='selector')item.allowDirect=true
+          if(type.value!=='chain'){
+            const refs=inc.value.split(',').map(t=>t.trim()).filter(Boolean)
+            if(refs.length)item.includes=refs
+            if(includeAll.checked)item.includeAll=true
+            if(g.externalId){item.externalId=g.externalId;item.externalTags=g.externalTags;if(g.refreshSeconds)item.refreshSeconds=g.refreshSeconds}
+          }
+          if(type.value==='load-balance')item.strategy=method.value
+          if(!testBox.hidden&&sample.checked){
+            item.onDemand=true
+            if(wait.checked)item.evaluateBeforeUse=true
+            if(timeout.value)item.timeoutMS=Math.round(timeout.valueAsNumber*1000)
+          }
+          if(type.value==='smart'&&schedule.checked)item.scheduled=true
+          if(g.noAlert&&type.value!=='selector')item.noAlert=true
+          if(type.value==='smart'&&weight.control.value.trim())item.priority=weight.control.value.trim()
+          if(type.value==='smart'&&weight.evaluate.checked)item.evaluateBeforeUse=true
+        }
+        if(g.sourceTag==='PROXY'&&item.tag===g.tag)item.sourceTag='PROXY'
+        const next=groups.slice()
+        if(index<0)next.push(item)
+        else{
+          next[index]=item
+          if(g.tag!==item.tag)for(let j=0;j<next.length;j++){
+            const parent=next[j]
+            if(index!==j&&(parent.outbounds.includes(g.tag)||parent.includes?.includes(g.tag))){
+              next[j]={...parent,...(parent.subnet?{subnet:parent.subnet.map(r=>r.target===g.tag?{...r,target:item.tag}:r)}:{}),...(parent.includes?{includes:parent.includes.map(t=>t===g.tag?item.tag:t)}:{}),outbounds:parent.outbounds.map(t=>t===g.tag?item.tag:t),default:parent.default===g.tag?item.tag:parent.default}
+            }
+          }
+        }
+        try{
+          requireValue(!next.some(parent=>parent!==item&&parent.outbounds.includes(item.tag)&&!canReference(parent.type,item.type)),'其他组正在引用它，请先取消嵌套')
+          expand(next,tags)
+        }catch(err){warning.textContent=err.message;return}
+        onChange(next)
+      }
+      editor.replaceChildren(el('div','ig-fields',field('策略组名称',name),field('选择方式',type)),details,filterField,filtered,
+        tools,checks,order,net)
+      if(missing.length)editor.append(el('p','ig-error',`有 ${missing.length} 个失效成员，保存时会移除。`,missing.slice(0,4).filter(t=>typeof t==='string').join('、')))
+      if(index>=0)editor.append(note('改名后请检查引用原组名的路由规则。'))
+      editor.append(manual,auto,weight.box,extra,warning,actions(button('取消',close),button('保存策略组',save,'primary')))
+      for(const b of rows)b.disabled=true
+      add.disabled=true
+      name.focus()
+    }
+    if(!groups.length)list.append(note(tags.length?'暂未添加独立策略组。':'请先在「代理节点」添加节点或启用订阅。'))
+    for(const [i,g] of groups.entries()){
+      const title=typeof g?.tag==='string'&&g.tag?g.tag:`策略组 ${i+1}`
+      const info=el('div','w-grow',el('b','',title))
+      try{
+
+        const out=resolve(g)
+        const desc=kinds.get(out.type)+(out.type==='subnet'?' · '+out.subnet.length+' 条条件 · 默认 '+out.default:out.type==='selector'?' · '+out.default:out.type==='chain'?' · '+out.outbounds.join(' → '):(out.onDemand?' · 按需检测，结果保留 '+out.interval+' 秒':out.scheduled?' · 每 5 分钟检测':globalProbe||out.type==='urltest'?' · 每 '+out.interval+' 秒检测':' · 无定时检测'))
+        info.append(el('small','',`${out.outbounds.length} 个成员 · ${desc}${g.filter?' · 正则 '+g.filter:''}${out.evaluateBeforeUse?' · 首次测速':''}`))
+      }catch(err){info.append(el('small','ig-error',err.message))}
+      const change=button('编辑',()=>edit(i))
+      const del=button('删除',()=>{
+        if(confirm(`删除策略组「${title}」？请同步调整引用它的路由规则。不会删除节点。`))onChange(groups.filter((v,j)=>i!==j))
+      },'danger')
+      rows.push(change,del)
+      const row=el('div','w-split',info,actions(change,del))
+      row.dataset.policy=title
+      list.append(row)
+    }
+    close()
+    return root
+  }
+  globalThis.InfinGroups=Object.freeze({build,view,plan,subnetEntries,subnetLabel,configFields,filterNodes,parseConfig,parseBatch,priority,priorityField})
+})()
+
+

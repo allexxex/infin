@@ -44,6 +44,15 @@
         ],
         "/usr/bin/infin-router stop": [
           "exec"
+        ],
+        "/usr/bin/infin-router dhcp-plan": [
+          "exec"
+        ],
+        "/usr/bin/infin-router dhcp-apply": [
+          "exec"
+        ],
+        "/usr/bin/infin-router dhcp-restore": [
+          "exec"
         ]
       }
     }

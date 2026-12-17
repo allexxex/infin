@@ -8,6 +8,7 @@ import (
 	"net"
 
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,13 +21,16 @@ import (
 // groupPlan stays outside the exported sing-box JSON. The standalone selector
 // remains a valid manual fallback when clients do not run the local sidecar.
 type groupPlan struct {
-	Tag               string
-	Type              string
-	Outbounds         []string
-	Interval          int
-	Tolerance         int
-	Priority          string
-	EvaluateBeforeUse bool
+	Tag                          string
+	Type                         string
+	Outbounds                    []string
+	Interval                     int
+	Tolerance                    int
+	Priority                     string
+	EvaluateBeforeUse            bool
+	Strategy                     string
+	TimeoutMS                    int
+	OnDemand, Scheduled, NoAlert bool
 }
 
 type priorityRule struct {
@@ -82,7 +86,9 @@ func priorityFor(rules []priorityRule, node string) float64 {
 }
 
 type measure struct {
+	DialAt                     time.Time
 	Ms                         float64
+	Silences                   uint64
 	Good, Bad, Streak          int
 	Last, Blocked              time.Time
 	LossRatio                  float64
@@ -100,6 +106,9 @@ type measure struct {
 // Keep latency samples per destination. A node can be excellent for one
 // service and slow for another. Allocate only for routes actually measured.
 type siteSample struct {
+	baseline                 float64
+	superseded               time.Time
+	replied, quietUntil      time.Time
 	ms                       float64
 	last, slowAt, avoidUntil time.Time
 	slow                     int
@@ -107,10 +116,14 @@ type siteSample struct {
 }
 
 type affinity struct {
+	// Confirm a broad per-site first-response bottleneck independently
+	// of body throughput, transport failures and other destinations.
+	Settled        string
+	SettledUntil   time.Time
+	AllFailedUntil time.Time
 	Member         string
 	Until          time.Time
 	Failed         map[string]time.Time
-	Late           string
 	LateUntil      time.Time
 	Samples        map[string]*siteSample
 	Chosen, Reason string
@@ -131,33 +144,67 @@ type decision struct {
 	ms                              int64
 }
 
+const recentSeconds = 300
+
+// Lazily allocated per active member. Aggregate successes in one-second
+// buckets without retaining destinations, individual packets or connections.
+type recentSuccess struct {
+	buckets [recentSeconds]uint32
+	second  int64
+	count   int
+	order   uint64
+}
+
+func (r *recentSuccess) advance(second int64) {
+	if second < r.second || second-r.second >= recentSeconds {
+		clear(r.buckets[:])
+		r.count = 0
+	} else {
+		for t := r.second + 1; t <= second; t++ {
+			i := t % recentSeconds
+			r.count -= int(r.buckets[i])
+			r.buckets[i] = 0
+		}
+	}
+	r.second = second
+}
+
 type engine struct {
-	plan       groupPlan
-	mu         sync.Mutex
-	samples    map[string]*measure
-	sites      map[string]*affinity
-	networks   map[string]*networkAffinity
-	next       int
-	priority   map[string]float64
-	handshake  map[string]time.Duration
-	transfers  map[string]*transferHistory
-	round      uint64
-	probeCount int
+	quic           map[string]*quicWindow
+	plan           groupPlan
+	udpNodes       []string // immutable; nil means no transport restrictions
+	health         groupHealth
+	networkChanged time.Time
+	telemetry      map[string]string
+	mu             sync.Mutex
+	samples        map[string]*measure
+	sites          map[string]*affinity
+	networks       map[string]*networkAffinity
+	next           int
+	priority       map[string]float64
+	handshake      map[string]time.Duration
+	transfers      map[string]*transferHistory
+	round          uint64
+	probeCount     int
 	firstGate
-	firstCheck sync.Once
 	firstReady chan struct{}
 	pin        string
 	pinEnd     time.Time
 	avoid      map[string]time.Time
 	decisions  []decision
 	exploreIn  map[string]int
+	recent     map[string]*recentSuccess
+	successSeq uint64
 }
 
 func newEngine(p groupPlan) *engine {
 	e := &engine{
-		plan: p, samples: map[string]*measure{}, sites: map[string]*affinity{}, networks: map[string]*networkAffinity{},
+		plan: p, telemetry: map[string]string{}, samples: map[string]*measure{}, sites: map[string]*affinity{}, networks: map[string]*networkAffinity{},
 		priority: map[string]float64{}, handshake: map[string]time.Duration{}, transfers: map[string]*transferHistory{},
 		avoid: map[string]time.Time{}, exploreIn: map[string]int{"tcp": 3, "udp": 3},
+	}
+	if p.Type == "smart" && p.Scheduled {
+		e.probeWake = make(chan struct{}, 1)
 	}
 	rules, _ := parsePriority(p.Priority)
 	for _, name := range p.Outbounds {
@@ -191,7 +238,10 @@ func service(host string) string {
 	if base, err := publicsuffix.EffectiveTLDPlusOne(h); err == nil {
 		h = base
 	}
-	if googleDomains[h] {
+	// The private part of the public suffix list includes googleapis.com.
+	// Keep API service names with Google explicitly, while leaving the PSL
+	// in effect for independently hosted apps like web.app and appspot.com.
+	if googleDomains[h] || strings.HasSuffix(h, ".googleapis.com") {
 		return "@google"
 	}
 	switch h {
@@ -213,6 +263,14 @@ func (e *engine) metric(netw, name string) *measure {
 	return e.samples[k]
 }
 
+// Ranking must not register a measurement for an untried route.
+func (e *engine) readMetric(netw, name string) *measure {
+	if m := e.samples[netw+"\x00"+name]; m != nil {
+		return m
+	}
+	return &measure{}
+}
+
 func (m *measure) recency(now time.Time) float64 {
 	if m.Last.IsZero() {
 		return 0
@@ -230,24 +288,36 @@ func (m *measure) delayScore(now time.Time) float64 {
 }
 
 func (e *engine) score(netw, node string, now time.Time) float64 {
-	return e.siteScore(netw, node, now, nil)
+	return e.siteRank(netw, node, now, nil, e.readMetric(netw, node)).score
 }
 
-func (e *engine) siteScore(netw, node string, now time.Time, local *siteSample) float64 {
-	m := e.metric(netw, node)
+type smartRank struct {
+	known, protocolKnown, tcpHint bool
+	level                         int
+	score, siteMs, lossMs, quicMs float64
+	why                           string
+}
+
+func (e *engine) siteRank(netw, node string, now time.Time, local *siteSample, m *measure) smartRank {
+	fresh := m.Good > 0 && now.Sub(m.Last) < time.Hour
+	r := smartRank{known: fresh, protocolKnown: fresh}
 	ms := m.delayScore(now)
-	if netw == "udp" && m.Last.IsZero() {
+	if netw == "udp" && (m.Last.IsZero() || !r.known) {
 		// Never inherit TCP retransmissions or failures on a UDP flow.
-		t := e.metric("tcp", node)
-		if t.Ms > 0 && t.Streak == 0 {
+		t := e.readMetric("tcp", node)
+		hint := t.Good > 0 && now.Sub(t.Last) < time.Hour && t.Streak == 0
+		r.known = r.known || hint
+		if (m.Last.IsZero() || now.Sub(m.Last) >= time.Hour) && t.Ms > 0 && hint {
+			r.tcpHint = true
 			ms = t.delayScore(now)
 		}
 	}
-	if local != nil && local.ms > 0 {
+	if local != nil && local.ms > 0 && now.Sub(local.last) < time.Hour {
 		// Recent site measurements outweigh generic probe results. Preserve
 		// any active node-wide failure penalty until a success clears it.
 		w := .8 * math.Exp(-now.Sub(local.last).Seconds()/1200)
 		ms = ms*(1-w) + local.ms*w
+		r.siteMs = local.ms
 	}
 	if netw == "tcp" {
 		if m.Speed > 0 {
@@ -257,31 +327,42 @@ func (e *engine) siteScore(netw, node string, now time.Time, local *siteSample) 
 			ms *= 1 + .08*min(1., max(-1., bias))*math.Exp(-now.Sub(m.SpeedAt).Seconds()/600)
 		}
 		if !m.LossAt.IsZero() {
-			ms += 5000 * m.LossRatio * math.Exp(-now.Sub(m.LossAt).Seconds()/240)
+			r.lossMs = 5000 * m.LossRatio * math.Exp(-now.Sub(m.LossAt).Seconds()/240)
+			ms += r.lossMs
 		}
 	}
-	return math.Min(math.MaxFloat64/2, ms*e.priority[node])
+	r.quicMs = e.quic[node].penalty(now)
+	ms += r.quicMs
+	r.score = math.Min(math.MaxFloat64/2, ms*e.priority[node])
+	return r
 }
 func (e *engine) recordSpeed(node string, bps int64) {
+	e.recordSpeedSince(node, bps, time.Time{})
+}
+func (e *engine) recordSpeedSince(node string, bps int64, started time.Time) {
 	if e.plan.Type != "smart" || bps <= 0 {
 		return
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if _, ok := e.priority[node]; !ok {
+	if _, ok := e.priority[node]; !ok || (!started.IsZero() && started.Before(e.networkChanged)) {
 		return
 	}
 	m := e.metric("tcp", node)
 	m.Speed, m.SpeedAt = bps, time.Now()
 }
 
+func activeControl(until, now time.Time) bool {
+	return until.IsZero() || until.After(now)
+}
+
 func (e *engine) expireControls(now time.Time) {
-	if !e.pinEnd.IsZero() && !now.Before(e.pinEnd) {
+	if !activeControl(e.pinEnd, now) {
 		e.pin = ""
 		e.pinEnd = time.Time{}
 	}
 	for n, t := range e.avoid {
-		if !t.IsZero() && !now.Before(t) {
+		if !activeControl(t, now) {
 			delete(e.avoid, n)
 		}
 	}
@@ -293,7 +374,7 @@ func (e *engine) control(action, node string, seconds int) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	invalid := errors.New("Smart 临时操作无效，请检查组、节点和有效时间")
-	if e.plan.Type != "smart" || seconds < 0 || seconds > 86400 {
+	if seconds < 0 || seconds > 86400 {
 		return invalid
 	}
 	if action == "reset" {
@@ -356,7 +437,7 @@ func (e *engine) decisionFor(a *affinity, netw, site, node, reason string, ms in
 	a.Chosen = node
 }
 
-func (e *engine) networkFor(netw, site string, now time.Time) *networkAffinity {
+func (e *engine) networkFor(netw, site string, now time.Time, create bool) *networkAffinity {
 	if net.ParseIP(site) == nil {
 		return nil
 	}
@@ -367,6 +448,9 @@ func (e *engine) networkFor(netw, site string, now time.Time) *networkAffinity {
 	key := netw + ":" + id
 	v := e.networks[key]
 	if v == nil || !v.until.After(now) {
+		if !create {
+			return nil
+		}
 		if len(e.networks) >= 1024 {
 			for key, item := range e.networks {
 				if !item.until.After(now) {
@@ -401,11 +485,23 @@ func (e *engine) lostRace(site, node string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if a := e.sites["tcp:"+site]; a != nil && site != "" {
+		a.supersede(node, time.Now())
+	}
+}
+
+func (a *affinity) supersede(node string, now time.Time) {
+	// Keep one site-wide deadline for fast expiry and a timestamp per
+	// loser, since two independent handshakes may miss the same takeover.
+	a.LateUntil = now.Add(30 * time.Second)
+	s := a.sample(node)
+	s.superseded = now
+	s.ms, s.slow, s.candidate, s.baseline = 0, 0, 0, 0
+	s.avoidUntil = time.Time{}
+	a.release(node)
+	s.last = time.Time{}
+	if a.Member == node {
+		a.Member = ""
 		a.Reason = "建立连接慢"
-		a.Late, a.LateUntil = node, time.Now().Add(30*time.Second)
-		if a.Member == node {
-			a.Member = ""
-		}
 	}
 }
 
@@ -419,15 +515,39 @@ func (a *affinity) suspend(node, reason string, until time.Time) {
 		}
 	}
 	a.Failed[node] = until
+	a.release(node)
 	if a.Member == node {
 		a.Member = ""
 		a.Reason = reason
 	}
 }
 
-// A single late reply cannot move a site, much less other sites.
-// Require two unusually slow replies on the same path in a short window.
-func (a *affinity) learn(node string, ms, baseline, tolerance float64, now time.Time) bool {
+// A 3s silence is provisional. A second, active request on this site
+// that is already healthy outweighs one long-poll or streaming upload.
+// Neither probes nor other destinations inherit this penalty.
+func (e *engine) noteQuietTCP(site, node string, started, sent, now time.Time) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.plan.Type != "smart" || site == "" || sent.IsZero() || started.Before(e.networkChanged) || now.Sub(sent) < smartResponseWait {
+		return false
+	}
+	if _, ok := e.priority[node]; !ok {
+		return false
+	}
+	a := e.sites["tcp:"+site]
+	if a == nil || !a.Until.After(now) {
+		return false
+	}
+	s := a.sample(node)
+	if !s.replied.Before(sent) || started.Before(s.superseded) {
+		return false
+	}
+	s.quietUntil = now.Add(30 * time.Second)
+	e.metric("tcp", node).Silences++
+	return true
+}
+
+func (a *affinity) sample(node string) *siteSample {
 	if a.Samples == nil {
 		a.Samples = map[string]*siteSample{}
 	}
@@ -444,7 +564,23 @@ func (a *affinity) learn(node string, ms, baseline, tolerance float64, now time.
 		s = &siteSample{}
 		a.Samples[node] = s
 	}
-	if s.ms > 0 && now.Sub(s.last) < time.Hour {
+	return s
+}
+
+// A single late reply cannot move a site, much less other sites.
+// Require two unusually slow replies on the same path in a short window.
+func (a *affinity) learn(node string, ms, baseline, tolerance float64, now time.Time) bool {
+	s := a.sample(node)
+	s.replied = now
+	s.quietUntil = time.Time{}
+	if s.ms > 0 && now.Sub(s.last) >= time.Hour {
+		s.ms, s.slow = 0, 0
+	}
+	if s.slow > 0 && now.Sub(s.slowAt) < 2*time.Minute {
+		// Do not promote two slow responses to a new normal: the third
+		// equally slow reply is not evidence of a recovery.
+		baseline = s.baseline
+	} else if s.ms > 0 {
 		baseline = s.ms
 	}
 	if baseline <= 0 {
@@ -454,17 +590,26 @@ func (a *affinity) learn(node string, ms, baseline, tolerance float64, now time.
 		if s.slow == 0 || now.Sub(s.slowAt) > 2*time.Minute {
 			s.slow = 1
 			s.slowAt = now
-			s.candidate = ms
+			s.candidate, s.baseline = ms, baseline
 			return false
 		}
 		s.slow++
 		s.slowAt = now
 		s.ms = (ms + s.candidate) / 2
+		s.candidate = s.ms
 		s.last = now
 		s.avoidUntil = now.Add(2 * time.Minute)
 		return false
 	}
-	if s.ms > 0 {
+	// A faster path may recover while other trials are still in flight.
+	if old := a.Samples[a.Settled]; old != nil && ms*1.2+max(25., tolerance) < old.ms {
+		a.release(a.Settled)
+	}
+	if s.slow >= 2 {
+		// A genuine return to baseline is more useful than a blend
+		// with the outage. Let this site choose normally again.
+		a.release(node)
+	} else if s.ms > 0 {
 		ms = .65*s.ms + .35*ms
 	}
 	s.ms, s.last = ms, now
@@ -473,25 +618,129 @@ func (a *affinity) learn(node string, ms, baseline, tolerance float64, now time.
 	return true
 }
 
+func (a *affinity) release(node string) {
+	if a.Settled == node {
+		a.Settled = ""
+		a.SettledUntil = time.Time{}
+	}
+}
+
+// An origin may be equally slow through many working exits. Compare at
+// most three independently slow routes before settling on the best one
+// for a bounded interval. Never send extra traffic to make this decision.
+// A timeout, manual override, silence or takeover still takes precedence.
+func (e *engine) settleLatency(a *affinity, network string, now time.Time) {
+	if a.SettledUntil.After(now) {
+		return
+	}
+	quorum := min(3, len(e.members(network)))
+	if quorum < 2 {
+		return
+	}
+	count := 0
+	best := ""
+	var score float64
+	for name, s := range a.Samples {
+		if s.slow < 2 || !s.avoidUntil.After(now) || a.Failed[name].After(now) || s.quietUntil.After(now) {
+			continue
+		}
+		if until, avoid := e.avoid[name]; avoid && activeControl(until, now) {
+			continue
+		}
+		m := e.readMetric(network, name)
+		if m.Blocked.After(now) {
+			continue
+		}
+		count++
+		r := e.siteRank(network, name, now, s, m)
+		// Use actual site measurements, not the speed of a test URL.
+		value := (s.ms + r.lossMs + r.quicMs) * e.priority[name]
+		if best == "" || value < score || value == score && name < best {
+			best, score = name, value
+		}
+	}
+	if count >= quorum {
+		a.Settled, a.SettledUntil = best, now.Add(10*time.Minute)
+	}
+}
+
+// Caller holds e.mu. This sequence also resolves ties between successes in
+// the same clock tick. Neither ranking nor probe sampling consults this data.
+func (e *engine) noteSuccess(node string, now time.Time) {
+	if _, ok := e.priority[node]; !ok || node == "" {
+		return
+	}
+	if e.recent == nil {
+		e.recent = make(map[string]*recentSuccess)
+	}
+	second := now.Unix()
+	r := e.recent[node]
+	if r == nil {
+		r = &recentSuccess{second: second}
+		e.recent[node] = r
+	}
+	r.advance(second)
+	r.buckets[second%recentSeconds]++
+	r.count++
+	e.successSeq++
+	r.order = e.successSeq
+}
+
 func (e *engine) record(netw, site, node string, elapsed time.Duration, ok bool) {
+	e.observe(netw, site, node, elapsed, ok, time.Now(), time.Time{})
+}
+func (e *engine) observe(netw, site, node string, elapsed time.Duration, ok bool, now, started time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	now := time.Now()
+	if _, known := e.priority[node]; !known {
+		return
+	}
+	if !started.IsZero() && started.Before(e.networkChanged) {
+		return
+	}
 	s := e.metric(netw, node)
 	smart := e.plan.Type == "smart"
 	var a *affinity
 	var as *networkAffinity
 	if site != "" {
-		s.Used++
 		if smart {
 			a = e.sites[netw+":"+site]
-			as = e.networkFor(netw, site, now)
+			if a != nil && !started.IsZero() {
+				if path := a.Samples[node]; path != nil && started.Before(path.superseded) {
+					return
+				}
+			}
+			as = e.networkFor(netw, site, now, true)
 		}
+		s.Used++
 	}
 	if !ok {
 		s.Bad++
 		if a != nil {
-			a.suspend(node, "连接失败", now.Add(2*time.Minute))
+			if !a.AllFailedUntil.After(now) {
+				if !a.AllFailedUntil.IsZero() {
+					clear(a.Failed)
+					a.AllFailedUntil = time.Time{}
+				}
+				a.suspend(node, "连接失败", now.Add(2*time.Minute))
+				// If every candidate failed at just this destination, repeated
+				// expiry of individual penalties churns the preferred route.
+				// Keep all candidates available for setup failover. A genuine
+				// response immediately ends this bounded comparison window.
+				members := e.members(netw)
+				if len(members) > 1 && len(a.Failed) >= len(members) {
+					failed := true
+					for _, n := range members {
+						if !a.Failed[n].After(now) {
+							failed = false
+							break
+						}
+					}
+					if failed {
+						a.AllFailedUntil = now.Add(10 * time.Minute)
+					}
+				}
+			}
 		}
 		if smart && site != "" {
 			if as != nil {
@@ -521,12 +770,17 @@ func (e *engine) record(netw, site, node string, elapsed time.Duration, ok bool)
 		return
 	}
 
+	// Probes and manual tests have no site. The relay reports one first
+	// response per TCP connection, UDP at most once per flow per second.
+	if smart && site != "" && (netw == "tcp" || netw == "udp") {
+		e.noteSuccess(node, now)
+	}
 	ms := max(1., float64(elapsed.Microseconds())/1000)
 	s.Good++
 	s.Streak = 0
 	s.LastFault = ""
 	s.Blocked = time.Time{}
-	if smart && ms >= 3000 {
+	if smart && ms >= 3000 && !(a != nil && a.SettledUntil.After(now)) {
 		if now.Sub(s.HighAt) > 2*time.Minute {
 			s.High = 0
 		}
@@ -545,8 +799,19 @@ func (e *engine) record(netw, site, node string, elapsed time.Duration, ok bool)
 	}
 	learn := true
 	if a != nil {
+		if !a.AllFailedUntil.IsZero() {
+			clear(a.Failed)
+			a.AllFailedUntil = time.Time{}
+		}
 		delete(a.Failed, node)
-		learn = a.learn(node, ms, s.Ms, float64(e.plan.Tolerance), now)
+		baseline := s.Ms
+		if now.Sub(s.Last) >= time.Hour {
+			baseline = 0
+		}
+		learn = a.learn(node, ms, baseline, float64(e.plan.Tolerance), now)
+		if !learn && a.Samples[node].slow >= 2 && e.pin == "" {
+			e.settleLatency(a, netw, now)
+		}
 		if a.Member == "" || a.Member == node || a.Chosen == node {
 			if e.pin == "" {
 				a.Member = node
@@ -577,7 +842,7 @@ func (e *engine) record(netw, site, node string, elapsed time.Duration, ok bool)
 	if s.Ms == 0 {
 		w = 0
 	}
-	if smart && site != "" && s.Ms > 0 {
+	if smart && site != "" && s.Ms > 0 && now.Sub(s.Last) < time.Hour {
 		// Real site samples move the shared baseline gently. Large changes
 		// are kept in the site's own model. Direct probes remain independent.
 		ms = min(ms, s.Ms*1.2)
@@ -618,12 +883,23 @@ func (h *transferHistory) observe(now time.Time, elapsed time.Duration) time.Dur
 }
 
 func (e *engine) recordTransfer(site, node string, elapsed time.Duration) {
+	e.recordTransferFrom(site, node, elapsed, time.Time{})
+}
+func (e *engine) recordTransferFrom(site, node string, elapsed time.Duration, opened time.Time) {
 	if e.plan.Type != "smart" || site == "" || elapsed <= 0 {
 		return
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := time.Now()
+	if (!opened.IsZero() && opened.Before(e.networkChanged)) || now.Add(-elapsed).Before(e.networkChanged) {
+		return
+	}
+	if a := e.sites["tcp:"+site]; a != nil && !opened.IsZero() {
+		if path := a.Samples[node]; path != nil && opened.Before(path.superseded) {
+			return
+		}
+	}
 	e.metric("tcp", node).FirstMiB = elapsed
 	h := e.transfers[site]
 	if h == nil {
@@ -690,6 +966,13 @@ func (e *engine) recordTransfer(site, node string, elapsed time.Duration) {
 	}
 }
 
+func (e *engine) members(network string) []string {
+	if network == "udp" && e.udpNodes != nil {
+		return e.udpNodes
+	}
+	return e.plan.Outbounds
+}
+
 // Only new flows can change exits. Never replay application data.
 func (e *engine) order(netw, site string) []string {
 	nodes, _ := e.orderedCandidates(netw, site)
@@ -699,28 +982,61 @@ func (e *engine) order(netw, site string) []string {
 // Return a consistent snapshot of the order and the boundary before
 // temporarily avoided nodes. A slow usable handshake must finish first.
 func (e *engine) orderedCandidates(netw, site string) ([]string, int) {
+	return e.orderAt(netw, site, time.Now())
+}
+func (e *engine) orderAt(netw, site string, now time.Time) ([]string, int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	now := time.Now()
-	out := append([]string(nil), e.plan.Outbounds...)
+	return e.orderLocked(netw, site, now)
+}
+
+func (e *engine) orderLocked(netw, site string, now time.Time) ([]string, int) {
+	out := append([]string(nil), e.members(netw)...)
 	if len(out) == 0 {
 		return out, len(out)
 	}
 	if e.plan.Type != "smart" {
-		if e.plan.Type == "load-balance" {
-			start := e.next % len(out)
-			e.next = (start + 1) % len(out)
-			out = append(out[start:], out[:start]...)
-		}
-		sort.SliceStable(out, func(i, j int) bool {
-			return !e.metric(netw, out[i]).Blocked.After(now) && e.metric(netw, out[j]).Blocked.After(now)
-		})
-		return out, len(out)
+		return e.availableOrder(out, netw, site, now)
 	}
 	e.expireControls(now)
+	if e.pin != "" && !slices.Contains(out, e.pin) {
+		return nil, 0
+	}
+	a := e.siteFor(netw, site, now, true)
+	if e.pin != "" {
+		e.decisionFor(a, netw, site, e.pin, "临时固定", 0, now)
+		return []string{e.pin}, 1
+	}
+	as := e.networkFor(netw, site, now, true)
+	ranking := e.smartRanks(netw, site, now, a, as)
+	selected, reason, end := ranking.choose(out, e.plan)
+	// Only a real new flow consumes an opportunity or draws a random route.
+	if end > 1 {
+		if e.exploreIn[netw] <= 0 {
+			selected = out[1+rand.IntN(end-1)]
+			reason = "尝试近优线路"
+			e.exploreIn[netw] = 1 + rand.IntN(4)
+		} else {
+			e.exploreIn[netw]--
+		}
+	}
+	promoteRoute(out, selected)
+	if as != nil && (as.member == "" || ranking.ranks[as.member].level == 0 || as.failed[as.member].After(now)) {
+		as.member = selected
+	}
+	a.Member = selected
+	a.Reason = ""
+	e.decisionFor(a, netw, site, selected, reason, 0, now)
+	return out, ranking.regular
+}
+
+func (e *engine) siteFor(netw, site string, now time.Time, create bool) *affinity {
 	k := netw + ":" + site
 	a := e.sites[k]
 	if a == nil || !a.Until.After(now) {
+		if !create {
+			return &affinity{}
+		}
 		if len(e.sites) >= 4096 {
 			for key, v := range e.sites {
 				if !v.Until.After(now) {
@@ -737,110 +1053,128 @@ func (e *engine) orderedCandidates(netw, site string) ([]string, int) {
 		a = &affinity{Until: now.Add(time.Hour), Failed: map[string]time.Time{}}
 		e.sites[k] = a
 	}
-	if e.pin != "" {
-		e.decisionFor(a, netw, site, e.pin, "临时固定", 0, now)
-		return []string{e.pin}, 1
-	}
-	as := e.networkFor(netw, site, now)
-	type rank struct {
-		known bool
-		level int
-		score float64
-		why   string
-	}
-	ranks := make(map[string]rank, len(out))
-	regular := len(out)
+	return a
+}
+
+// Copy only the values used by this decision. Read-only callers can release
+// e.mu before sorting, without retaining mutable measurements or affinities.
+type smartRanking struct {
+	settled                               string
+	ranks                                 map[string]smartRank
+	regular                               int
+	member, networkMember, chosen, reason string
+	limited                               bool
+}
+
+func (e *engine) smartRanks(netw, site string, now time.Time, a *affinity, as *networkAffinity) smartRanking {
+	out := e.members(netw)
 	h := e.transfers[site]
+	ranking := smartRanking{
+		ranks: make(map[string]smartRank, len(out)), regular: len(out),
+		member: a.Member, chosen: a.Chosen, reason: a.Reason,
+		limited: netw == "tcp" && h != nil && h.limitedUntil.After(now),
+	}
+	if a.SettledUntil.After(now) {
+		ranking.settled = a.Settled
+		ranking.limited = true
+	}
+	if as != nil {
+		ranking.networkMember = as.member
+	}
 	for _, tag := range out {
-		m := e.metric(netw, tag)
+		m := e.readMetric(netw, tag)
 		local := a.Samples[tag]
-		r := rank{score: e.siteScore(netw, tag, now, local), known: m.Good > 0}
-		if netw == "udp" && m.Good == 0 {
-			r.known = e.metric("tcp", tag).Good > 0
-		}
+		r := e.siteRank(netw, tag, now, local, m)
 		// A measured route receives a modest preference outside first-use
 		// evaluation. Do not let stale success hide severe retransmissions.
 		if !r.known && !e.plan.EvaluateBeforeUse {
 			r.score *= 1.1
 		}
-		_, avoid := e.avoid[tag]
+		until, avoid := e.avoid[tag]
 		switch {
-		case avoid:
-			regular--
+		case avoid && activeControl(until, now):
+			ranking.regular--
 			r.level, r.why = 3, "临时避开"
 		case m.Blocked.After(now) && m.High >= 3:
 			r.level, r.why = 2, "持续高延迟"
+		case a.AllFailedUntil.After(now) && !m.Blocked.After(now):
+			r.level, r.why = 2, "该目标所有线路均无响应"
 		case m.Blocked.After(now) || a.Failed[tag].After(now):
 			r.level, r.why = 2, "连接失败"
 		case as != nil && as.failed[tag].After(now):
 			r.level, r.why = 2, "同网络多个地址失败"
-		case netw == "tcp" && a.Late == tag && a.LateUntil.After(now):
+		case netw == "tcp" && local != nil && local.quietUntil.After(now):
+			r.level, r.why = 1, "请求发出后 3 秒未应答"
+		case netw == "tcp" && a.LateUntil.After(now) && local != nil && now.Sub(local.superseded) < 30*time.Second:
 			r.level, r.why = 1, "建立连接慢"
 		case netw == "tcp" && h != nil && h.avoid == tag && h.avoidUntil.After(now):
 			r.level, r.why = 1, "下载持续变慢"
-		case local != nil && local.avoidUntil.After(now):
+		case ranking.settled == "" && local != nil && local.avoidUntil.After(now):
 			r.level, r.why = 1, "站点连续慢响应"
 		}
-		ranks[tag] = r
+		ranking.ranks[tag] = r
 	}
+	return ranking
+}
+
+// Sort a private copy and return the deterministic choice and the exclusive
+// upper bound of close alternatives. Only orderedCandidates can explore.
+func (r smartRanking) choose(out []string, plan groupPlan) (selected, reason string, end int) {
+	ranks := r.ranks
 	sort.SliceStable(out, func(i, j int) bool {
 		x, y := ranks[out[i]], ranks[out[j]]
 		if x.level != y.level {
 			return x.level < y.level
 		}
-		if e.plan.EvaluateBeforeUse && x.known != y.known {
+		if plan.EvaluateBeforeUse && x.known != y.known {
 			return x.known
 		}
 		return x.score < y.score
 	})
-	best := ranks[out[0]]
-	prior := a.Member
-	if as != nil && as.member != "" && ranks[as.member].level == 0 {
-		prior = as.member
+	if path, ok := ranks[r.settled]; ok && path.level == 0 && path.lossMs < 100 && path.quicMs < 100 {
+		return r.settled, "多条线路首响均慢，沿用本次较快线路", 0
 	}
-	reason := "首次择优"
-	selected := out[0]
-	if prev, ok := ranks[prior]; ok && prev.level == 0 && (!e.plan.EvaluateBeforeUse || !best.known || prev.known) && prev.score <= best.score*1.2+float64(e.plan.Tolerance) {
+	best := ranks[out[0]]
+	prior := r.member
+	if r.networkMember != "" && ranks[r.networkMember].level == 0 {
+		prior = r.networkMember
+	}
+	reason = "首次择优"
+	selected = out[0]
+	if prev, ok := ranks[prior]; ok && prev.level == 0 && (!plan.EvaluateBeforeUse || !best.known || prev.known) && prev.score <= best.score*1.2+float64(plan.Tolerance) {
 		selected = prior
-		if as != nil && as.member == selected {
+		if r.networkMember == selected {
 			reason = "同自治系统复用"
 		}
-	} else if a.Chosen == "" && prior == "" && best.level == 0 {
-		// A bounded, jittered opportunity to try a close alternative. Draw
-		// once per new site, never once per simultaneous connection.
-		end := 1
-		limit := min(best.score*1.15+5, best.score*1.2+float64(e.plan.Tolerance))
+	} else if r.chosen == "" && prior == "" && best.level == 0 {
+		end = 1
+		limit := min(best.score*1.15+5, best.score*1.2+float64(plan.Tolerance))
 		for end < len(out) {
 			next := ranks[out[end]]
-			if next.level != 0 || next.score > limit || (e.plan.EvaluateBeforeUse && best.known && !next.known) {
+			if next.level != 0 || next.score > limit || (plan.EvaluateBeforeUse && best.known && !next.known) {
 				break
 			}
 			end++
 		}
-		if end > 1 {
-			if e.exploreIn[netw] <= 0 {
-				selected = out[1+rand.IntN(end-1)]
-				reason = "尝试近优线路"
-				e.exploreIn[netw] = 1 + rand.IntN(4)
-			} else {
-				e.exploreIn[netw]--
-			}
-		}
 	}
-	if a.Chosen != "" && a.Chosen != selected {
+	if r.chosen != "" && r.chosen != selected {
 		switch {
-		case a.Reason != "":
-			reason = a.Reason
-		case ranks[a.Chosen].why != "":
-			reason = ranks[a.Chosen].why
-		case netw == "tcp" && h != nil && h.limitedUntil.After(now):
+		case r.reason != "":
+			reason = r.reason
+		case ranks[r.chosen].why != "":
+			reason = ranks[r.chosen].why
+		case r.limited:
 			reason = "多线均慢，恢复择优"
-		case as != nil && as.member == selected:
+		case r.networkMember == selected:
 			reason = "同自治系统复用"
 		default:
 			reason = "其他线路评分更优"
 		}
 	}
+	return selected, reason, end
+}
+
+func promoteRoute(out []string, selected string) {
 	if selected != out[0] {
 		for i, n := range out {
 			if n == selected {
@@ -850,13 +1184,6 @@ func (e *engine) orderedCandidates(netw, site string) ([]string, int) {
 			}
 		}
 	}
-	if as != nil && (as.member == "" || ranks[as.member].level == 0 || as.failed[as.member].After(now)) {
-		as.member = selected
-	}
-	a.Member = selected
-	a.Reason = ""
-	e.decisionFor(a, netw, site, selected, reason, 0, now)
-	return out, regular
 }
 
 // Automatic probes sample a bounded mix. Real traffic contributes to recent
@@ -899,13 +1226,50 @@ func millis(t time.Time) int64 {
 	return t.UnixMilli()
 }
 
+// Caller holds e.mu. Native status polls need only these two names.
+func (e *engine) recentUsage(now time.Time) (recent, last string) {
+	var most int
+	var recentOrder, lastOrder uint64
+	for name, r := range e.recent {
+		r.advance(now.Unix())
+		if r.count == 0 {
+			delete(e.recent, name)
+			continue
+		}
+		if r.count > most || (r.count == most && r.order > recentOrder) {
+			recent, most, recentOrder = name, r.count, r.order
+		}
+		if r.order > lastOrder {
+			last, lastOrder = name, r.order
+		}
+	}
+	return recent, last
+}
+
 func (e *engine) snapshot() result {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := time.Now()
 	members := []result{}
+	recent, last := e.recentUsage(now)
 	for _, n := range e.plan.Outbounds {
 		row := result{"name": n, "priority": e.priority[n]}
+		if v, ok := e.health.latest[n]; ok {
+			row["testedAt"] = millis(v.at)
+			row["available"] = e.acceptSample(v)
+			if v.pass {
+				row["testMs"] = v.ms
+			}
+		}
+		if e.plan.Type == "smart" {
+			if q := e.quic[n]; q.valid(now) {
+				row["quic"] = q.report(now)
+			}
+			row["recentCount"] = 0
+			if r := e.recent[n]; r != nil {
+				row["recentCount"] = r.count
+			}
+		}
 		for _, proto := range []string{"tcp", "udp"} {
 			m := e.metric(proto, n)
 			values := result{"ms": int(math.Round(m.Ms)), "good": m.Good, "failed": m.Bad, "paused": m.Blocked.After(now)}
@@ -915,9 +1279,24 @@ func (e *engine) snapshot() result {
 					if m.Speed > 0 {
 						values["bps"] = m.Speed
 					}
+					if m.Silences > 0 {
+						values["silences"] = m.Silences
+					}
 					values["firstMiBMs"] = m.FirstMiB.Milliseconds()
-					if !m.LossAt.IsZero() {
+					if !m.LossAt.IsZero() && now.Sub(m.LossAt) < 15*time.Minute {
 						values["lossRatio"] = m.LossRatio
+						values["lossAt"] = millis(m.LossAt)
+					} else {
+						why := e.telemetry[n]
+						if why == "" {
+							why = "等待 TCP 计数器样本"
+						}
+						if !m.LossAt.IsZero() {
+							why = "计数器样本已过期"
+						}
+						if row["quic"] == nil {
+							values["lossUnavailable"] = why
+						}
 					}
 				}
 			}
@@ -926,20 +1305,26 @@ func (e *engine) snapshot() result {
 		members = append(members, row)
 	}
 	sites := 0
-	for _, a := range e.sites {
+	constrained := map[string]struct{}{}
+	for key, a := range e.sites {
+		if a.SettledUntil.After(now) {
+			_, site, _ := strings.Cut(key, ":")
+			constrained[site] = struct{}{}
+		}
 		if a.Until.After(now) && a.Member != "" {
 			sites++
 		}
 	}
-	slow, limited := 0, 0
-	for _, h := range e.transfers {
+	slow := 0
+	for site, h := range e.transfers {
 		if h.avoidUntil.After(now) {
 			slow++
 		}
 		if h.limitedUntil.After(now) {
-			limited++
+			constrained[site] = struct{}{}
 		}
 	}
+	limited := len(constrained)
 	e.expireControls(now)
 	avoided := []string{}
 	deadlines := map[string]int64{}
@@ -954,7 +1339,28 @@ func (e *engine) snapshot() result {
 		d := e.decisions[i]
 		decisions = append(decisions, result{"at": d.at, "site": d.site, "network": d.network, "from": d.from, "to": d.to, "reason": d.reason, "ms": d.ms})
 	}
-	return result{"initialCheck": e.initialStatus(), "pinned": e.pin, "pinnedUntil": millis(e.pinEnd), "avoided": avoided, "avoidUntil": deadlines, "decisions": decisions, "tag": e.plan.Tag, "type": e.plan.Type, "sites": sites, "members": members, "probeCount": e.probeCount, "slowSites": slow, "siteLimited": limited}
+	out := result{"initialCheck": e.initialStatus(), "pinned": e.pin, "pinnedUntil": millis(e.pinEnd), "avoided": avoided, "avoidUntil": deadlines, "decisions": decisions, "tag": e.plan.Tag, "type": e.plan.Type, "sites": sites, "members": members, "probeCount": e.probeCount, "slowSites": slow, "siteLimited": limited}
+	if e.plan.Type == "smart" {
+		out["recent"], out["last"] = recent, last
+		out["recentSeconds"], out["recentBasis"] = recentSeconds, "success_samples"
+	} else {
+		out["strategy"] = e.plan.Strategy
+		out["selected"] = e.health.selected
+		out["changes"] = append([]result{}, e.health.events...)
+		out["checking"] = e.health.roundDone != nil
+		out["testedAt"] = millis(e.health.tested)
+		if e.plan.EvaluateBeforeUse {
+			if e.health.roundDone != nil {
+				out["initialCheck"] = "checking"
+			} else if e.health.failedRound {
+				out["initialCheck"] = "retry"
+			} else if !e.health.tested.IsZero() {
+				out["initialCheck"] = "ready"
+			}
+		}
+
+	}
+	return out
 }
 
 var badPlan = errors.New("动态策略须引用同名手动选择组，成员只能是已启用的独立代理节点")

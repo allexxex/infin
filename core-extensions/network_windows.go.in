@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+
+import (
+ "syscall"
+ "unsafe"
+ C "github.com/sagernet/sing-box/constant"
+ "golang.org/x/sys/windows"
+)
+
+func infinDetect(index int,name string)C.InterfaceType{
+ size:=uint32(16384)
+ for size>0&&size<=4<<20{
+  buf:=make([]byte,size)
+  first:=(*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0]))
+  err:=windows.GetAdaptersAddresses(syscall.AF_UNSPEC,windows.GAA_FLAG_SKIP_ANYCAST|windows.GAA_FLAG_SKIP_MULTICAST|windows.GAA_FLAG_SKIP_DNS_SERVER,0,first,&size)
+  if err==windows.ERROR_BUFFER_OVERFLOW && size>uint32(len(buf)){continue}
+  if err!=nil{break}
+  for a:=first;a!=nil;a=a.Next{
+   if int(a.IfIndex)!=index&&int(a.Ipv6IfIndex)!=index{continue}
+   switch a.IfType{
+   case 71:return C.InterfaceTypeWIFI
+   case 6,62,69,117:return C.InterfaceTypeEthernet
+   case 243,244:return C.InterfaceTypeCellular
+   }
+   break
+  }
+  break
+ }
+ return C.InterfaceTypeOther
+}

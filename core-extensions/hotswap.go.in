@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+
+import (
+ "errors"
+ "github.com/sagernet/sing-box/adapter"
+ "github.com/sagernet/sing-box/option"
+ R "github.com/sagernet/sing-box/route/rule"
+)
+
+// Rules are immutable while readers can reference them. The original list is
+// still owned by sing-box's scope. Only lists created here are retired here.
+type infinTable struct {
+ rules []adapter.Rule
+ generation uint64
+ readers int
+ retired bool
+}
+func(t *infinTable) releaseIfIdle(){
+ if t!=nil && t.readers==0 && t.retired {for _,rule:=range t.rules{_=rule.Close()}}
+}
+func (r *Router) infinDrop() error {
+ r.infinGuard.Lock()
+ defer r.infinGuard.Unlock()
+ r.infinClosed=true
+ if r.infinTable!=nil{r.infinTable.retired=true;r.infinTable.releaseIfIdle()}
+ r.infinTable=nil
+ return nil
+}
+func (r *Router) infinAcquire() ([]adapter.Rule,uint64,func()) {
+ r.infinGuard.Lock()
+ t:=r.infinTable
+ if t==nil{r.infinGuard.Unlock();return r.rules,0,func(){}}
+ t.readers++
+ r.infinGuard.Unlock()
+ return t.rules,t.generation,func(){
+  r.infinGuard.Lock()
+  t.readers--
+  t.releaseIfIdle()
+  r.infinGuard.Unlock()
+ }
+}
+
+func (r *Router) InfinReplaceRules(expected uint64, options []option.Rule) (uint64,error) {
+ invalid:=errors.New("cannot apply routing rules")
+ if len(options)>65536 || hasRule(options,isProcessRule)&& !r.NeedFindProcess() ||
+  hasRule(options,isNeighborRule)&& !r.NeedFindNeighbor() {return 0,invalid}
+ next:=make([]adapter.Rule,0,len(options))
+ for _,item:=range options{
+  if err:=R.ValidateNoNestedRuleActions(item);err!=nil{return 0,invalid}
+  rule,err:=R.NewRule(r.ctx,r.logger,item,true)
+  if err!=nil{return 0,invalid}
+  next=append(next,rule)
+ }
+ if err:=r.infinValidate(next);err!=nil{return 0,invalid}
+ r.infinGuard.Lock()
+ defer r.infinGuard.Unlock()
+ if r.infinClosed || expected!=r.infinGeneration || r.ctx.Err()!=nil {return 0,invalid}
+ for i,rule:=range next{
+  if err:=rule.Start();err!=nil{
+   for _,partial:=range next[:i+1]{ _=partial.Close() }
+   return 0,invalid
+  }
+ }
+ old:=r.infinTable
+ r.infinGeneration++
+ r.infinNotice.replace(r.infinGeneration,options)
+ r.infinHTTP.apply(options)
+ r.infinTable=&infinTable{rules:next,generation:r.infinGeneration}
+ if old!=nil{old.retired=true;old.releaseIfIdle()}
+ return r.infinGeneration,nil
+}

@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+
+import (
+	"github.com/sagernet/sing-box/option"
+	"sync/atomic"
+)
+
+type infinHTTPState struct{ atomic.Bool }
+
+func (h *infinHTTPState) apply(rules []option.Rule) {
+	h.Store(hasRule(rules, func(rule option.DefaultRule) bool { return rule.InfinHTTPAgent != "" || rule.InfinHTTPURL != "" }))
+}
+func newInfinHTTPState(rules []option.Rule) *infinHTTPState {
+	h := &infinHTTPState{}
+	h.apply(rules)
+	return h
+}
+func (r *Router) InfinHTTPEnabled() bool { return r.infinHTTP != nil && r.infinHTTP.Load() }

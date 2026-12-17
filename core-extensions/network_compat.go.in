@@ -1,0 +1,6 @@
+//go:build !windows && !linux
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+import C "github.com/sagernet/sing-box/constant"
+func infinDetect(index int,name string) C.InterfaceType {return C.InterfaceTypeOther}

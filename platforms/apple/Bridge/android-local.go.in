@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+
+import (
+	"io"
+	"net"
+)
+
+// This is called under ConnectionManager.access. Never wait for application
+// I/O. Unknown, wrapped, half-closed or non-TCP sockets follow the default
+// close policy. A LAN address does not qualify as device-local.
+func infinLocalTCP(tracked io.Closer) bool {
+	c, ok := tracked.(*net.TCPConn)
+	if !ok || c == nil {
+		return false
+	}
+	local, _ := c.LocalAddr().(*net.TCPAddr)
+	remote, _ := c.RemoteAddr().(*net.TCPAddr)
+	if local == nil || remote == nil || !local.IP.IsLoopback() || !remote.IP.IsLoopback() {
+		return false
+	}
+	return infinTCPReady(c)
+}
+
+func infinTCPReady(c *net.TCPConn) bool {
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return false
+	}
+	established := false
+	err = raw.Control(func(fd uintptr) {
+		established = infinEstablished(fd)
+	})
+	return err == nil && established
+}

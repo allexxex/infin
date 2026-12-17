@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package group
+
+import (
+	"errors"
+	"net/netip"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/service"
+)
+
+// Retain only user-specified expressions and member names. No access point,
+// carrier, addresses or network history are included in the status API.
+type infinSubnet struct {
+	manager   adapter.NetworkManager
+	rules     []infinSubnetRule
+	needWifi  bool
+	preferred atomic.Pointer[infinSubnetOverride]
+}
+type infinSubnetRule struct {
+	kind, member string
+	text         string
+	match        *regexp.Regexp
+	folded       *regexp.Regexp
+	ip           netip.Addr
+	prefix       netip.Prefix
+}
+type infinSubnetOverride struct {
+	member   string
+	deadline time.Time
+}
+
+func infinGlob(v string) (*regexp.Regexp, error) {
+	quoted := regexp.QuoteMeta(v)
+	quoted = strings.ReplaceAll(strings.ReplaceAll(quoted, "\\*", ".*"), "\\?", ".")
+	return regexp.Compile("^(?:" + quoted + ")$")
+}
+
+func newInfinSubnet(s *Selector, rows []option.InfinSubnetRule, tags map[string]struct{}) (*infinSubnet, error) {
+	bad := errors.New("invalid subnet policy or member")
+	if _, ok := tags[s.defaultTag]; !ok || len(rows) > 128 {
+		return nil, bad
+	}
+	table := &infinSubnet{manager: service.FromContext[adapter.NetworkManager](s.ctx)}
+	seen := map[string]bool{}
+	for _, row := range rows {
+		k, v, ok := strings.Cut(row.Test, ":")
+		if _, valid := tags[row.Target]; !valid || !ok || len(v) == 0 || len(v) > 256 || strings.ContainsAny(v, "\r\n\x00") || seen[row.Test] {
+			return nil, bad
+		}
+		seen[row.Test] = true
+		r := infinSubnetRule{kind: k, member: row.Target, text: v}
+		switch k {
+		case "type":
+			if _, ok := C.StringToInterfaceType[v]; !ok {
+				return nil, bad
+			}
+		case "gateway":
+			ip, e := netip.ParseAddr(v)
+			if e != nil || ip.Zone() != "" {
+				return nil, bad
+			}
+			r.ip = ip.Unmap()
+		case "cidr":
+			prefix, e := netip.ParsePrefix(v)
+			if e != nil {
+				return nil, bad
+			}
+			r.prefix = prefix.Masked()
+		case "ssid", "bssid", "legacy", "interface":
+			if k != "interface" {
+				table.needWifi = true
+			}
+			var err error
+			r.match, err = infinGlob(v)
+			if err != nil {
+				return nil, bad
+			}
+			if k == "bssid" || k == "legacy" {
+				r.folded, err = infinGlob(strings.ToLower(v))
+				if err != nil {
+					return nil, bad
+				}
+			}
+			if k == "legacy" {
+				ip, e := netip.ParseAddr(v)
+				if e == nil {
+					r.ip = ip.Unmap()
+				}
+			}
+		default:
+			return nil, bad
+		}
+		table.rules = append(table.rules, r)
+	}
+	if table.needWifi {
+		// Outbounds are constructed before the manager's monitor start stage.
+		if nm, ok := table.manager.(interface{ InfinRequireWIFI() }); ok {
+			nm.InfinRequireWIFI()
+		}
+	}
+	return table, nil
+}
+
+func (rule *infinSubnetRule) applies(n *adapter.NetworkInterface, wifi adapter.WIFIState) bool {
+	switch rule.kind {
+	case "type":
+		return n.Type.String() == rule.text
+	case "cidr":
+		for _, p := range n.Addresses {
+			if rule.prefix.Contains(p.Addr()) {
+				return true
+			}
+		}
+	case "interface":
+		return n.Name != "" && rule.match.MatchString(n.Name)
+	case "ssid", "bssid", "legacy":
+		if n.Type == C.InterfaceTypeWIFI {
+			if rule.kind != "bssid" && wifi.SSID != "" && rule.match.MatchString(wifi.SSID) {
+				return true
+			}
+			if rule.kind != "ssid" && wifi.BSSID != "" && rule.folded.MatchString(strings.ToLower(wifi.BSSID)) {
+				return true
+			}
+		}
+	}
+	if rule.ip.IsValid() {
+		for _, g := range n.Gateways {
+			if g.Unmap() == rule.ip {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Each new flow resolves against one snapshot. There is no loop, DNS query,
+// URL test or interruption of established sockets on an interface change.
+func (t *infinSubnet) choose(otherwise string, now time.Time) (string, int, int64) {
+	if v := t.preferred.Load(); v != nil {
+		if now.Before(v.deadline) {
+			return v.member, -1, v.deadline.UnixMilli()
+		}
+		t.preferred.CompareAndSwap(v, nil)
+	}
+	if t.manager != nil {
+		if n := t.manager.DefaultNetworkInterface(); n != nil {
+			var wifi adapter.WIFIState
+			if t.needWifi && n.Type == C.InterfaceTypeWIFI {
+				wifi = t.manager.WIFIState()
+			}
+			for i := range t.rules {
+				if t.rules[i].applies(n, wifi) {
+					return t.rules[i].member, i + 1, 0
+				}
+			}
+		}
+	}
+	return otherwise, 0, 0
+}
+func (s *Selector) infinSelection() adapter.Outbound {
+	selected := s.selected.Load()
+	// s.selected is stored only after the entire outbounds map is ready.
+	if selected == nil || s.infinSubnet == nil {
+		return selected
+	}
+	name, _, _ := s.infinSubnet.choose(s.defaultTag, time.Now())
+	return s.outbounds[name]
+}
+func (s *Selector) InfinSubnetState() map[string]any {
+	if s.infinSubnet == nil || s.selected.Load() == nil {
+		return nil
+	}
+	name, match, deadline := s.infinSubnet.choose(s.defaultTag, time.Now())
+	return map[string]any{"name": name, "rule": match, "until": deadline}
+}
+func (s *Selector) InfinSubnetChoose(name string, seconds int) bool {
+	t := s.infinSubnet
+	if t == nil || s.selected.Load() == nil || seconds < 0 || seconds > 86400 {
+		return false
+	}
+	if seconds == 0 {
+		if name != "" {
+			return false
+		}
+		t.preferred.Store(nil)
+	} else {
+		if name == "" || s.outbounds[name] == nil {
+			return false
+		}
+		t.preferred.Store(&infinSubnetOverride{member: name, deadline: time.Now().Add(time.Duration(seconds) * time.Second)})
+	}
+	if s.history != nil {
+		s.history.NotifyUpdated()
+	}
+	return true
+}

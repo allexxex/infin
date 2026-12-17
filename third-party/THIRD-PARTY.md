@@ -1,16 +1,16 @@
 # infin 第三方软件许可与对应源码
 
-本说明随预览版分发，仅说明第三方组件。infin 自身的授权不由本文件指定。
+本说明随 v0.2.2 分发，仅说明第三方组件。infin 自身的授权不由本文件指定。
 
 ## sing-box 1.14.9
 
-Android APK 中的 `libsingbox.so` 来自 [SagerNet 官方 1.14.9 发布包](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9)。infin 将对应架构的原始可执行文件改名打包，单独启动进程。Apple 源码使用同一版本的 libbox。内核作者的完整授权声明见 `sing-box-LICENSE.txt`，含名称与关联声明条款。GNU GPL 第 3 版全文见 `GPLv3.txt`。上游授权为 GPL 第 3 版或更新版本。
+0.2.2 的本地增强包基于 [SagerNet sing-box 1.14.9](https://github.com/SagerNet/sing-box/tree/45705f2fd5aaece9b64ee55802b5ec04e658c6a0)。Android 将增强内核放在 `libsingbox.so`，作为单独进程启动。Apple 套件使用同一上游版本。完整授权声明见 `sing-box-LICENSE.txt`，含名称与关联声明条款。GNU GPL 第 3 版全文见 `GPLv3.txt`。上游授权为 GPL 第 3 版或更新版本。
 
-同一 Release 另附 `sing-box-1.14.9-source.tar.gz`，内容为未经改写的上游源码归档。其 PAX 提交号与 Android 三个架构中 Go 构建信息的 vcs.revision 均为 [45705f2fd5aaece9b64ee55802b5ec04e658c6a0](https://github.com/SagerNet/sing-box/tree/45705f2fd5aaece9b64ee55802b5ec04e658c6a0)。亦可下载[上游标签归档](https://github.com/SagerNet/sing-box/archive/refs/tags/v1.14.9.tar.gz)。
+v0.2.2 发布附件中 `sing-box-1.14.9-source.tar.gz` 为未经改写的上游归档，PAX 提交号 45705f2fd5aaece9b64ee55802b5ec04e658c6a0。亦可下载[上游标签归档](https://github.com/SagerNet/sing-box/archive/refs/tags/v1.14.9.tar.gz)。本地增量改动在 `infin-0.2.2-source.zip` 的 `core-extensions` 下，按 GPL-3.0-or-later 提供。包括路由热更新、本地诊断、按网络分组、网络切换、传输质量、协议与网关适配。构建工具使用 Go 1.26.12。说明见 `core-extensions/rebuild-windows.ps1` 与 `platforms/android/README.md`。
 
 - 分发源码归档 SHA-256 为 `0ab5b568826632ee4e38354b269bf30d6737ac20639c48da03d4bc8c191beef3`。
 - 解压后进入 `sing-box-1.14.9/`。程序入口为 `cmd/sing-box`，构建脚本见 `Makefile` 和 `.github/workflows/`，Go 依赖版本与校验值见 `go.mod`、`go.sum`。归档包含上游源代码与构建文件，不包含完整的离线依赖缓存或编译工具链。
-- 三个 Android 内核使用 Go 1.26.11。下表为原始下载文件 SHA-256。infin 源码内 `platforms/android/downloads.json` 固定下载链接与摘要，`stage-host.cjs` 和 `build.ps1` 负责集成。
+- 以下为可选的 Android 官方标准内核下载摘要。此批增强 APK 的核心摘要另见源码中的 `enhanced-core-sha256.json`。infin 源码内 `platforms/android/downloads.json` 固定下载链接与摘要，`stage-host.cjs` 和 `build.ps1` 负责集成。
 
 | 官方文件 | SHA-256 |
 | --- | --- |
@@ -40,3 +40,15 @@ Android APK 中的 `libsingbox.so` 来自 [SagerNet 官方 1.14.9 发布包](htt
 ## Smart 本地 ASN 数据
 
 本版本的 `asn.bin` 由 [IPtoASN](https://iptoasn.com/) 的 [ip2asn-combined.tsv.gz](https://iptoasn.com/data/ip2asn-combined.tsv.gz) 转换，原表按 [ODC Public Domain Dedication and License 1.0](https://opendatacommons.org/licenses/pddl/1-0/) 提供。2026-12-16 取得的压缩原表 SHA-256 为 `1634a0e449f3ee11088bba85493447a51007b44dff3ac18328f1f2d9127c0a9e`。在主仓库 host 目录运行 `go run ./cmd/asn ip2asn-combined.tsv.gz asn.bin`，随后在仓库根目录执行 `node platforms/apple/Bridge/sync.cjs` 更新 Apple 副本。上游数据会变化。运行时只在本地查表，不上传目标地址。
+
+## IP 地区表与 QUIC
+
+`country.bin` 由 IPtoASN 的 [IPv4](https://iptoasn.com/data/ip2country-v4.tsv.gz) 与 [IPv6](https://iptoasn.com/data/ip2country-v6.tsv.gz) 两份 PDDL 表生成，仅作离线规则匹配。2026-12-17 的压缩输入摘要分别为 `9446afca23ef58321db44881c32cc90bec1bd2972c930c3a6169e00a6650a3d9`、`124bdd64f430a658384bdd2a5c49608b9ea313dc783e782985e2291ea5be7bcf`。在 host 目录运行 `go run ./cmd/asn ip2country-v4.tsv.gz ip2country-v6.tsv.gz country.bin`。本次成品 SHA-256 为 `a9ebf1294e06d19806979ff6f4efc570db8709209747bc4fcc93a8eca911cfb5`。
+
+增强内核基于上游已经锁定的 [sing-quic](https://github.com/SagerNet/sing-quic/tree/a512d1004402) 与 [quic-go](https://github.com/SagerNet/quic-go/tree/v0.61.0-sing-box-mod.16)，由 `core-extensions/quic.cjs` 在构建时加入连接观测及确认、丢包计数。对应模块版本、完整性摘要和补丁分别在该文件和 `quic.go.in`，附带许可见 `Go-additional-LICENSES.txt`。不改写全局模块缓存。
+
+## Windows 本机试用版
+
+C++ 桌面程序编译时使用 [nlohmann/json 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0)，MIT 许可见 json-LICENSE.txt。单窗口设置页使用 [Microsoft.Web.WebView2 1.0.4370.26](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26)，随包文件的说明见 WebView2-LICENSE.txt 和 WebView2-NOTICE.txt。浏览器运行环境使用本机已有组件。
+
+Windows 本地试用版可使用原版或增强版 sing-box 1.14.9。原版二进制来自 [上游](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9)，其 Windows x64 SHA-256 为 3b05bed4dcbfcaf2cea3de786486d8bcc0354582b104a31db67c3a7c27ff9b2c。0.2.2 本地包包含 infin 修改版，标记为 infin telemetry v1，按 GPL-3.0-or-later 提供。源码、叠加改动与构建步骤在交付目录的 sing-box-1.14.9-source.tar.gz 和 infin-0.2.2-source.zip 中。新增依赖 goja、regexp2、sourcemap、pprof、x/text 的许可见 Go-additional-LICENSES.txt。infin 与 Surge 无隶属关系。

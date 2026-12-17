@@ -13,6 +13,24 @@ import (
 
 var domainName = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 
+// ValidatePriorities accepts the already limited app settings and checks
+// all regular expressions with the same RE2 compiler as the running engine.
+func ValidatePriorities(raw string) bool {
+	var data struct {
+		Priority string
+		Plans    []struct{ Priority string }
+	}
+	if len(raw) > 64<<10 || json.Unmarshal([]byte(raw), &data) != nil || len(data.Plans) > 24 || validatePriority(data.Priority) != nil {
+		return false
+	}
+	for _, p := range data.Plans {
+		if validatePriority(p.Priority) != nil {
+			return false
+		}
+	}
+	return true
+}
+
 func validRoutes(route map[string]any, final string) bool {
 	if len(route) != 3 || route["final"] != final || route["default_domain_resolver"] != "bootstrap" {
 		return false
@@ -58,13 +76,11 @@ func randomToken() string {
 	return hex.EncodeToString(b[:])
 }
 
-// The app only supplies standard profiles. In particular, no SOCKS ingress,
-// control port, dispatch password or members of a second group are accepted.
-// The only bridge listeners are created below using per-session randomness.
+// Keep the fixed device tunnel. Validate file groups and their routes independently.
 func prepare(config, mode, smartSettings string) (string, *pool, error) {
 	var m map[string]any
 	if len(config) > 192*1024 || json.Unmarshal([]byte(config), &m) != nil ||
-		len(smartSettings) > 64*1024 || (mode != "smart" && smartSettings != "") {
+		len(smartSettings) > 64*1024 || (mode != "smart" && mode != "rules" && smartSettings != "") {
 		return "", nil, badPlan
 	}
 	for k := range m {
@@ -90,6 +106,9 @@ func prepare(config, mode, smartSettings string) (string, *pool, error) {
 		default:
 			return "", nil, badPlan
 		}
+	}
+	if mode == "rules" {
+		return prepareRules(m, smartSettings)
 	}
 	final, group := "edge-0", ""
 	switch mode {
@@ -117,12 +136,7 @@ func prepare(config, mode, smartSettings string) (string, *pool, error) {
 	for i := 0; i < count; i++ {
 		node := asMap(outs[i])
 		members[i] = fmt.Sprintf("edge-%d", i)
-		if node["tag"] != members[i] || node["detour"] != nil || node["plugin"] != nil {
-			return "", nil, badPlan
-		}
-		switch node["type"] {
-		case "socks", "http", "vmess", "vless", "trojan", "hysteria2", "tuic", "shadowsocks":
-		default:
+		if !appleNode(node, members[i]) {
 			return "", nil, badPlan
 		}
 	}
@@ -142,7 +156,12 @@ func prepare(config, mode, smartSettings string) (string, *pool, error) {
 			}
 		}
 	}
+	split := splitAppleEndpoints(m)
 	if group != "selector" {
+		if split {
+			data, err := json.Marshal(m)
+			return string(data), nil, err
+		}
 		return config, nil, nil
 	}
 	plan := groupPlan{Tag: final, Type: mode, Outbounds: members, Tolerance: 80}

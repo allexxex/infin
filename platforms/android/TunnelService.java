@@ -14,6 +14,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class TunnelService extends VpnService {
+    static final String TUN_V4="198.18.0.1", TUN_V6="fd51:db72:1::1";
     static final String STOP="app.infin.workspace.STOP_TUNNEL";
     private static final int NOTICE=706;
     private static final String CHANNEL="infin-vpn";
@@ -108,7 +109,7 @@ public final class TunnelService extends VpnService {
             try(FileOutputStream f=new FileOutputStream(config)){f.write(held.yaml().getBytes(StandardCharsets.UTF_8));}
             if(closed.get())return;
             Builder b=new Builder().setSession("infin").setMtu(1400)
-                .addAddress("198.18.0.1",32).addAddress("fd51:db72:1::1",128)
+                .addAddress(TUN_V4,32).addAddress(TUN_V6,128)
                 .addRoute("0.0.0.0",0).addRoute("::",0)
                 .addDnsServer("198.18.0.2").addDnsServer("fd51:db72:1::2")
                 .addDisallowedApplication(getPackageName()).setBlocking(false);

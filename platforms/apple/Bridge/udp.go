@@ -14,6 +14,7 @@ import (
 // reader mutates the map. Timers retire a single destination generation.
 // No old payload is stored, replayed, or transferred to a different exit.
 type datagramFlow struct {
+	trace          *flowRecord
 	control        net.Conn
 	data           *net.UDPConn
 	mu             sync.Mutex
@@ -45,7 +46,8 @@ func (f *datagramFlow) retire(failed bool) {
 		f.waiting = nil
 	}
 	if failed && f.p.ctx.Err() == nil {
-		f.e.record("udp", f.site, f.node, 0, false)
+		f.trace.step(f.node, "no-reply", false)
+		f.e.observe("udp", f.site, f.node, 0, false, time.Now(), f.sent)
 	}
 	f.data.Close()
 	f.control.Close()
@@ -100,7 +102,8 @@ func (f *datagramFlow) read(sock *net.UDPConn, client *net.UDPAddr) {
 			f.waiting = nil
 			now := time.Now()
 			if f.p.ctx.Err() == nil && now.Sub(f.reported) >= time.Second {
-				f.e.record("udp", f.site, f.node, now.Sub(f.sent), true)
+				f.trace.step(f.node, "answered", false)
+				f.e.observe("udp", f.site, f.node, now.Sub(f.sent), true, now, f.sent)
 				f.reported = now
 			}
 		}
@@ -113,6 +116,10 @@ func (f *datagramFlow) read(sock *net.UDPConn, client *net.UDPAddr) {
 }
 
 func (p *pool) packet(c net.Conn, e *engine) {
+	p.packetFlow(c, e, nil)
+}
+func (p *pool) packetFlow(c net.Conn, e *engine, trace *flowRecord) {
+	defer trace.finish()
 	local := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}
 	sock, err := net.ListenUDP("udp4", local)
 	if err != nil {
@@ -168,29 +175,36 @@ func (p *pool) packet(c net.Conn, e *engine) {
 		if !p.beforeUse(e) {
 			continue
 		}
-		site := service(host)
+		trace.udp(k)
+		site := e.siteKey(host)
 		for _, node := range e.order("udp", site) {
 			if p.ctx.Err() != nil {
 				return
 			}
+			trace.step(node, "dial", false)
+			started := time.Now()
 			ctrl, b, err := p.dial(p.ctx, node, 3, []byte{1, 0, 0, 0, 0, 0, 0})
 			if err != nil {
+				trace.step(node, "failed", false)
 				if p.ctx.Err() == nil {
-					e.record("udp", site, node, 0, false)
+					e.observe("udp", site, node, 0, false, time.Now(), started)
 				}
 				continue
 			}
 			if len(b) < 3 {
+				trace.step(node, "failed", false)
 				ctrl.Close()
 				continue
 			}
 			upstream, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: local.IP, Port: int(binary.BigEndian.Uint16(b[len(b)-2:]))})
 			if err != nil {
 				ctrl.Close()
-				e.record("udp", site, node, 0, false)
+				trace.step(node, "failed", false)
+				e.observe("udp", site, node, 0, false, time.Now(), started)
 				continue
 			}
-			f := &datagramFlow{control: ctrl, data: upstream, p: p, e: e, site: site, node: node}
+			trace.step(node, "forwarded", false)
+			f := &datagramFlow{trace: trace, control: ctrl, data: upstream, p: p, e: e, site: site, node: node}
 			flows[k] = f
 			f.send(buf[:n])
 			go f.read(sock, peer)

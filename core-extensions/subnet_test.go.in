@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package group
+
+import (
+	"context"
+	"net/netip"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/control"
+	"github.com/sagernet/sing/service"
+)
+
+type infinTestLink struct {
+	adapter.NetworkManager
+	iface     *adapter.NetworkInterface
+	wifi      adapter.WIFIState
+	requested int
+}
+
+func (p *infinTestLink) DefaultNetworkInterface() *adapter.NetworkInterface { return p.iface }
+func (p *infinTestLink) WIFIState() adapter.WIFIState                       { return p.wifi }
+func (p *infinTestLink) InfinRequireWIFI()                                  { p.requested++ }
+
+type infinTestMember struct {
+	adapter.Outbound
+	name string
+}
+
+func (p *infinTestMember) Tag() string { return p.name }
+func infinTestTable(t *testing.T, manager *infinTestLink, rules ...option.InfinSubnetRule) (*Selector, error) {
+	t.Helper()
+	ctx := service.ContextWith[adapter.NetworkManager](context.Background(), manager)
+	s := &Selector{ctx: ctx, defaultTag: "Base", outbounds: map[string]adapter.Outbound{}}
+	tags := map[string]struct{}{}
+	for _, name := range []string{"Base", "A", "B", "Reject"} {
+		tags[name] = struct{}{}
+		s.outbounds[name] = &infinTestMember{name: name}
+		s.tags = append(s.tags, name)
+	}
+	var err error
+	s.infinSubnet, err = newInfinSubnet(s, rules, tags)
+	if err == nil {
+		s.selected.Store(s.outbounds["Base"])
+	}
+	return s, err
+}
+
+func TestInfinSubnetChoice(t *testing.T) {
+	n := &infinTestLink{}
+	s, e := infinTestTable(t, n,
+		option.InfinSubnetRule{Test: "bssid:00:1a:2b:3c:??:ff", Target: "A"},
+		option.InfinSubnetRule{Test: "ssid:Home*?", Target: "B"},
+		option.InfinSubnetRule{Test: "legacy:Mobile*", Target: "A"},
+		option.InfinSubnetRule{Test: "gateway:2001:db8:0::1", Target: "B"},
+		option.InfinSubnetRule{Test: "legacy:192.0.2.1", Target: "Reject"},
+		option.InfinSubnetRule{Test: "cidr:198.51.100.0/24", Target: "A"},
+		option.InfinSubnetRule{Test: "interface:ppp?", Target: "B"},
+		option.InfinSubnetRule{Test: "type:cellular", Target: "Reject"})
+	if e != nil || n.requested != 1 {
+		t.Fatalf("setup %v %d", e, n.requested)
+	}
+	check := func(name string, rule int) {
+		t.Helper()
+		r := s.InfinSubnetState()
+		if s.infinSelection().Tag() != name || r["name"] != name || len(r) != 3 || r["rule"] != rule || s.Selected("tcp").Tag() != name {
+			t.Fatalf("expected %s %d got %v", name, rule, r)
+		}
+	}
+	check("Base", 0)
+	n.iface = &adapter.NetworkInterface{Interface: control.Interface{Name: "wlan0"}, Type: C.InterfaceTypeWIFI}
+	check("Base", 0)
+	n.wifi.SSID = "Home路由"
+	n.wifi.BSSID = "00:1A:2B:3C:44:FF"
+	check("A", 1)
+	n.wifi.BSSID = ""
+	check("B", 2)
+	n.wifi.SSID = "Home"
+	check("Base", 0)
+	n.wifi.SSID = "Mobile-Family"
+	check("A", 3)
+	n.iface.Type = C.InterfaceTypeEthernet
+	check("Base", 0)
+	n.iface.Gateways = []netip.Addr{netip.MustParseAddr("2001:db8::1"), netip.MustParseAddr("192.0.2.1")}
+	check("B", 4)
+	n.iface.Gateways = n.iface.Gateways[1:]
+	check("Reject", 5)
+	n.iface.Gateways = nil
+	n.iface.Addresses = []netip.Prefix{netip.MustParsePrefix("203.0.113.123/24"), netip.MustParsePrefix("198.51.100.211/24")}
+	check("A", 6)
+	n.iface.Addresses = nil
+	n.iface.Name = "ppp0"
+	check("B", 7)
+	n.iface.Name = "wwan0"
+	n.iface.Type = C.InterfaceTypeCellular
+	check("Reject", 8)
+	if !s.InfinSubnetChoose("B", 86400) {
+		t.Fatal("pin")
+	}
+	check("B", -1)
+	if s.InfinSubnetChoose("base", 1) || s.InfinSubnetChoose("", 5) || s.InfinSubnetChoose("B", 0) || s.InfinSubnetChoose("A", 86401) || s.InfinSubnetChoose("", -1) {
+		t.Fatal("bad pin")
+	}
+	check("B", -1)
+	if name, rule, until := s.infinSubnet.choose("Base", time.Now().Add(24*time.Hour)); name != "Reject" || rule != 8 || until != 0 {
+		t.Fatal("expired pin")
+	}
+	check("Reject", 8)
+	for _, bad := range []string{"", "legacy:", "gateway:no", "gateway:fe80::1%eth0", "cidr:192.0.2.0/42", "type:VPN", "ssid:a\x00", "other:foo", "interface:abc\ndef"} {
+		if _, e := infinTestTable(t, n, option.InfinSubnetRule{Test: bad, Target: "A"}); e == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	if _, e := infinTestTable(t, n, option.InfinSubnetRule{Test: "type:wifi", Target: "missing"}); e == nil {
+		t.Fatal("accepted missing target")
+	}
+	x := option.InfinSubnetRule{Test: "type:ethernet", Target: "A"}
+	if _, e := infinTestTable(t, n, x, x); e == nil {
+		t.Fatal("accepted duplicate")
+	}
+}
+func TestInfinSubnetRace(t *testing.T) {
+	n := &infinTestLink{iface: &adapter.NetworkInterface{Type: C.InterfaceTypeEthernet}}
+	s, e := infinTestTable(t, n, option.InfinSubnetRule{Test: "type:ethernet", Target: "A"})
+	if e != nil || n.requested != 0 {
+		t.Fatal("unnecessary Wi-Fi access")
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			for range 750 {
+				switch i % 4 {
+				case 0:
+					s.InfinSubnetChoose("B", 2)
+				case 1:
+					s.InfinSubnetChoose("", 0)
+				case 2:
+					s.infinSubnet.choose("Base", time.Now().Add(5*time.Second))
+				case 3:
+					live := s.InfinSubnetState()
+					if s.infinSelection() == nil || !(live["name"] == "A" && live["rule"] == 1 && live["until"] == int64(0) || live["name"] == "B" && live["rule"] == -1 && live["until"].(int64) > 0) {
+						t.Errorf("inconsistent snapshot %v", live)
+						return
+					}
+				}
+			}
+		})
+	}
+	wg.Wait()
+}

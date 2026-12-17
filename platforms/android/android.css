@@ -1,3 +1,4 @@
+button,.w-nav,.w-menu{-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .android-note{background:var(--soft);color:var(--blue);border-radius:9px;padding:10px 14px;margin:0;font-size:13px;line-height:1.5}
 html{overscroll-behavior:none}
 body[data-device=workspace]{-webkit-text-size-adjust:100%}
@@ -8,10 +9,11 @@ body[data-device=workspace]{-webkit-text-size-adjust:100%}
 .tv-control .w-head .w-menu,.tv-control .w-mask{display:none!important}
 .tv-control .w-main article{padding:18px 22px 44px}
 .tv-control .w-dashboard{grid-template-columns:minmax(0,1fr)}
-.tv-control :is(button,input,select,textarea,[tabindex]):focus{outline:3px solid #04aeea!important;outline-offset:2px;box-shadow:0 0 0 5px #4972ff26}
-.tv-control button:focus{background:#4254e6!important;color:white!important}
-.tv-control button:focus *{color:inherit!important}
-.tv-control :focus{scroll-margin:76px 15px 48px}
+.dpad-control :is(button,input,select,textarea,summary,[tabindex]):focus{outline:3px solid #04aeea!important;outline-offset:2px;box-shadow:0 0 0 5px #4972ff26}
+.dpad-control button:focus{background:#4254e6!important;color:white!important}
+.dpad-control button:focus *{color:inherit!important}
+.dpad-control :focus{scroll-margin:14px}
+.dpad-control .w-dialog{scroll-padding-block:68px 86px}
 .tv-control .w-nav{min-height:43px}
 @media(max-width:720px){
 .tv-control .w-side,.tv-control .w-root.open .w-side{width:143px}

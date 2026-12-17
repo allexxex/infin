@@ -1,6 +1,12 @@
-# infin · iPhone、iPad 与 Apple TV
+# infin 0.2.2 · iPhone、iPad 与 Apple TV
 
-这是用于 iOS / iPadOS 17 及 tvOS 17 以上设备的原生 SwiftUI 源码包。解压后可在 Mac 上生成 Xcode 工程。当前交付不含已签名的 IPA、Apple 证书或预编译 XCFramework。本版 iOS 与 tvOS 工程已通过 [GitHub Actions 无签名构建](https://github.com/allexxex/infin/actions/runs/49730028679)。尚未验证开发者签名、安装与真机接管。
+适用于 iOS、iPadOS 17 和 tvOS 17 及以上的原生 SwiftUI 源码。可在 Mac 上生成 Xcode 工程并自行签名。当前交付不含已签名的 IPA、Apple 证书或预编译 XCFramework。此版本尚未在 Apple SDK 下完成构建、授权或真机接管。
+
+## 0.2.2 更新
+
+Smart 会在 TCP 建连迟滞时分批尝试最多三条线路，业务数据仅发给获选线路。UDP 自动排除仅支持 TCP 的节点。若多条线路访问同一站点都持续变慢，Smart 会减少轮换，并在恢复后重新比较。仅在允许定时检测的情况下，Smart 才会预热、切网复测并按五分钟周期检测。
+
+跨网连接可使用标准 WireGuard 客户端，Apple 端未提供原生中继服务端。HTTPS 调试入口仅在桌面和 Android 提供。本次 Apple 交付为源码，尚未在 Apple SDK 下签名或完成真机验证。
 
 ## 先了解设备差异
 
@@ -11,9 +17,23 @@
 | 扫码与分享 | 读取相册二维码图片，显示单节点二维码，导出完整节点 JSON | 在电视上显示手选节点二维码 |
 | 操作方式 | 触控，宽屏 iPad 双栏 | 原生遥控器焦点、系统键盘 |
 | 本地保存 | 应用支持目录中的加密文件 | 加密缓存，系统可回收，请留存原始订阅 |
+| 规则模块 | 粘贴或导入 UTF-8 文件，预览后启用 | 逐行输入，预览后启用 |
+| 节点测速 | 断开或由本次应用连接后可单测、批测 | 同样支持，遥控器操作待实测 |
 | VPN | 系统 Packet Tunnel + Libbox，须签名实测 | 同样需要签名和真机验证 |
 
-App 直接加载本地 JavaScriptCore 解析组件，不需要网页工作台或远程控制台。导入只提取节点，不执行订阅脚本，也不会载入外部入站、DNS、代理组或路由。暂不支持需要外部插件的节点。支持的节点协议包括 Shadowsocks、VMess、VLESS、Trojan、Hysteria2、TUIC、SOCKS 和 HTTP。特殊传输参数以预览结果为准。
+默认只导入节点。也可明确选择带策略组与规则的完整配置，或让新规则复用当前节点。App 使用自带的离线 JavaScriptCore 解析组件，不执行订阅脚本，不替换全局 DNS 或监听设置。支持的节点包括 Shadowsocks、VMess、VLESS、Trojan、Hysteria2、TUIC、SOCKS、HTTP、AnyTLS、Snell 4/6、SSH 和应用内 WireGuard。SSH 需固定主机公钥，支持内联加密私钥。Apple 端不加载外部插件。
+
+## 解压与校验
+
+下载独立源码套件时，把 ZIP、README.md 和 SHA256SUMS.txt 放在同一空目录。在该目录打开 macOS 终端，先核验文件，再用系统工具解压。
+
+```bash
+shasum -a 256 -c SHA256SUMS.txt
+ditto -x -k infin-apple-0.2.2-source.zip .
+cd apple
+```
+
+解压后 `apple` 下应能看到 `App`、`Bridge`、`Shared`、`Tunnel`、`Tests`、`project.yml` 和构建脚本。已有工程目录时请另选空目录，以免混入旧框架。以下命令均从 `apple` 执行。
 
 ## 一次性构建
 
@@ -27,11 +47,36 @@ bash build.sh
 open Infin.xcodeproj
 ```
 
-- `test.sh` 运行离线解析测试、Go 策略测试和 Swift 原生配置生成测试。把 `SING_BOX_TEST` 设为 Mac 上已安装的 sing-box 1.14.9 的绝对路径，还会执行十组配置检查和本机回环测试。测试不修改系统 VPN。
-- `build-engine.sh` 获取官方 [sing-box v1.14.9](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9) 的固定源码包，核对 SHA-256 后再解压。它用上游的 gomobile 分支 v0.1.13 编译 `Bridge/bridge.go`，生成包含真机切片的 `Frameworks/Tunnel.xcframework`。修改适配层后应重新运行 `bash build-engine.sh`。
+- `test.sh` 执行离线解析、Go 策略、Swift 配置和模块测试。下方列出了可选内核验证。测试只使用合成数据和回环服务，不修改系统 VPN。
+- `build-engine.sh` 获取官方 [sing-box v1.14.9](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9) 的固定源码包，核对 SHA-256 后再解压。它用上游的 gomobile 分支 v0.1.13 编译整个 `Bridge` 包，生成包含真机切片的 `Frameworks/Tunnel.xcframework`。修改适配层后应重新运行 `bash build-engine.sh`。 0.2.1 起支持运行中测速并调整了启动和网络通知的参数，不能混用旧版框架。
 - `build.sh` 按需生成内核框架，运行 XcodeGen，分别对两个 scheme 执行 64 位真机目标的无签名构建。只需生成工程可执行 `bash build.sh generate`。模拟器不在本次构建目标中。
 - `CI/apple.yml` 为可选的手动构建工作流。将源码包作为独立仓库根目录时，复制到 `.github/workflows/apple.yml` 才可运行。完整仓库使用 `.github/workflows/apple-preview.yml` 进行预览版检查。
 - Apple 端内核随应用一起签名，不在安装后下载或替换可执行代码。升级时需复核上游 API，更新源码版本、摘要与测试，再重新构建签名。
+
+### 已有缓存时离线复测
+
+ZIP 包含项目源码、内核补丁、数据表、资源与许可。Xcode、系统 SDK、上游 sing-box 源码和 Go 依赖缓存需另行准备。离线复测请使用已完成过可信构建的本机环境，保留对应 `.build/sing-box-1.14.9.tar.gz` 和已经过验证的 Go 模块缓存。
+
+```bash
+GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local bash test.sh
+GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local bash build.sh
+```
+
+这些开关只用于可信离线缓存，不在线查询 Go 校验服务。上游源码压缩包仍按固定 SHA-256 检查。`Bridge/Tools/go.mod` 和 `go.sum` 固定了构建工具的版本和依赖摘要，许可见同目录的 `gomobile-LICENSE.txt`。缺少依赖时请回到正常构建步骤。`GOPROXY=off` 下构建脚本不会下载缺失的压缩包。
+
+### 可选的完整内核复测
+
+把两个环境变量设为与当前 Mac 架构匹配的本机可执行文件绝对路径。两者可以独立设置。
+
+```bash
+export SING_BOX_TEST="/path/to/stock/sing-box"
+export SING_BOX_EXTENDED_TEST="/path/to/infin/sing-box"
+bash test.sh
+```
+
+- `SING_BOX_TEST` 使用标准 sing-box 1.14.9 校验普通配置和回环分流。标准内核不能解析 `infin_subnet` 等扩展字段。
+- `SING_BOX_EXTENDED_TEST` 使用包含本版补丁的增强 1.14.9，校验网络策略组、模块合并、命中提醒和扩展域名条件。未设置时，解析、Swift 序列化和 Go 桥检查仍运行，增强内核校验子项会明确显示 `SKIP`。把原版内核填到此处会导致检查失败。
+- `test.sh` 会用模拟网络事件检查实际的路径回调和配置恢复。将固定版本的官方源码包置于 `.build/sing-box-1.14.9.tar.gz` 后，还会运行嵌入式内核的接口、网段和网关匹配以及回环测速测试。也可单独运行 `bash Tests/test-box.sh /path/to/sing-box-1.14.9.tar.gz`。脚本会先核对源码摘要。只有 Go 依赖均已缓存时，整个过程才可离线完成。
 
 ## 在真机上运行
 
@@ -43,12 +88,102 @@ open Infin.xcodeproj
 6. 在「分流与更新」中设置局域网直连、域名后缀和 DNS。默认使用 Cloudflare DoH，解析代理服务器本身的域名直连 `1.1.1.1`。该地址不可达时，域名节点可能无法启动。普通 DNS 可选随节点发送。嗅探无法识别域名时，域名例外不保证命中。
 7. 回首页点「连接 VPN」，按系统提示授权。只有系统报告隧道状态变化才会显示已连接。另用实际网络请求验证出口与 DNS。结束后点「断开 VPN」，再调整节点、策略或配置。系统设置直接启动不带应用传递的运行参数，请从 infin 内连接。
 
+### 混合订阅和 WireGuard
+
+- 只导入节点时，预览会按行号或序号列举格式错误，说明未导入的节点及原因。核对数量后可仅保存可用节点，原配置保留。整份策略中有不受支持的节点时需先修正文件，刷新遇到跳过项也会保留原订阅。
+- 可使用单份 WireGuard `[Interface]` 和 `[Peer]` 配置、sing-box JSON 的 `endpoints`、Clash 的 WireGuard 节点，或在同一份策略中使用 `[WireGuard 名称]` 与 `section-name`。Apple 构建和测试均启用 `with_wireguard`。内核按原标签引用端点，手动、Smart 及其他支持的组均可选用。
+- 只接受应用内隧道，拒绝监听端口、系统网卡、外部密钥文件和额外拨号路径。`AllowedIPs` 只决定端点内部如何选对端。若要访问隧道内的私有地址，请在「分流与更新」确认局域网直连例外不会先匹配。若仅允许内网网段，公网测速目标可能不可达。
+- 可指定一个 IP 地址作为隧道专用 DNS，必须在该端点的 `AllowedIPs` 内。它只为交给这个端点的域名解析，查询经同一 WireGuard 隧道发送。全局 DNS、代理服务器本身的解析仍由应用设置管理。导出的 `infin_dns` 字段依赖增强内核。导出文件或二维码可能含私钥，不要公开。
+
+## 同一份文件里的策略组与分流
+
+在「添加配置」开启「同时导入策略组与分流规则」。粘贴完整文本或填写直接返回配置的 HTTPS 地址，点「预览配置」。确认组、成员、最终出口和 Smart 定时检测，保存后再连接。下面只演示语法，两条回环地址不会连接真实服务，请替换成自己有权使用的节点。
+
+```ini
+[Proxy]
+one = socks5, 127.0.0.1, 8811
+two = socks5, 127.0.0.1, 8822
+[Proxy Group]
+AI-Fixed = select, one, two
+Smart = smart, one, two
+Video = smart, two, one
+[Rule]
+DOMAIN-SUFFIX,example.org,AI-Fixed
+DOMAIN-SUFFIX,example.net,Video
+FINAL,Smart
+```
+
+1. 在「出口 → 配置分流」展开成员。断开时可设置各手选组。单独点「切换到单节点模式」里的节点会停用配置分流，重新选「配置分流」可恢复。
+2. 连接时在首页或组内进入相应 Smart 组，查看选路、分别推演 TCP 和 UDP，或临时固定成员。控制按组隔离，最近一次结果只适用于相应站点和网络类型。
+3. 整份配置最多 64 个节点、24 个组、512 条规则。外部规则请写入同一文件的 `[Ruleset 名称]` 段。Apple 端不从配置下载 policy-path 或外部规则集，不导入桌面进程条件、DNS、监听或脚本。提前拒绝优先于一般规则。局域网和本机指定直连例外排在普通文件规则前。
+4. 文件中的 Smart 组默认开启定时测速，预览时可关闭。在「分流与更新」也能调整。单独选择全局 Smart 时使用另一套设置。订阅刷新按名称保留手选项，无法保留时停止替换，回到预览核对。前台定时刷新与 VPN 中的主动测速各有独立开关。
+
+## 只添加策略组，沿用本机节点
+
+1. 先选中已有 1–64 个节点的配置。打开「添加配置」，依次开启「同时导入策略组与分流规则」和「使用当前配置的节点」。
+2. 粘贴不含 `[Proxy]` 的组和规则，或打开「从 HTTPS 读取一次组和规则」。在本机输入时也可点「填入 Smart 示例」。
+3. 在预览中核对出口，点「确认另存为本地配置」。原订阅和刷新计划不变。新配置复制此时的节点，既不保存两个来源地址，也不跟随原订阅刷新。节点在预览后发生变化时须重新预览。
+
+下面的例子要求当前配置已有 `hy2` 和 `vmess` 两个节点。`AI-Fixed` 供手选，`Smart` 和 `Video` 各自学习，`Home` 按活动网络选择。
+
+```ini
+[Proxy Group]
+AI-Fixed = select, hy2, vmess
+Smart = smart, hy2, vmess
+Video = smart, vmess, hy2
+Home = subnet, default=Smart, TYPE:WIRED=Video, TYPE:CELLULAR=AI-Fixed
+[Rule]
+DOMAIN-SUFFIX,example.org,AI-Fixed
+DOMAIN-SUFFIX,example.net,Video
+FINAL,Home
+```
+
+`subnet` 按配置顺序匹配活动接口类型、接口名、设备获配的地址或系统提供的网关，未命中则走组内默认出口。Apple TV 的有线网和 Wi-Fi 根据系统路径类型区分。扩展在多条路径中优先采用网关明确所属的物理接口，排除回环和 utun。无法确认接口时使用组内默认出口，缺少可信网关时跳过网关条件。保存后再次启动会重新识别当前网络。
+
+在 `[Rule]` 或本地规则模块中，也可将 `SUBNET,INTERFACE:en*,Smart`、`SUBNET,TYPE:CELLULAR,AI-Fixed`、`SUBNET,IP-CIDR:192.0.2.0/24,Video` 或 `SUBNET,ROUTER:192.0.2.1,Video` 各写一行，放在 `FINAL` 之前。示例网段、网关和策略名请换成自己的。IPv6 网段可用 `IP-CIDR6`。扩展不读取 SSID 或 BSSID，策略组中此类条件不会命中，导入预览和组内会显示限制。单独引用 SSID 或 BSSID 的路由规则不予导入。
+
+## 在现有配置上加规则或撤销
+
+已有文件策略时，断开 VPN 并结束测速，在首页进入「本地规则模块 → 添加本地模块」。可直接输入一条规则，也可以粘贴下方文本。iPhone 和 iPad 能打开 UTF-8 本地文件，电视端用「追加一行」。
+
+```ini
+#!name=工作
+[Rule]
+DOMAIN,office.example.org,Smart
+RULE-SET,Internal,DIRECT
+DOMAIN,bad.example.org,REJECT,pre-matching
+
+[Ruleset Internal]
+DOMAIN-SUFFIX,internal.example.org
+```
+
+- 点「预览合并结果」，核对出口、规则数和提前拒绝，再点「保存并启用」。示例需要已有 `Smart` 组。`PROXY` 必须有同名组，可直接改用实际组名或节点名。
+- 可编辑、上移、下移、停用或删除。启用的模块从上到下匹配，之后匹配原文件。提前拒绝在普通规则前执行，纯域名拒绝也可影响隧道内的 DNS。局域网和手工直连例外先于普通模块规则。
+- 模块跟随当前加密配置，仅在「配置分流」模式应用。停用全部模块即可恢复原路由。订阅换序后按节点或组的原名重新查找，正在使用的出口消失或重名会阻止本次更新。先修改或停用相关模块再刷新。
+- 每份配置最多 12 个模块，单个最多 64 KiB、256 条规则，原文合计最多 256 KiB。启用后和原文件合计最多 512 条规则，仍受运行配置大小限制。
+- 只接受 `[Rule]`、同模块的 `[Ruleset 名称]` 和名称等基本说明。不会执行脚本、下载列表或加载远程更新。包含 `FINAL`、节点、组、DNS、MITM、改写段、参数替换或其他不支持的字段时拒绝整个模块。
+
+## 单个节点和批量测速
+
+从首页或「出口」打开「节点测速」。点一个节点即可单测，或先选择策略组、按名称筛选，再点「测试筛选结果」。文件策略还可以从组内点「测试组内节点」。结果可按延迟或速度排序。
+
+| 状态 | 可测试范围 |
+| --- | --- |
+| VPN 已断开 | 按需逐个建立临时出站，无需启动 VPN。可单独勾选直连对照，UDP 不提供直连对照。节点域名解析可能直连 Cloudflare。 |
+| 已在本次应用中连接 | 由运行中的扩展使用已装载的实际节点，不切换正常出口，不提供直连对照。手动模式只载入所选节点。 |
+| 系统仍显示已连接，但应用进程曾退出 | 无法确认运行配置与节点顺序，请在 infin 内断开后重连。 |
+
+延迟项通过 `www.gstatic.com` 测试 HTTPS 首响和复用。UDP 通过节点向 `1.1.1.1:53` 发送 `example.com` 查询。上传和下载使用 `speed.cloudflare.com` 的合成数据，每项 1–64 MiB、1–8 条并发流，每批最多 256 MiB，协议开销另计。开始传输或加测直连前须确认。
+
+离开页面、切换网络、应用进入后台或改变隧道状态会停止当前批次。也可以点「停止测试」。测速消息仅携带会话、批次、节点序号、操作与预算，不传节点密钥、地址或配置。普通测速不会手动切换节点。若希望操作 Smart 评分和临时固定，请使用对应组的 Smart 控制页。
+
 ## 出口策略
 
 打开「出口」后选择下列模式。断开 VPN 后可以切换策略。多节点模式最多支持 64 个独立代理节点。
 
 | 模式 | 工作方式 |
 | --- | --- |
+| 配置分流 | 按文件中的有序规则和最终出口分流，可使用多个独立 Smart 组 |
 | 手动 | 只走手选节点 |
 | 自动测速 | 使用内核 URLTest，定期发送测试请求 |
 | Smart 智能选择 | 结合实际首个响应时间、连续失败和历史衰减排序。相近表现时优先沿用同一服务的出口 |
@@ -65,28 +200,35 @@ Smart、按序与轮询在扩展内运行。扩展校验出口、成员和直连
 
 Smart 在握手异常变慢时可提前尝试备用节点。跟踪单个 TCP 连接前 1 MiB 的到达耗时，若持续明显慢于同一服务近期表现，会尝试其他出口。另一条线路也很慢时，暂缓对该服务的换线。仅对能够观测的上游 TCP 连接使用重传计数。内置 DoH 引导 DNS 可用于部分域名节点的上游观测。UDP 和特殊拨号选项也可能没有该样本。
 
-TCP 只在连接尚未确认前尝试其他出口，不重放已发送的业务数据。UDP 建立关联失败时可以换节点，发出后的数据报不会重新发送，三秒内没有回包会影响后续关联的选择。全部节点故障不会自动转为直连。
+TCP 只在连接尚未确认前尝试其他出口，不重放已发送的业务数据。UDP 建立关联失败时可以换节点，发出后的数据报不会重新发送，三秒内没有回包会影响后续关联的选择。仅含代理节点的组全部失败时不会自动改走直连。明确将 DIRECT 纳入策略时另按配置执行。
 
 ## 使用边界与验证
 
 - 节点库采用 AES-GCM 加密，密钥放在设备钥匙串。应用通过会话启动参数向扩展传递一份运行配置，系统 VPN 偏好中不保存订阅地址。Libbox 运行目录位于扩展临时目录，停机和下次启动前尝试清理。异常终止可能暂时留下运行快照。
 - 分享的 JSON 和二维码是明文凭据。TV 二维码仅包含手选的一个节点，不含订阅源、全局分流策略和其他节点。复杂节点可能超出二维码容量。
-- 订阅输入上限 2 MiB，运行配置上限 192 KiB，本地编码后配置库上限 24 MiB。订阅刷新默认仅手动。开启周期后，仅在应用处于前台、VPN 断开且该配置为当前配置时补查。自动刷新遇到无法完整解析、TLS 校验关闭或手选节点消失时保留旧版本。
+- 订阅输入上限 2 MiB，运行配置上限 192 KiB，本地编码后配置库上限 24 MiB。默认手动刷新。开启周期后，应用仅在前台、VPN 断开且没有测速任务时检查当前配置。解析不完整、TLS 校验关闭、手选节点消失或启用模块引用的出口缺失时保留旧版本。
 - 没有启用常驻后台定时器、按需连接、静默重连、全局断网保护、远程管理端口或远程 shell。
 - 隧道使用 gVisor，提供 IPv4 和 IPv6 默认路由，并启用 [Apple 的 enforceRoutes](https://developer.apple.com/documentation/networkextension/nevpnprotocol/enforceroutes)。iPhone 和 iPad 的系统本地网络例外跟随「局域网地址直连」。引导 DNS 和主动设置的直连例外仍然直连，不承诺覆盖系统保留流量。扩展只有在 Libbox 成功打开 utun 并启动服务后才报告启动成功。
-- Windows 上已完成离线解析脚本、分平台 Swift 语法树、工程配置、Darwin/arm64 与 iOS/arm64 Go 适配包交叉编译（关闭 CGO）及 Objective-C 绑定生成。五种模式分别测试两种 DNS 路由，实际由扩展共用的 Go 策略层生成配置，均通过 1.14.9 配置检查。回环测试把 TUN 替换成本机 SOCKS 测试入口，验证 TCP、UDP、故障切换、轮询及无可用节点的行为。另验证原始节点名的权重映射，使用本地测试证书核验探测目标和 TLS，确认 204 成功且 200 与 302 不计成功。本版在 Windows 上另用 Go 竞态检测重复运行两轮，覆盖临时固定、避开、撤销、选路日志、首测设置、非法请求及隧道停止后拒绝通信。另以模拟探测结果核验 16 个并发首请求共用同一轮、失败后重试、手测更新评分、固定到期和最近 80 条选路上限。这些本地检查不覆盖 Swift 类型、Apple SDK 链接、签名和设备上的网络行为。
-- 真机验收建议逐项测试首次授权和拒绝授权、切换 Wi-Fi 或蜂窝网络、IPv4/IPv6、DNS、断开后系统网络恢复、刷新失败保留原配置、设备重启后的加密库读取，以及 TV 遥控器完整焦点路径。
+- 0.2.1 的历史验收已通过 Swift 6.2.3 的 iOS 与 tvOS 源码语法解析、Windows Foundation 配置与模块测试，以及 Go 适配层的 Darwin、iOS arm64 交叉编译和 Objective-C 绑定生成。离线回环覆盖多 Smart 选路、固定与撤销、文件配置、网络组和规则模块。两个本地 SOCKS 服务验证单测顺序、延迟与复用、UDP、上传下载和原出口不变。阻塞握手夹具在 Go 竞态检测下验证取消、切网与关停。
+- Swift 状态与消息测试使用系统服务替身，跨平台解析使用独立 JS 引擎。尚未用 Apple SDK 类型检查 SwiftUI、JavaScriptCore 与 NetworkExtension，也没有签名真机结果。
+- 真机验收建议逐项测试首次授权和拒绝授权、切换 Wi-Fi 或蜂窝网络、IPv4/IPv6、DNS、断开后系统网络恢复、刷新失败保留原配置、设备重启后的加密库读取，以及 TV 遥控器完整焦点路径。 连接中批测时另核对选中出口保持不变、应用退到后台会停测、强退重开后需重连才能再次使用隧道测速。
+
+- 0.2.0 的六种模式已通过旧版 Swift 序列化、新版解码与再次保存的迁移测试，保留当前配置、手动选择、Smart 权重、DNS 及定时设置。系统钥匙串和升级后的 VPN 授权需用真机复核。
+- 以增强核心作为本机回环对端，已在隔离夹具中复测 WireGuard 直连端点和 Smart 分配的 TCP、UDP 回显，以及端点专用 DNS。`Tests/test-box.sh` 在 `SING_BOX_EXTENDED_TEST` 存在时才启动仅绑定本机的临时测试对端。另已验证加密 SSH 密钥的正确与错误口令。
 
 ## 源码与许可
 
-`App/Resources/codec.js` 与 `js-yaml.min.js` 为当前离线解析组件的独立副本。重新同步时，先在 infin 根目录执行以下命令，再到 `platforms/apple` 运行测试。
+WireGuard 使用上游 sing-box 固定的 `github.com/sagernet/wireguard-go` 依赖，许可见 解压后的 `Bridge/wireguard-go-LICENSE.txt`。Apple 适配仅增加端点验证和隧道内 DNS，不提供对外网关。
+
+`App/Resources` 中的节点、组和路由解析组件来自当前项目。完整工作区内可从 infin 根目录同步，并在 `platforms/apple` 下重新测试。
 
 ```bash
-cp src/codec.js assets/js-yaml.min.js assets/js-yaml-LICENSE.txt platforms/apple/App/Resources/
+node platforms/apple/Bridge/sync.cjs
+cp assets/js-yaml.min.js assets/js-yaml-LICENSE.txt platforms/apple/App/Resources/
 ```
 
-完整工作区中可运行 `node platforms/apple/Bridge/sync.cjs` 从 host 同步策略引擎，随后对生成的 Go 文件运行 gofmt，重新构建内核并复测。独立源码包已包含所需副本。
+同步脚本也会更新 Go 策略引擎和内核补丁。同步后检查差异，重新构建内核并复测。独立源码包已经包含所需副本。
 
-js-yaml 许可见 `App/Resources/js-yaml-LICENSE.txt`。上游 Libbox 源码在构建时获取，许可见 `Bridge/libbox-LICENSE.txt`。公共后缀解析与上游 TCP 计数依赖的许可见 `Bridge/x-net-LICENSE.txt` 和 `Bridge/x-sys-LICENSE.txt`。分发链接后的程序前需核实相应许可及源码提供要求。
+js-yaml 许可见 `App/Resources/js-yaml-LICENSE.txt`。`Bridge` 中的 `libbox-LICENSE.txt`、`sing-quic-LICENSE.txt`、`quic-go-LICENSE.txt`、`Go-LICENSE.txt`、`x-net-LICENSE.txt`、`x-sys-LICENSE.txt` 及 `GPLv3.txt` 随源码附带。ASN 和国家地区表的来源与摘要见 `Bridge/ASN-NOTICE.md`。分发链接后的程序前需核实相应许可和源码提供要求。
 
 可参考 [Apple Packet Tunnel](https://developer.apple.com/documentation/networkextension/nepackettunnelprovider)、[Apple VPN 管理接口](https://developer.apple.com/documentation/networkextension/netunnelprovidermanager)、[上游 Libbox 接口](https://github.com/SagerNet/sing-box/tree/v1.14.9/experimental/libbox) 及 [上游构建入口](https://github.com/SagerNet/sing-box/blob/v1.14.9/cmd/internal/build_libbox/main.go)。

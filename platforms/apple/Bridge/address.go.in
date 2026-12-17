@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package rule
+
+import (
+	"errors"
+	"net/netip"
+	"strconv"
+	"strings"
+
+	"github.com/sagernet/sing-box/adapter"
+)
+
+// One index lookup per destination address regardless of how many ASNs or
+// country codes share the same condition. No network call on the routing path.
+type infinAddressItem struct {
+	region bool
+	values map[uint32]struct{}
+}
+
+func newInfinAddressItem(region bool, list []string) (*infinAddressItem, error) {
+	if len(list) == 0 || len(list) > 60000 {
+		return nil, errors.New("invalid IP table condition")
+	}
+	item := &infinAddressItem{region: region, values: make(map[uint32]struct{}, len(list))}
+	for _, s := range list {
+		v := strings.ToUpper(s)
+		var key uint32
+		if v != "UNKNOWN" {
+			if region {
+				if len(v) != 2 || v[0] < 'A' || v[0] > 'Z' || v[1] < 'A' || v[1] > 'Z' {
+					return nil, errors.New("invalid region code")
+				}
+				key = uint32(v[0])<<8 | uint32(v[1])
+			} else {
+				asn, err := strconv.ParseUint(strings.TrimPrefix(v, "AS"), 10, 32)
+				if err != nil || asn == 0 {
+					return nil, errors.New("invalid ASN")
+				}
+				key = uint32(asn)
+			}
+		}
+		item.values[key] = struct{}{}
+	}
+	return item, nil
+}
+func (r *infinAddressItem) String() string {
+	if r.region {
+		return "infin_geoip"
+	}
+	return "infin_asn"
+}
+func (r *infinAddressItem) has(ip netip.Addr) bool {
+	if !ip.IsValid() {
+		return false
+	}
+	_, ok := r.values[infinAddressValue(ip, r.region)]
+	return ok
+}
+func (r *infinAddressItem) Match(m *adapter.InboundContext) bool {
+	// A not-yet-resolved name must not match UNKNOWN.
+	if m.DestinationAddressMatchFromResponse {
+		for _, ip := range m.DNSResponseAddressesForMatch() {
+			if r.has(ip) {
+				return true
+			}
+		}
+		return false
+	}
+	if ip := m.Destination.Addr; ip.IsValid() {
+		return r.has(ip)
+	}
+	for _, ip := range m.DestinationAddresses {
+		if r.has(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// Limit optional hostname discovery to the rules that asked for it.
+// The requested domain (including a restored fake-IP mapping) and the
+// protocol name are independent. Never rewrite the outbound destination.
+type infinDomainItem struct {
+	RuleItem
+	extended bool
+}
+
+func (item infinDomainItem) Match(metadata *adapter.InboundContext) bool {
+	if metadata.Destination.Fqdn != "" {
+		original := adapter.InboundContext{Destination: metadata.Destination}
+		if item.RuleItem.Match(&original) {
+			return true
+		}
+	}
+	return item.extended && metadata.Domain != "" && item.RuleItem.Match(metadata)
+}

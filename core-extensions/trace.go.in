@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// infin extension for sing-box. Only durations and counters, never payloads.
+package adapter
+
+import (
+ "strings"
+ "sync/atomic"
+ "time"
+
+ "github.com/gofrs/uuid/v5"
+)
+
+type InfinTrace struct {
+ ID uuid.UUID
+ Start time.Time
+ target string
+ RuleIndex int // zero-based, including private dispatch rules; -1 is final
+ Generation uint64
+ MatchUS int64
+ dns, upstreamDNS, connected, sent, first, block atomic.Int64
+ failed atomic.Bool
+}
+func NewInfinTrace(domain string) *InfinTrace {
+ id, _ := uuid.NewV4()
+ return &InfinTrace{ID:id,Start:time.Now(),target:strings.TrimSuffix(domain,"."),RuleIndex:-1}
+}
+func (t *InfinTrace) elapsed() int64 {return max(1, time.Since(t.Start).Microseconds())}
+func (t *InfinTrace) Matched(index int, matched bool) {
+ if t==nil{return}
+ if matched {t.RuleIndex=index}
+ t.MatchUS=t.elapsed()
+}
+func (t *InfinTrace) DNS(domain string) func() {
+ if t==nil{return func(){}}
+ started:=time.Now()
+ return func(){
+  us:=max(1,time.Since(started).Microseconds())
+  if strings.EqualFold(t.target,strings.TrimSuffix(domain,".")){ t.dns.Add(us) } else { t.upstreamDNS.Add(us) }
+ }
+}
+func (t *InfinTrace) Connected(err error){
+ if t==nil{return}
+ if err!=nil { t.failed.Store(true); return }
+ t.connected.CompareAndSwap(0,t.elapsed())
+}
+func (t *InfinTrace) Count(counter *atomic.Int64, upload bool) func(int64) {
+ return func(n int64){
+  total:=counter.Add(n)
+  if t==nil||n<=0{return}
+  if upload {
+   if total==n {t.sent.CompareAndSwap(0,t.elapsed())}
+  } else {
+   if total==n {t.first.CompareAndSwap(0,t.elapsed())}
+   if total>=65536 && total-n<65536 {t.block.CompareAndSwap(0,t.elapsed())}
+  }
+ }
+}
+func (t *InfinTrace) Snapshot() map[string]any {
+ if t==nil{return nil}
+ entries:=map[string]any{"ruleIndex":t.RuleIndex,"generation":t.Generation,"routeUs":t.MatchUS,"failed":t.failed.Load(),"since":t.Start}
+ for k,v:=range map[string]int64{"dnsUs":t.dns.Load(),"upstreamDNSUs":t.upstreamDNS.Load(),"connectedUs":t.connected.Load(),"sentUs":t.sent.Load(),"receivedUs":t.first.Load(),"blockUs":t.block.Load()} {
+  if v>0 {entries[k]=v}
+ }
+ return entries
+}
+// Internal SOCKS dispatch uses a separate account for every node. It must not
+// double the totals, reveal a private credential, or appear as a user request.
+func (m *InboundContext) InfinInternal()bool{
+ return m.InboundType=="socks" && len(m.Inbound)==22 && strings.HasPrefix(m.Inbound,"infin-") && len(m.User)==24
+}

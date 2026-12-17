@@ -5,9 +5,9 @@ mkdir -p .build
 testdir=$(mktemp -d "$PWD/.build/strategy.XXXXXXXX")
 trap 'rm -rf "$testdir"' EXIT
 for file in Bridge/*.go; do
-  if [[ "$file" != Bridge/bridge.go ]]; then cp "$file" "$testdir/"; fi
+  if [[ "$file" != Bridge/bridge*.go ]]; then cp "$file" "$testdir/"; fi
 done
-cp Bridge/asn.bin Tests/*_test.go "$testdir/"
+cp Bridge/asn.bin Bridge/country.bin Tests/*_test.go "$testdir/"
 cd "$testdir"
 cat >go.mod <<'MOD'
 module infin.local/tunneltest

@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package wireguard
+
+// The opt-in local gateway has its own WireGuard socket. Bind a single
+// address, never a wildcard. Limit the underlay to on-link private sources.
+// WireGuard then authenticates each peer and enforces its exact source /32.
+import(
+ "errors"
+ "net"
+ "net/netip"
+ "sync"
+ "github.com/sagernet/wireguard-go/conn"
+)
+type infinLocalBind struct {
+ mu sync.Mutex
+ network netip.Prefix
+ udp *net.UDPConn
+ port uint16
+}
+func newInfinLocalBind(source string, port uint16)(conn.Bind,error){
+ prefix,err:=netip.ParsePrefix(source)
+ ip:=prefix.Addr()
+ if err!=nil ||port<1024|| !ip.Is4()||!(ip.IsPrivate()||ip.IsLoopback())||prefix.Bits()<8 {
+  return nil,errors.New("invalid local gateway address")
+ }
+ return &infinLocalBind{network:prefix,port:port},nil
+}
+func(b *infinLocalBind)allowed(ip netip.Addr)bool{
+ return b.network.Contains(ip)&&(ip.IsPrivate()||ip.IsLoopback())
+}
+func(b *infinLocalBind)Open(port uint16)([]conn.ReceiveFunc,uint16,error){
+ b.mu.Lock()
+ defer b.mu.Unlock()
+ if b.udp!=nil{return nil,0,errors.New("gateway already active")}
+ if port!=0&&port!=b.port{return nil,0,errors.New("unexpected WireGuard port")}
+ sock,err:=net.ListenUDP("udp4",net.UDPAddrFromAddrPort(netip.AddrPortFrom(b.network.Addr(),b.port)))
+ if err!=nil{return nil,0,err}
+ b.udp=sock
+ receive:=func(pkts [][]byte,sizes []int,eps []conn.Endpoint)(int,error){
+  for{
+   n,from,e:=sock.ReadFromUDPAddrPort(pkts[0]);if e!=nil{return 0,e}
+   if !b.allowed(from.Addr()){continue}
+   sizes[0]=n
+   eps[0]=remoteEndpoint(from)
+   return 1,nil
+  }
+ }
+ return []conn.ReceiveFunc{receive},b.port,nil
+}
+func (b *infinLocalBind)Close()error{
+ b.mu.Lock()
+ defer b.mu.Unlock()
+ if b.udp==nil{return nil}
+ e:=b.udp.Close();b.udp=nil
+ return e
+}
+func (b *infinLocalBind)BatchSize()int{return 1}
+func (b *infinLocalBind)SetReservedForEndpoint(netip.AddrPort,[3]byte){}
+func (b *infinLocalBind)SetMark(uint32)error{return nil}
+func (b *infinLocalBind)ParseEndpoint(v string)(conn.Endpoint,error){
+ ap,e:=netip.ParseAddrPort(v)
+ if e!=nil||!b.allowed(ap.Addr()){return nil,errors.New("peer outside local network")}
+ return remoteEndpoint(ap),nil
+}
+func(b *infinLocalBind)Send(bufs [][]byte,ep conn.Endpoint,offset int)error{
+ b.mu.Lock();sock:=b.udp;b.mu.Unlock()
+ if sock==nil{return net.ErrClosed}
+ address,ok:=ep.(remoteEndpoint)
+ if !ok||!b.allowed(ep.DstIP()){return errors.New("invalid local peer")}
+ for _,data:=range bufs{
+  if _,err:=sock.WriteToUDPAddrPort(data[offset:],netip.AddrPort(address));err!=nil{return err}
+ }
+ return nil
+}

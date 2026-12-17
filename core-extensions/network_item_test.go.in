@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package rule
+
+import (
+	"net/netip"
+	"strings"
+	"testing"
+
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/json"
+	"github.com/sagernet/sing/service"
+)
+
+// Only a default-link snapshot is available. In particular there is no OS
+// InterfaceMonitor on the application's Android network bridge.
+type infinRuleLink struct {
+	adapter.NetworkManager
+	link *adapter.NetworkInterface
+	wifi adapter.WIFIState
+}
+
+func (m *infinRuleLink) DefaultNetworkInterface() *adapter.NetworkInterface { return m.link }
+func (m *infinRuleLink) WIFIState() adapter.WIFIState                       { return m.wifi }
+
+// Exercise route, DNS and, for standard conditions, headless rule readers
+// through the same public option and rule constructors used by the core.
+func (m *infinRuleLink) compile(t *testing.T, condition string) func(bool) {
+	t.Helper()
+	ctx := service.ContextWith[adapter.NetworkManager](t.Context(), m)
+	input := []byte(condition)
+	var route option.Rule
+	var dns option.DNSRule
+	if err := json.UnmarshalContext(ctx, input, &route); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.UnmarshalContext(ctx, input, &dns); err != nil {
+		t.Fatal(err)
+	}
+	a, err := NewRule(ctx, nil, route, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewDNSRule(ctx, nil, dns, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := map[string]adapter.HeadlessRule{"route": a, "dns": b}
+	if !strings.Contains(condition, "infin_network") {
+		var opt option.HeadlessRule
+		if err := json.UnmarshalContext(ctx, input, &opt); err != nil {
+			t.Fatal(err)
+		}
+		rules["headless"], err = NewHeadlessRule(ctx, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func(want bool) {
+		t.Helper()
+		for kind, r := range rules {
+			if got := r.Match(&adapter.InboundContext{}); got != want {
+				t.Fatalf("%s %s: got %t, want %t", kind, condition, got, want)
+			}
+		}
+	}
+}
+
+func TestInfinNetworkHandoff(t *testing.T) {
+	m := &infinRuleLink{}
+	checks := []func(bool){}
+	for _, rule := range []string{
+		`{"wifi_ssid":["Lab A"]}`,
+		`{"wifi_bssid":["00:11:22:33:44:AF"]}`,
+		`{"infin_network":"ssid:Lab ?"}`,
+		`{"infin_network":"bssid:00:11:22:33:??:A*"}`,
+	} {
+		checks = append(checks, m.compile(t, rule))
+	}
+	check := func(want bool) {
+		t.Helper()
+		for _, c := range checks {
+			c(want)
+		}
+	}
+	iface := m.compile(t, `{"infin_network":"interface:*"}`)
+	gateway := m.compile(t, `{"infin_network":"gateway:192.0.2.1"}`)
+	ethernet := m.compile(t, `{"network_type":["ethernet"]}`)
+	m.wifi = adapter.WIFIState{SSID: "Lab A", BSSID: "00:11:22:33:44:af"}
+	check(false)
+	iface(false)
+	gateway(false)
+	m.link = &adapter.NetworkInterface{Type: C.InterfaceTypeWIFI}
+	m.link.Name = "wlan0"
+	m.link.Gateways = []netip.Addr{netip.MustParseAddr("::ffff:192.0.2.1")}
+	check(true)
+	iface(true)
+	gateway(true)
+	// The Wi-Fi radio is still associated but another network took over.
+	for _, kind := range []C.InterfaceType{C.InterfaceTypeEthernet, C.InterfaceTypeCellular, C.InterfaceTypeOther} {
+		m.link = &adapter.NetworkInterface{Type: kind}
+		check(false)
+		iface(false)
+		gateway(false)
+		ethernet(kind == C.InterfaceTypeEthernet)
+	}
+	m.link = &adapter.NetworkInterface{Type: C.InterfaceTypeWIFI}
+	check(true)
+	m.wifi = adapter.WIFIState{}
+	check(false)
+	m.compile(t, `{"infin_network":"ssid:*"}`)(false)
+	m.compile(t, `{"infin_network":"bssid:*"}`)(false)
+	m.compile(t, `{"wifi_ssid":[""]}`)(false)
+	m.compile(t, `{"wifi_bssid":[""]}`)(false)
+}
+
+func TestInfinNetworkAssignedIP(t *testing.T) {
+	m := &infinRuleLink{}
+	net := m.compile(t, `{"default_interface_address":["192.168.1.0/24"]}`)
+	own := m.compile(t, `{"default_interface_address":["192.168.1.5/32"]}`)
+	other := m.compile(t, `{"default_interface_address":["192.168.1.200/32"]}`)
+	both := m.compile(t, `{"default_interface_address":["192.168.1.0/24","2001:db8::4/128"]}`)
+	net(false)
+	m.link = &adapter.NetworkInterface{Type: C.InterfaceTypeEthernet}
+	net(false)
+	own(false)
+	m.link.Addresses = []netip.Prefix{netip.MustParsePrefix("192.168.1.5/24")}
+	net(true)
+	own(true)
+	other(false)
+	both(false)
+	m.link.Addresses = append(m.link.Addresses, netip.MustParsePrefix("2001:db8::7/64"))
+	both(false)
+	m.link.Addresses[1] = netip.MustParsePrefix("2001:db8::4/64")
+	both(true)
+	m.link.Addresses[0] = netip.MustParsePrefix("192.168.1.200/24")
+	own(false)
+	other(true)
+	m.link = nil
+	net(false)
+	other(false)
+	both(false)
+}
+
+func TestInfinNetworkRejectInvalid(t *testing.T) {
+	for _, spec := range []string{"interface:", "gateway:invalid", "gateway:fe80::1%eth0", "ssid:foo\n", "bssid:\x00", "unknown:foo"} {
+		if _, err := newInfinNetworkItem(&infinRuleLink{}, spec); err == nil {
+			t.Fatalf("accepted invalid network test %q", spec)
+		}
+	}
+}

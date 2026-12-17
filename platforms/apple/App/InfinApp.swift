@@ -101,12 +101,37 @@ struct Dashboard: View {
                     NavigationLink { NodeList() } label: {
                         LabeledContent("出口", value: profile.mode == .manual ? profile.selected : profile.mode.title)
                     }
+                    NavigationLink { NodeTests() } label: {
+                        Label("节点测速", systemImage: "speedometer")
+                    }.disabled(!store.canMeasure)
+                    if store.status == .connected, !store.canMeasure {
+                        Text("无法确认当前会话的节点顺序。请在 infin 内重新连接后测速。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     NavigationLink { PolicyView(draft: profile) } label: {
                         Label("分流与更新", systemImage: "point.3.connected.trianglepath.dotted")
                     }.disabled(!store.canEdit)
+                    if profile.layout != nil {
+                        NavigationLink { LocalModulesView() } label: {
+                            Label("本地规则模块", systemImage: "square.stack.3d.up")
+                        }
+                    }
                     if profile.mode == .smart && store.status == .connected {
                         NavigationLink { SmartView() } label: {
                             Label("Smart 选路与临时控制", systemImage: "arrow.triangle.branch")
+                        }
+                    }
+                    if profile.mode == .rules, let layout = profile.layout {
+                        LabeledContent("最终出口", value: layout.displayName(layout.final, nodes: profile.nodes))
+                        if store.status == .connected {
+                            NavigationLink { RuleNoticeList() } label: {
+                                Label("命中提醒", systemImage: "bell")
+                            }
+                            ForEach(layout.groups.filter { $0.kind == "smart" }) { group in
+                                NavigationLink { SmartView(group: group).id(group.tag) } label: {
+                                    Label(group.title + " · Smart 选路", systemImage: "arrow.triangle.branch")
+                                }
+                            }
                         }
                     }
                     LabeledContent("上次导入", value: profile.updated.formatted(date: .abbreviated, time: .shortened))
@@ -174,8 +199,11 @@ struct NodeList: View {
         List {
             if let profile = store.profile {
                 Section {
+                    NavigationLink { NodeTests() } label: {
+                        Label("节点测速", systemImage: "speedometer")
+                    }.disabled(!store.canMeasure)
                     TextField("按名称或协议筛选", text: $search)
-                    ForEach(ExitMode.allCases, id: \.rawValue) { mode in
+                    ForEach(ExitMode.allCases.filter { $0 != .rules || profile.layout != nil }, id: \.rawValue) { mode in
                         Button {
                             var next = profile
                             next.chosenMode = mode
@@ -187,7 +215,10 @@ struct NodeList: View {
                 } footer: {
                     Text(profile.mode.explanation + " 多节点策略最多 64 个节点。")
                 }
-                Section("手动选择") {
+                if profile.mode == .rules, let layout = profile.layout {
+                    FileGroups(profile: profile, layout: layout, search: search)
+                }
+                Section(profile.mode == .rules ? "切换到单节点模式" : "手动选择") {
                     ForEach(profile.nodes.filter {
                         search.isEmpty || $0.tag.localizedCaseInsensitiveContains(search) ||
                         $0.kind.localizedCaseInsensitiveContains(search)
@@ -203,7 +234,7 @@ struct NodeList: View {
                                       "checkmark.circle.fill" : "circle")
                                 Text(node.tag)
                                 Spacer()
-                                Text(node.kind.uppercased()).font(.caption)
+                                Text(node.protocolName).font(.caption)
                             }
                         }.disabled(!store.canEdit)
                     }
@@ -216,6 +247,113 @@ struct NodeList: View {
             }
         }.navigationTitle("节点")
         .sheet(item: $displaying) { ShareCode(node: $0) }
+    }
+}
+
+private extension FileLayout.NetworkCondition {
+    var label: String {
+        guard let split = test.firstIndex(of: ":") else { return test }
+        let value = String(test[test.index(after: split)...])
+        switch test[..<split] {
+        case "type": return ["wifi": "无线局域网", "cellular": "蜂窝网络", "ethernet": "有线网络", "other": "其他网络"][value] ?? value
+        case "ssid": return "无线网络 \(value)（未读取）"
+        case "bssid": return "接入点 \(value)（未读取）"
+        case "gateway": return "网关 \(value)"
+        case "cidr": return "接口网段 \(value)"
+        case "interface": return "接口 \(value)"
+        default: return value
+        }
+    }
+}
+
+struct NetworkTargets: View {
+    let layout: FileLayout
+    let group: FileLayout.Group
+    let nodes: [Endpoint]
+    @State private var expanded = false
+
+    var body: some View {
+        if let entries = group.subnet {
+            LabeledContent("默认出口", value: layout.displayName(group.selection, nodes: nodes))
+            if entries.contains(where: { $0.test.hasPrefix("ssid:") || $0.test.hasPrefix("bssid:") || $0.test.hasPrefix("legacy:") }) {
+                Text("本版不读取无线网络名称和接入点。依赖这些信息的条件不会命中，请核对后续条件和默认出口。")
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+            if entries.contains(where: { $0.test.hasPrefix("gateway:") || $0.test.hasPrefix("legacy:") }) {
+                Text("仅在系统提供网关地址时匹配网关。").font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(entries.prefix(expanded ? entries.count : 5), id: \.test) { entry in
+                LabeledContent(entry.label, value: layout.displayName(entry.target, nodes: nodes))
+            }
+            if entries.count > 5 {
+                Button(expanded ? "收起条件" : "查看全部 \(entries.count) 条条件") { expanded.toggle() }
+            }
+            Text("新连接按顺序匹配。条件未命中或系统无法提供网络信息时使用默认出口。").font(.footnote)
+        }
+    }
+}
+
+private struct FileGroups: View {
+    @EnvironmentObject private var store: Workspace
+    let profile: Profile
+    let layout: FileLayout
+    let search: String
+
+    private func select(_ tag: String, in group: FileLayout.Group) {
+        guard group.kind == "selector", let i = layout.groups.firstIndex(where: { $0.tag == group.tag }),
+              group.members.contains(tag), store.profile?.id == profile.id else { return }
+        var updated = layout
+        updated.groups[i].selection = tag
+        var next = profile
+        next.layout = updated
+        store.activate(next)
+    }
+
+    private func match(_ group: FileLayout.Group) -> [String] {
+        group.members.filter { member in
+            search.isEmpty || group.title.localizedCaseInsensitiveContains(search) ||
+            layout.displayName(member, nodes: profile.nodes).localizedCaseInsensitiveContains(search) ||
+            group.subnet?.contains(where: { $0.target == member && $0.label.localizedCaseInsensitiveContains(search) }) == true
+        }
+    }
+
+    var body: some View {
+        Section("配置分流") {
+            LabeledContent("匹配规则", value: "\(profile.ruleCount) 条")
+            LabeledContent("最终出口", value: layout.displayName(layout.final, nodes: profile.nodes))
+            if !store.canEdit { Text("断开 VPN 后可更改手选组。").font(.footnote) }
+        }
+        ForEach(layout.groups) { group in
+            let members = match(group)
+            if !members.isEmpty {
+                Section(group.title + " · " + group.description) {
+                    if group.members.contains(where: { $0 != "direct" && $0 != "reject" }) {
+                        NavigationLink { NodeTests(group: group.tag) } label: {
+                            Label("测试组内节点", systemImage: "speedometer")
+                        }.disabled(!store.canMeasure)
+                    }
+                    if group.kind == "subnet" {
+                        NetworkTargets(layout: layout, group: group, nodes: profile.nodes)
+                    } else {
+                        ForEach(members, id: \.self) { tag in
+                            let name = layout.displayName(tag, nodes: profile.nodes)
+                            if group.kind == "selector" {
+                                Button { select(tag, in: group) } label: {
+                                    Label(name, systemImage: group.selection == tag ? "checkmark.circle.fill" : "circle")
+                                }.disabled(!store.canEdit)
+                            } else {
+                                Text(name)
+                            }
+                        }
+                    }
+                    if group.kind == "smart" && store.status == .connected {
+                        NavigationLink { SmartView(group: group).id(group.tag) } label: {
+                            Label("最近选路与临时固定", systemImage: "arrow.triangle.branch")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -277,13 +415,48 @@ struct PolicyView: View {
                     Text("仅在 VPN 连接中通过节点访问 www.gstatic.com。超过 12 个节点时分批测试。测试会消耗少量流量。").font(.footnote)
                 }
             }
+            if draft.mode == .rules, let layout = draft.layout {
+                Section("配置分流") {
+                    LabeledContent("策略组与规则", value: "\(layout.groups.count) 组 · \(layout.count) 条")
+                    LabeledContent("最终出口", value: layout.displayName(layout.final, nodes: draft.nodes))
+                    if layout.groups.contains(where: { $0.kind == "smart" }) {
+                        Toggle("Smart 定时测延迟", isOn: Binding(
+                            get: { draft.fileSchedule ?? true }, set: { draft.fileSchedule = $0 }
+                        ))
+                        Text("仅在 VPN 连接中通过节点访问 www.gstatic.com。按需和首次使用检测由配置决定。").font(.footnote)
+                    }
+                }
+            }
             Section("分流") {
                 Toggle("局域网地址直连", isOn: $draft.bypassLAN)
                 TextField("直连域名，例如 example.org", text: $draft.directDomains)
-                Text("域名后缀匹配。多个域名用逗号分隔，其他流量通过当前节点。").font(.footnote)
+                Text("域名后缀匹配。多个域名用逗号分隔，本机直连例外优先于配置规则。").font(.footnote)
             }
             Section("DNS") {
-                Toggle("常规 DNS 经过节点", isOn: $draft.proxyDNS)
+                if draft.mode == .rules, let layout = draft.layout {
+                    Toggle("通过指定出口解析常规 DNS", isOn: $draft.proxyDNS)
+                    if draft.proxyDNS {
+                        Picker("DNS 出口", selection: Binding<String>(
+                            get: { draft.fileDNSChoice ?? "" }, set: { draft.fileDNSChoice = $0.isEmpty ? nil : $0 }
+                        )) {
+                            Text("跟随最终出口 · " + layout.displayName(layout.final, nodes: draft.nodes)).tag("")
+                            ForEach(layout.groups, id: \.tag) { group in
+                                Text("策略组 · " + group.title).tag("group:" + group.title)
+                            }
+                            ForEach(draft.nodes, id: \.tag) { node in
+                                Text("节点 · " + node.tag).tag("node:" + node.tag)
+                            }
+                        }
+                        if layout.final == "reject" && (draft.fileDNSChoice ?? "").isEmpty {
+                            Text("最终出口会拒绝常规 DNS，域名可能无法访问。可单独选择节点或策略组。")
+                                .font(.footnote).foregroundStyle(.orange)
+                        }
+                    } else {
+                        Text("常规查询也会直接连接 1.1.1.1。").font(.footnote)
+                    }
+                } else {
+                    Toggle("常规 DNS 经过节点", isOn: $draft.proxyDNS)
+                }
                 Text("使用 Cloudflare DoH。解析节点自身地址时会直连 1.1.1.1。").font(.footnote)
             }
             if draft.source != nil {
@@ -324,3 +497,74 @@ struct NodeDocument: FileDocument {
 }
 #endif
 
+
+private struct RuleNoticeList: View {
+    struct Entry: Identifiable, Decodable {
+        let id: UInt64
+        let at: Int64
+        let rule: Int
+        let dns: Bool?
+        let text: String
+    }
+    struct Feed: Decodable { let rows: [Entry] }
+    @EnvironmentObject private var store: Workspace
+    @Environment(\.scenePhase) private var phase
+    @State private var rows: [Entry] = []
+    @State private var failed = false
+    @State private var loading = false
+
+    private var active: Bool {
+        !store.locked && phase == .active && store.status == .connected && store.profile?.mode == .rules
+    }
+
+    var body: some View {
+        List {
+            Section {
+                if !active { Text("请先连接文件策略。") }
+                else if failed { Text("无法读取提醒，请重试。") }
+                else if rows.isEmpty { Text("暂无命中提醒。") }
+                else {
+                    ForEach(rows) { item in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: item.text)
+                            HStack {
+                                Text((item.rule == 0 ? "默认出口" : "规则 \(item.rule)") + (item.dns == true ? " · DNS" : ""))
+                                Spacer()
+                                Text(Date(timeIntervalSince1970: Double(item.at) / 1000), style: .time)
+                            }.font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } footer: {
+                Text("文字取自配置，仅供参考。只保留本次连接的最近 32 条。清空不影响提醒间隔。")
+            }
+            Button("刷新") { Task { await fetch(clear: false) } }.disabled(!active || loading)
+            Button("清空提醒", role: .destructive) { Task { await fetch(clear: true) } }
+                .disabled(!active || loading || rows.isEmpty)
+        }
+        .navigationTitle("命中提醒")
+        .task(id: active) {
+            guard active else { rows = []; return }
+            while !Task.isCancelled {
+                await fetch(clear: false)
+                do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { break }
+            }
+        }
+    }
+
+    @MainActor private func fetch(clear: Bool) async {
+        guard active, !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let response = try await store.smartCommand(Data((clear ? "notices.clear" : "notices.list").utf8))
+            guard !Task.isCancelled, active else { return }
+            let page = try JSONDecoder().decode(Feed.self, from: response)
+            guard page.rows.count <= 32 else { throw Problem("提醒数量异常。") }
+            failed = false
+            rows = page.rows
+        } catch {
+            if !Task.isCancelled && active { failed = true }
+        }
+    }
+}

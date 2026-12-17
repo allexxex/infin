@@ -1,11 +1,11 @@
-# ∞ infin CLI · v0.1.0-pre.3
+# ∞ infin CLI · 0.2.1 本地试用
 
 每个 Linux 终端包都包含两个程序。两者均可在没有桌面、浏览器或窗口管理器的机器上直接运行。请按配置类型选择一个程序，避免重复监听同一端口。
 
 | 手上的文件 | 运行程序 | 支持的策略 |
 | --- | --- | --- |
-| 工作台导出的 infin 运行方案 | `./infin-console --profile ./infin-runtime.json` | Smart、按序故障转移、轮询及原生策略 |
-| 原生 sing-box JSON | `./infin run --config ./config.json` | sing-box 原生策略。工作台导出的动态组在此格式下仅保留手动选择 |
+| 工作台导出的 infin 运行方案 | `./infin-console --core ./sing-box --profile ./infin-runtime.json` | Smart、按序故障转移、轮询及原生策略 |
+| 原生 sing-box JSON | `./infin run --core ./sing-box --config ./config.json` | sing-box 原生策略。工作台导出的动态组在此格式下仅保留手动选择 |
 
 ## 选择和解压
 
@@ -17,22 +17,25 @@
 | aarch64（64 位 ARM） | infin-linux-arm64.tar.gz |
 | armv7l（32 位 ARMv7） | infin-linux-armv7.tar.gz |
 
-在同一目录放置安装包和随附的校验文件，用对应架构的包名替换下列示例。解压到新目录，保留可执行权限。
+本地试用包另附同架构的增强内核，文件名为 `infin-core-1.14.9-linux-<架构>.tar.gz`。将终端包、内核包和随附的 `SHA256SUMS.txt` 放在一起。以下示例使用 amd64，ARM 机器请同时替换两个包名中的架构。先确认两项校验都通过，再解压到新目录。
+
+有图形桌面时也可单独解压自带内核的 `infin-desktop-linux-<架构>.tar.gz`，按其中的说明启动。两个版本中的 `infin` 用途不同，请保留各自目录。
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS.txt
 mkdir infin-cli
 tar -xzf infin-linux-amd64.tar.gz -C infin-cli
+tar -xzf infin-core-1.14.9-linux-amd64.tar.gz -C infin-cli
 cd infin-cli
 ./infin --help
-./infin version
-./infin status
-./infin status --json
+./infin --version
+./sing-box version
+./infin status --core ./sing-box --json
 ```
 
 ## 无桌面运行 Smart
 
-1. 准备对应架构的 [sing-box 官方核心](https://sing-box.sagernet.org/en/docs/installation/package-manager/)，推荐 1.14.9。两个程序均不内置核心、节点或订阅。下面示例假设已将核心放在解压目录中并命名为 `sing-box`。
+1. 使用上一步解压的配套增强内核。执行 `./sing-box version` 应看到 `1.14.9` 及 `infin telemetry v1`。标准内核可运行兼容的原生配置，缺少部分增强能力。终端包不内置节点或订阅。
 2. 在另一台设备的工作台添加节点，在「策略组」选择 Smart 并让流量使用该组。在「配置文件」导出 **infin 运行方案**，将文件安全复制到 Linux 主机。文件包含明文凭据，请勿上传至公共仓库。使用私有目录，限制文件权限。
 3. 在终端校验并启动。首次试用请关闭方案中的系统代理和 TUN，使用仅监听本机的混合代理端口。
 
@@ -155,7 +158,7 @@ WantedBy=default.target
 
 ## 从源码复现
 
-使用 Go 1.23 或更新版本和 Node.js。在仓库根目录重建工作台，再编译控制台，最后执行 CLI 测试和打包。
+控制台需要 Go 1.26 或更新版本，工作台需要 Node.js。在仓库根目录重建工作台，再编译控制台，最后执行 CLI 测试和打包。
 
 ```sh
 node build.cjs
@@ -163,4 +166,4 @@ node build.cjs
 (cd cli && go test ./... && go run ./cmd/release)
 ```
 
-脚本从 `bin/host-linux-<架构>/infin-console` 读取同架构控制台，核对两个程序的静态 ELF 和 Go 构建信息。三个压缩包与本地校验文件 `infin-cli-SHA256SUMS.txt` 输出到 `packages/`。GitHub 预览版请使用随版本发布的 `SHA256SUMS.txt`。
+脚本从 `bin/host-linux-<架构>/infin-console` 读取同架构控制台，核对两个程序的静态 ELF 和 Go 构建信息。三个终端压缩包与本地校验文件 `infin-cli-SHA256SUMS.txt` 输出到 `packages/`。增强内核和图形桌面包单独构建。GitHub 预览版请使用随版本发布的 `SHA256SUMS.txt`。

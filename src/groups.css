@@ -31,4 +31,8 @@
 .igroups .ig-order .w-grow{font-size:13px}
 .igroups .ig-editor>.w-note{margin:0;font-size:12px}
 .igroups .ig-checks label[hidden]{display:none}
-
+.igroups .ig-net,.igroups .ig-net-routes,.igroups .ig-net-row{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.igroups .ig-net-row{padding:12px;background:var(--p);border:1px solid var(--line);border-radius:6px}
+.igroups .ig-net-row .w-split{padding:0 0 8px;gap:6px;flex-wrap:wrap;font-weight:600}
+.igroups .ig-net select{width:100%;text-overflow:ellipsis}
+.igroups .ig-net .w-actions{flex-wrap:wrap}

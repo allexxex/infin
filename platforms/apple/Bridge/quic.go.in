@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Snapshot only existing QUIC client sessions. This code doesn't dial,
+// start a request, observe application bytes or keep a connection alive.
+package infinquality
+
+import (
+	"github.com/sagernet/quic-go"
+	"github.com/sagernet/sing-box/adapter"
+	"sync"
+	"weak"
+)
+
+type Snapshot struct {
+	Name     string `json:"name"`
+	ID       uint64 `json:"id"`
+	Sent     uint64 `json:"sent"`
+	Lost     uint64 `json:"lost"`
+	Received uint64 `json:"received"`
+	MinUs    int64  `json:"minUs"`
+	RTTUs    int64  `json:"rttUs"`
+	JitterUs int64  `json:"jitterUs"`
+	Active   bool   `json:"active"`
+}
+type generation struct {
+	id  uint64
+	ptr weak.Pointer[quic.Conn]
+}
+type Collector struct {
+	mu   sync.Mutex
+	next uint64
+	seen map[string]generation
+}
+
+func (c *Collector) Read(manager adapter.OutboundManager) []Snapshot {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.seen == nil {
+		c.seen = make(map[string]generation)
+	}
+	out := make([]Snapshot, 0)
+	for _, o := range manager.Outbounds() {
+		source, ok := o.(interface{ InfinQUIC() *quic.Conn })
+		if !ok {
+			continue
+		}
+		conn := source.InfinQUIC()
+		if conn == nil {
+			continue
+		}
+		// A tag can be reused for a new session. Expose a local generation
+		// number only, never a pointer or a QUIC connection identifier.
+		name := o.Tag()
+		current := weak.Make(conn)
+		gen := c.seen[name]
+		if gen.ptr != current {
+			c.next++
+			gen = generation{c.next, current}
+			c.seen[name] = gen
+		}
+		stats := conn.ConnectionStats()
+		sent, lost := conn.InfinStats()
+		out = append(out, Snapshot{Name: name, ID: gen.id, Sent: sent, Lost: lost,
+			Received: stats.PacketsReceived, RTTUs: stats.SmoothedRTT.Microseconds(),
+			MinUs: stats.MinRTT.Microseconds(), JitterUs: stats.MeanDeviation.Microseconds(), Active: conn.Context().Err() == nil})
+	}
+	return out
+}

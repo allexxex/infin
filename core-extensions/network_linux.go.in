@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+import(
+ "os"
+ "strings"
+ C "github.com/sagernet/sing-box/constant"
+)
+func infinDetect(index int,name string) C.InterfaceType {
+ if name==""||strings.ContainsAny(name,"/\\")||name=="."||name==".."{return C.InterfaceTypeOther}
+ path:="/sys/class/net/"+name
+ if _,err:=os.Stat(path+"/wireless");err==nil{return C.InterfaceTypeWIFI}
+ if strings.HasPrefix(name,"rmnet")||strings.HasPrefix(name,"wwan")||strings.HasPrefix(name,"ccmni"){return C.InterfaceTypeCellular}
+ if b,err:=os.ReadFile(path+"/type");err==nil&&strings.TrimSpace(string(b))=="1"{
+  if _,err:=os.Stat(path+"/phy80211");err==nil{return C.InterfaceTypeWIFI}
+  if strings.HasPrefix(name,"eth")||strings.HasPrefix(name,"en"){return C.InterfaceTypeEthernet}
+ }
+ return C.InterfaceTypeOther
+}

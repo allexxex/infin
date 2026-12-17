@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -82,37 +83,52 @@ func runSmartClient(args []string) error {
 }
 
 func (p *pool) startRouterSocket() (func(), error) {
+	generation := randomToken()[:16]
+	return listenRouterControl(routerSocket, 512, func(d *json.Decoder) result {
+		var req routerRequest
+		if d.Decode(&req) != nil {
+			return nil
+		}
+		return p.routerResponse(req, generation)
+	})
+}
+
+// Runtime files are in the trusted directory created by the local renderer.
+// These are Unix sockets only. No management API is bound on a LAN address.
+func listenRouterControl(address string, limit int64, respond func(*json.Decoder) result) (func(), error) {
 	// Directory is created by the root-only renderer. Refuse any weaker ACL.
-	dir, err := os.Lstat(filepath.Dir(routerSocket))
+	dir, err := os.Lstat(filepath.Dir(address))
 	if err != nil || !dir.IsDir() || dir.Mode().Perm()&0077 != 0 || dir.Sys().(*syscall.Stat_t).Uid != 0 {
 		return nil, errors.New("unsafe runtime directory")
 	}
-	if st, err := os.Lstat(routerSocket); err == nil {
+	if st, err := os.Lstat(address); err == nil {
 		if st.Mode()&os.ModeSocket == 0 {
 			return nil, errors.New("unsafe socket path")
 		}
-		conn, dialErr := net.DialTimeout("unix", routerSocket, time.Second)
+		conn, dialErr := net.DialTimeout("unix", address, time.Second)
 		if dialErr == nil {
 			conn.Close()
-			return nil, errors.New("Smart is running")
+			return nil, errors.New("router control is running")
 		}
 		if !errors.Is(dialErr, syscall.ECONNREFUSED) {
 			return nil, dialErr
 		}
-		if err = os.Remove(routerSocket); err != nil {
+		if err = os.Remove(address); err != nil {
 			return nil, err
 		}
 	}
-	l, err := net.Listen("unix", routerSocket)
+	l, err := net.Listen("unix", address)
 	if err != nil {
 		return nil, err
 	}
-	if err = os.Chmod(routerSocket, 0600); err != nil {
+	if err = os.Chmod(address, 0600); err != nil {
 		l.Close()
 		return nil, err
 	}
-	generation := randomToken()[:16]
+	var wg sync.WaitGroup
+	wg.Add(1)
 	go func() {
+		defer wg.Done()
 		slots := make(chan struct{}, 4)
 		for {
 			c, err := l.Accept()
@@ -121,17 +137,16 @@ func (p *pool) startRouterSocket() (func(), error) {
 			}
 			select {
 			case slots <- struct{}{}:
+				wg.Add(1)
 				go func() {
+					defer wg.Done()
 					defer func() { c.Close(); <-slots }()
-					c.SetDeadline(time.Now().Add(9 * time.Second))
-					var req routerRequest
-					d := json.NewDecoder(io.LimitReader(c, 512))
+					c.SetReadDeadline(time.Now().Add(3 * time.Second))
+					d := json.NewDecoder(io.LimitReader(c, limit))
 					d.DisallowUnknownFields()
-					if d.Decode(&req) != nil {
-						return
-					}
-					if data := p.routerResponse(req, generation); data != nil {
-						json.NewEncoder(c).Encode(data)
+					if data := respond(d); data != nil {
+						c.SetWriteDeadline(time.Now().Add(3 * time.Second))
+						_ = json.NewEncoder(c).Encode(data)
 					}
 				}()
 			default:
@@ -139,7 +154,7 @@ func (p *pool) startRouterSocket() (func(), error) {
 			}
 		}
 	}()
-	return func() { l.Close() }, nil
+	return func() { l.Close(); wg.Wait() }, nil
 }
 
 func routerLabel(s string) string {

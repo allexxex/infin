@@ -5,11 +5,11 @@
 ## 安装
 
 1. 在路由器上安装适合 CPU 架构的 sing-box 1.14.x，执行 `/usr/bin/sing-box version` 确认路径和版本。安装包不含内核。确保有足够的闪存及内存，避免其他服务占用代理端口。
-2. 从 [下载页](https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.3) 下载 IPK 和 `SHA256SUMS.txt`，在电脑上核对校验值。通过路由器的管理页或 SCP 上传 IPK 至 `/tmp/`。
+2. 在本地交付目录 OpenWrt 找到 IPK 和 `SHA256SUMS.txt`，在电脑上核对校验值。通过路由器的管理页或 SCP 上传 IPK 至 `/tmp/`。
 3. 在路由器 SSH 终端执行以下命令。安装前建议备份现有配置。
 
 ```sh
-opkg install /tmp/infin-router_0.1.0-3_all.ipk
+opkg install /tmp/infin-router_0.2.1-1_all.ipk
 /etc/init.d/rpcd reload
 ```
 
@@ -44,6 +44,10 @@ chmod 755 /usr/bin/infin-router-core
 「首次连接前先测速」默认关闭，可在运行方案的 Smart 组中以 `"evaluateBeforeUse": true` 开启。首批请求共用一轮测试，最多等待 8 秒。没有出口通过会拒绝本轮请求，稍后再有请求时重试。启用后需确保测试站可达。若同时启用定时测试，首个定时周期到期时也可触发首测。
 
 Smart 优先沿用表现相近的出口，并偶尔试用其他近似候选。仅有 IP 时，使用本地 IPtoASN 数据表（PDDL 1.0）参考同一自治系统的历史表现。Smart 在连接建立缓慢时尝试备用线路。对于能观测到的真实上游 TCP 连接，重传越多，优先级越低。UDP、特殊拨号配置和部分域名节点没有重传样本。传输速度根据 TCP 首个 1 MiB 计算，多条线路访问同一服务都慢时会暂缓换线。已有连接不会重放。
+
+## 配对 WireGuard 设备
+
+从 0.2.1 起，在 OpenWrt 本机的 root 终端运行 `infin-router gateway status` 查看状态。配对需要动态运行方案、匹配版本的 `infin-router-core` 和 infin 增强内核。网关功能默认关闭，LuCI 和 rpcd 未增加配对命令权限。配对文件含设备密钥，只交给对应设备。请按[设备接入与撤销说明](../../docs/OpenWrt设备接入.md)完成配对和启动。
 
 ## 查看与临时调整 Smart 选路
 
@@ -118,5 +122,14 @@ infin-router check && infin-router restart
 
 ![LuCI 中的 infin 页面与 Smart 临时控制](luci.png)
 
+## 0.2.1 的切网与设备权限实测
 
+在同一版 OpenWrt 的两次独立快照中，使用 0.2.1-1 IPK 和从安装包解出的 Linux amd64 路由程序。两台隔离客户端都从 dnsmasq 获取了各自的预留地址，随后通过 WireGuard 分别使用指定的节点。暂停一台不影响另一台。在切网期间撤销授权，回到原网络也无法重新接入。网络变化后需要本机管理员确认，重启服务后原授权保留。还验证了单服务端口限制、设备跟随 Smart 的实际出口和 LAN 来源限制。
 
+分别切换上游网卡和同一网卡的网关，核对了 A 和 AAAA 解析结果与请求来源。每轮另有 8 项双网和 5 项网关回归通过。测试仅给独立的虚拟上游配置静态 IPv6 邻居，原防火墙保持不变。托管租约仍在使用时，卸载被阻止。恢复后核对原有网络、DHCP 和防火墙配置的 SHA-256 均未变化，dnsmasq 仍在运行，卸载成功。
+
+复测说明见源码目录 `platforms/openwrt/qa/README.md`。仅在 x86-64 虚拟机上执行过这些测试，未使用真实的手机、ARM 软路由或互联网节点。
+
+## DHCP 静态租约
+
+仅在此路由器已提供 DHCP 服务时使用。先备份原配置，在管理页填好设备信息。运行 `infin-router dhcp-plan` 只预览。确认无冲突并在管理页允许后再执行 `infin-router dhcp-apply`。恢复用 `infin-router dhcp-restore`。应用后若有人又改过 DHCP 配置，恢复会停止以保留这些变化。卸载前应先恢复租约。隔离虚拟机验证了预览不落盘、拒绝重复应用、保护后续改动和原文件恢复。

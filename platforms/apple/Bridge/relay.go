@@ -3,30 +3,87 @@ package tunnel
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 )
 
+// sing-box binds the profile's inbounds after validation. A TCP port can
+// therefore look free while already claimed by the mixed or VPN listener.
+// Hold conflicting ephemeral candidates until we have obtained a distinct
+// socket. External listeners and connections are never closed here.
+func planListener(cfg map[string]any) (net.Listener, error) {
+	return chooseListener(cfg, localListener)
+}
+func chooseListener(cfg map[string]any, open func(int) (net.Listener, error)) (net.Listener, error) {
+	used := map[int]bool{}
+	for _, v := range arr(cfg["inbounds"]) {
+		n, err := strconv.Atoi(fmt.Sprint(asMap(v)["listen_port"]))
+		if err == nil && n > 0 {
+			used[n] = true
+		}
+	}
+	for tries := 0; tries < 16; tries++ {
+		l, err := open(0)
+		if err != nil {
+			return nil, err
+		}
+		if !used[l.Addr().(*net.TCPAddr).Port] {
+			return l, nil
+		}
+		defer l.Close()
+	}
+	return nil, errors.New("无法为内部服务分配独立的本地端口")
+}
+
 type pool struct {
-	testCheck  func(context.Context, string) bool // private test fixture only
-	ctx        context.Context
-	cancel     context.CancelFunc
-	engines    []*engine
-	dispatch   string
-	pass       string
-	users      map[string]string
-	probeSlots chan struct{}
+	quicUsers   map[string][]*engine
+	flows       flowBook
+	dispatchTag string
+	testCheck   func(context.Context, string) bool // private test fixture only
+	ctx         context.Context
+	cancel      context.CancelFunc
+	engines     []*engine
+	dispatch    string
+	pass        string
+	users       map[string]string
+	noUDP       map[string]bool
+	probeSlots  chan struct{}
+}
+
+// UDP carriage and the underlying transport are distinct: H2 can carry
+// capsules over TCP, while Trust Tunnel over H3 still accepts only TCP here.
+func canRelayHTTP(n map[string]any) bool {
+	return n["type"] == "http" && n["infin_udp"] == true && (n["infin_connect"] == "h2" || n["infin_connect"] == "masque")
+}
+func httpUsesQUIC(n map[string]any) bool {
+	return n["type"] == "http" && (n["infin_connect"] == "masque" || n["infin_connect"] == "trust-h3")
+}
+
+func tcpOnlyPeer(n map[string]any) bool {
+	if n["network"] == "tcp" {
+		return true
+	}
+	switch n["type"] {
+	case "ssh":
+		return true
+	case "http":
+		return !canRelayHTTP(n)
+	case "socks":
+		return n["version"] == "4" || n["version"] == "4a" || asMap(n["tls"])["enabled"] == true && n["network"] == nil
+	}
+	return false
 }
 
 func newPool() *pool {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &pool{ctx: ctx, probeSlots: make(chan struct{}, 3), cancel: cancel, users: map[string]string{}, pass: randomToken()}
+	return &pool{ctx: ctx, probeSlots: make(chan struct{}, 3), cancel: cancel, users: map[string]string{}, noUDP: map[string]bool{}, pass: randomToken()}
 }
 func asMap(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func arr(v any) []any            { a, _ := v.([]any); return a }
@@ -38,9 +95,10 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 		v := asMap(r)
 		name, _ := v["tag"].(string)
 		switch v["type"] {
-		case "socks", "http", "shadowsocks", "trojan", "vless", "vmess", "hysteria2", "tuic":
+		case "socks", "http", "shadowsocks", "trojan", "vless", "vmess", "hysteria2", "tuic", "snell", "ssh", "anytls":
 			if name != "" && v["detour"] == nil {
 				nodes[name] = i
+				p.noUDP[name] = tcpOnlyPeer(v)
 			}
 		case "selector":
 			selectors[name] = map[string]bool{}
@@ -50,6 +108,17 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 				}
 			}
 		}
+	}
+	for i, ep := range arr(m["endpoints"]) {
+		n := asMap(ep)
+		if !wireEndpoint(n) {
+			return badPlan
+		}
+		name := n["tag"].(string)
+		if _, ok := nodes[name]; ok {
+			return badPlan
+		}
+		nodes[name] = len(list) + i
 	}
 	if len(plans) > 48 {
 		return badPlan
@@ -63,6 +132,7 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 		m["route"] = route
 	}
 	tag := "infin-" + randomToken()[:16]
+	p.dispatchTag = tag
 	// A single private ingress dispatches each authenticated account to exactly
 	// one outbound. Neither the UI nor subscribers can choose the account.
 	var rules, users []any
@@ -74,22 +144,26 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 	}
 	rules = append(rules, map[string]any{"inbound": tag, "action": "reject"})
 	route["rules"] = append(rules, arr(route["rules"])...)
-	l, err := localListener(0)
+	l, err := planListener(m)
 	if err != nil {
 		return err
 	}
 	defer l.Close()
 	p.dispatch = l.Addr().String()
-	m["inbounds"] = append(arr(m["inbounds"]), map[string]any{"type": "socks", "tag": tag, "listen": "127.0.0.1", "listen_port": l.Addr().(*net.TCPAddr).Port, "users": users})
+	// sing-box starts inbounds in declaration order. Bring up the private
+	// authenticated path before any TUN or public client can reach a group.
+	// The user's own listeners keep their relative order.
+	ingress := map[string]any{"type": "socks", "tag": tag, "listen": "127.0.0.1", "listen_port": l.Addr().(*net.TCPAddr).Port, "users": users}
+	m["inbounds"] = append([]any{ingress}, arr(m["inbounds"])...)
 	for _, pl := range plans {
 		sel, ok := selectors[pl.Tag]
 		if err := validatePriority(pl.Priority); err != nil {
 			return err
 		}
-		if ((pl.Priority != "" || pl.EvaluateBeforeUse) && pl.Type != "smart") || !ok || len(pl.Outbounds) == 0 || len(pl.Outbounds) > 1024 || pl.Tolerance < 0 || pl.Tolerance > 10000 || pl.Interval < 0 || pl.Interval > 86400 {
+		if !pl.validTestParams() || (pl.Priority != "" && pl.Type != "smart") || !ok || len(pl.Outbounds) == 0 || len(pl.Outbounds) > 1024 || pl.Tolerance < 0 || pl.Tolerance > 10000 || pl.Interval < 0 || pl.Interval > 86400 {
 			return badPlan
 		}
-		if pl.Type != "smart" && pl.Type != "fallback" && pl.Type != "load-balance" {
+		if pl.Type != "smart" && pl.Type != "urltest" && pl.Type != "fallback" && pl.Type != "load-balance" {
 			return badPlan
 		}
 		for _, n := range pl.Outbounds {
@@ -103,12 +177,23 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 		}
 		delete(selectors, pl.Tag)
 		e := newEngine(pl)
+		if pl.Type == "smart" {
+			// A UDP ASSOCIATE to the local ingress may succeed before the
+			// selected proxy even sees a packet. Filter by the original
+			// profile first, including encapsulated UDP over HTTP/2.
+			e.udpNodes = make([]string, 0, len(pl.Outbounds))
+			for _, name := range pl.Outbounds {
+				if !p.noUDP[name] {
+					e.udpNodes = append(e.udpNodes, name)
+				}
+			}
+		}
 		p.engines = append(p.engines, e)
-		listener, err := localListener(0)
+		listener, err := planListener(m)
 		if err != nil {
 			return err
 		}
-		user, pass := randomToken(), randomToken()
+		user, pass := "infin-flow-"+randomToken(), randomToken()
 		go p.serve(listener, e, user, pass)
 		for i, r := range list {
 			if asMap(r)["tag"] == pl.Tag {
@@ -274,7 +359,8 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 		return
 	}
 	pw, err := field(c)
-	if err != nil || subtle.ConstantTimeCompare(u, []byte(user)) != 1 || subtle.ConstantTimeCompare(pw, []byte(pass)) != 1 {
+	id, auth := authenticateFlow(u, pw, user, pass)
+	if err != nil || !auth {
 		c.Write([]byte{1, 1})
 		return
 	}
@@ -288,8 +374,9 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 		return
 	}
 	c.SetDeadline(time.Time{})
+	flow := p.flows.start(id, e)
 	if a[1] == 3 {
-		p.packet(c, e)
+		p.packetFlow(c, e, flow)
 		return
 	}
 	if a[1] != 1 {
@@ -299,8 +386,8 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 		c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
-	site := service(host)
-	winner, ok := chooseConnection(p.ctx, e, site, func(ctx context.Context, node string) (net.Conn, error) {
+	site := e.siteKey(host)
+	winner, ok := chooseConnectionFlow(p.ctx, e, site, flow, func(ctx context.Context, node string) (net.Conn, error) {
 		conn, _, err := p.dial(ctx, node, 1, dst)
 		return conn, err
 	})
@@ -315,29 +402,12 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	if _, err = c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0}); err != nil {
 		return
 	}
-	var submitted atomic.Bool
-	go func() {
-		// Record the first outbound application byte before writing. CONNECT
-		// and an idle browser socket do not constitute an application request.
-		buf := make([]byte, 16384)
-		n, err := c.Read(buf)
-		if n > 0 {
-			submitted.Store(true)
-			if _, writeErr := upstream.Write(buf[:n]); writeErr == nil && err == nil {
-				io.Copy(upstream, c)
-			}
-		}
-		if t, ok := upstream.(*net.TCPConn); ok {
-			t.CloseWrite()
-		}
-		upstream.SetReadDeadline(time.Now().Add(20 * time.Second))
-	}()
+	watch := &firstResponseWatch{ctx: p.ctx, e: e, site: site, node: node, flow: flow, started: winner.start, ready: time.Now()}
+	go watch.upload(upstream, c)
 	buf := make([]byte, 16384)
 	n, _ := upstream.Read(buf)
 	now := time.Now()
-	if p.ctx.Err() == nil && (n > 0 || submitted.Load()) {
-		e.record("tcp", site, node, now.Sub(winner.start), n > 0)
-	}
+	watch.finish(n > 0, now)
 	if n == 0 {
 		return
 	}
@@ -345,9 +415,134 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	if e.plan.Type == "smart" {
 		sample = func(elapsed time.Duration) {
 			if p.ctx.Err() == nil {
-				e.recordTransfer(site, node, elapsed)
+				e.recordTransferFrom(site, node, elapsed, winner.start)
 			}
 		}
 	}
-	forwardResponse(c, upstream, buf[:n], now, sample)
+	forwardResponseBuffer(c, upstream, buf[:n], buf, now, sample)
+}
+
+// A pending request may influence *new* connections to that same site. It
+// never interrupts this stream or retries bytes, and it is not a hard node
+// failure. Only start the silence clock after application bytes are written.
+// Do not penalize idle browser preconnects or a continuously active upload.
+const smartResponseWait = 3 * time.Second
+
+type firstResponseWatch struct {
+	mu                                         sync.Mutex
+	done                                       atomic.Bool
+	ctx                                        context.Context
+	e                                          *engine
+	site, node                                 string
+	flow                                       *flowRecord
+	started, ready, first, firstSent, lastSent time.Time
+	timer                                      *time.Timer
+}
+
+func (w *firstResponseWatch) submitted(at time.Time) {
+	w.mu.Lock()
+	if !w.done.Load() && w.first.IsZero() {
+		w.first = at
+	}
+	w.mu.Unlock()
+}
+
+func (w *firstResponseWatch) sent() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.done.Load() {
+		return
+	}
+	w.lastSent = time.Now()
+	if w.firstSent.IsZero() {
+		w.firstSent = w.lastSent
+	}
+	if w.timer == nil {
+		w.timer = time.AfterFunc(smartResponseWait, w.quiet)
+	}
+}
+
+func (w *firstResponseWatch) quiet() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.done.Load() || w.ctx.Err() != nil {
+		return
+	}
+	now := time.Now()
+	if left := smartResponseWait - now.Sub(w.lastSent); left > 0 {
+		w.timer.Reset(left)
+		return
+	}
+	if w.e.noteQuietTCP(w.site, w.node, w.started, w.first, now) {
+		w.flow.silence(now.Sub(w.first), false)
+	}
+}
+
+// During startup the relay time counts. Idle time between SOCKS success
+// and an actual application request is excluded from latency scoring.
+func (w *firstResponseWatch) finish(answered bool, now time.Time) {
+	w.mu.Lock()
+	if w.done.Swap(true) {
+		w.mu.Unlock()
+		return
+	}
+	if w.timer != nil {
+		w.timer.Stop()
+	}
+	first := w.first
+	// Exclude the interval spent feeding a multi-chunk request. A large
+	// upload or a pause in the client is not a slow first response.
+	var uploading time.Duration
+	if !w.firstSent.IsZero() && w.lastSent.After(w.firstSent) {
+		uploading = w.lastSent.Sub(w.firstSent)
+	}
+	w.mu.Unlock()
+	if w.ctx.Err() != nil || !answered && first.IsZero() {
+		return
+	}
+	delay := now.Sub(w.started) - uploading
+	if !first.IsZero() {
+		if first.After(w.ready) {
+			delay -= first.Sub(w.ready)
+		}
+		if answered && now.Sub(first) >= smartResponseWait {
+			w.flow.silence(now.Sub(first), true)
+		}
+	}
+	w.e.observe("tcp", w.site, w.node, max(delay, time.Microsecond), answered, now, w.started)
+}
+
+func (w *firstResponseWatch) upload(upstream, c net.Conn) {
+	buf := make([]byte, 16384)
+	first := true
+	for {
+		if w.done.Load() {
+			io.Copy(upstream, c)
+			break
+		}
+		n, err := c.Read(buf)
+		if n > 0 {
+			if first {
+				w.submitted(time.Now())
+				first = false
+			}
+			if written, writeErr := upstream.Write(buf[:n]); writeErr != nil || written != n {
+				break
+			}
+			if w.e.plan.Type == "smart" && !w.done.Load() {
+				w.sent()
+			}
+		}
+		if err != nil {
+			break
+		}
+		if w.e.plan.Type != "smart" {
+			io.Copy(upstream, c)
+			break
+		}
+	}
+	if t, ok := upstream.(*net.TCPConn); ok {
+		t.CloseWrite()
+	}
+	upstream.SetReadDeadline(time.Now().Add(20 * time.Second))
 }

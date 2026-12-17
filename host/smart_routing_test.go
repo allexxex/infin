@@ -242,3 +242,31 @@ func TestSmartRegisteredServices(t *testing.T) {
 		t.Fatal("unrelated sites merged")
 	}
 }
+
+func TestSmartServiceNames(t *testing.T) {
+	for key, domains := range map[string][]string{
+		"@google": {"FONTS.GOOGLEAPIS.COM.", "www.googleapis.com", "oauth2.googleapis.com", "youtube.com", "rr1.googlevideo.com", "www.recaptcha.net", "google.co.uk"},
+		"@ms":     {"login.microsoftonline.com", "my.sharepoint.com", "account.microsoft.com", "login.live.com", "my.outlook.com", "office.com"},
+		"@openai": {"auth.openai.com", "chatgpt.com", "cdn.oaistatic.com", "files.oaiusercontent.com"},
+	} {
+		for _, website := range domains {
+			if got := service(website); got != key {
+				t.Errorf("service(%q) = %q, expected %q", website, got, key)
+			}
+		}
+	}
+	for _, domain := range []string{"appspot.com", "web.app", "azurewebsites.net", "github.io"} {
+		if service("a."+domain) == service("b."+domain) {
+			t.Errorf("third-party sites merged on %s", domain)
+		}
+	}
+	for _, domain := range []string{"notgoogleapis.com", "foo.googleapis.com.invalid", "googleapis.example.com", "www.google.example", "live.com.example", "apps.web.app"} {
+		if got := service(domain); got == "@google" || got == "@ms" || got == "@openai" {
+			t.Errorf("incorrect service alias for %s: %s", domain, got)
+		}
+	}
+	load := newEngine(GroupPlan{Type: "load-balance", Strategy: "persistent", Outbounds: []string{"a", "b"}})
+	if load.siteKey("fonts.googleapis.com") == load.siteKey("www.googleapis.com") {
+		t.Fatal("persistent load balancing must use the full hostname")
+	}
+}

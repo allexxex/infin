@@ -10,11 +10,17 @@ export GOBIN="$ROOT/.build/bin"
 export PATH="$GOBIN:$PATH"
 export GOWORK=off
 export GOTOOLCHAIN=local
-export GOPROXY="https://proxy.golang.org,direct"
-export GOSUMDB=sum.golang.org
+if [[ "${GOPROXY:-}" != off ]]; then
+  export GOPROXY="https://proxy.golang.org,direct"
+  export GOSUMDB=sum.golang.org
+fi
 version=1.14.9
 release="$ROOT/.build/sing-box-$version.tar.gz"
 if [[ ! -f "$release" ]]; then
+  if [[ "$GOPROXY" == off ]]; then
+    echo "离线构建缺少 $release，请先准备已核验的上游源码压缩包。" >&2
+    exit 2
+  fi
   curl --fail --location --proto '=https' --proto-redir '=https' --retry 2 \
     "https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v$version" -o "$release.part"
   mv "$release.part" "$release"
@@ -25,10 +31,25 @@ trap 'rm -rf "$work"' EXIT
 tar -xzf "$release" -C "$work"
 cd "$work/sing-box-$version"
 mkdir experimental/tunnel
-cp "$ROOT"/Bridge/*.go "$ROOT"/Bridge/asn.bin experimental/tunnel/
-go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.13
-go install github.com/sagernet/gomobile/cmd/gobind@v0.1.13
-tags='with_gvisor,with_quic,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_low_memory,grpcnotrace'
+cp "$ROOT"/Bridge/*.go "$ROOT"/Bridge/asn.bin "$ROOT"/Bridge/country.bin experimental/tunnel/
+node "$ROOT"/Bridge/address.cjs "$PWD"
+node "$ROOT"/Bridge/quic.cjs "$PWD"
+node "$ROOT"/Bridge/identity.cjs "$PWD"
+node "$ROOT"/Bridge/notices.cjs "$PWD"
+node "$ROOT"/Bridge/http-rules.cjs "$PWD"
+node "$ROOT"/Bridge/links.cjs "$PWD"
+node "$ROOT"/Bridge/subnet.cjs "$PWD"
+node "$ROOT"/Bridge/android-local.cjs "$PWD"
+node "$ROOT"/Bridge/wireguard.cjs "$PWD"
+node "$ROOT"/Bridge/apple-network.cjs "$PWD"
+# A versioned go install outside a module may still query deprecations on
+# an offline machine. Build both tools from our checksummed module graph.
+(
+  cd "$ROOT/Bridge/Tools"
+  go install -mod=readonly -trimpath github.com/sagernet/gomobile/cmd/gomobile github.com/sagernet/gomobile/cmd/gobind
+  go mod verify
+)
+tags='with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_low_memory,grpcnotrace'
 gomobile bind -o "$work/Tunnel.xcframework" -target ios,tvos \
   -iosversion=17.0 -tvosversion=17.0 -tags "$tags" -trimpath -buildvcs=false \
   -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$version" \

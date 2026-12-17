@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//go:build linux && !android
+
+package route
+
+import (
+	"net"
+	"net/netip"
+	"time"
+
+	"github.com/sagernet/netlink"
+	"golang.org/x/sys/unix"
+)
+
+// A source address can be reused by a different device. Preserve only
+// established connections between peers on the same directly attached LAN.
+// The snapshot never leaves the connection manager. No reachability probes.
+type infinLANIdentity struct {
+	index          int
+	name, hardware string
+	prefix         netip.Prefix
+}
+type infinLAN map[netip.Addr]infinLANIdentity
+
+func infinReadLAN() infinLAN {
+	devices, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	out := make(infinLAN)
+	const active = net.FlagUp | net.FlagRunning
+	for _, dev := range devices {
+		if dev.Flags&active != active || dev.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 || len(dev.HardwareAddr) == 0 {
+			continue
+		}
+		addresses, err := dev.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addresses {
+			prefix, err := netip.ParsePrefix(addr.String())
+			if err != nil || !prefix.Addr().IsPrivate() || !prefix.Addr().IsGlobalUnicast() || prefix.Bits() <= 0 {
+				continue
+			}
+			k := prefix.Addr()
+			if _, dup := out[k]; dup {
+				// Ambiguous source. Never guess which interface owns it.
+				out[k] = infinLANIdentity{}
+				continue
+			}
+			out[k] = infinLANIdentity{dev.Index, dev.Name, string(dev.HardwareAddr), prefix.Masked()}
+		}
+	}
+	return out
+}
+
+func infinSameLAN(before, after infinLAN, src, dst netip.Addr) int {
+	a := before[src]
+	if a.index <= 0 || a != after[src] || !src.IsPrivate() || !dst.IsPrivate() || !dst.IsGlobalUnicast() || src == dst || !a.prefix.Contains(dst) {
+		return 0
+	}
+	return a.index
+}
+func (m *ConnectionManager) infinKeepLAN() map[*net.TCPConn]bool {
+	next := infinReadLAN()
+	m.access.Lock()
+	prev := m.infinLinks
+	m.infinLinks = next
+	var peers []*net.TCPConn
+	if len(prev) > 0 && len(next) > 0 {
+		for e := m.connections.Front(); e != nil; e = e.Next() {
+			if c, ok := e.Value.(*net.TCPConn); ok && c != nil {
+				peers = append(peers, c)
+			}
+		}
+	}
+	m.access.Unlock()
+	if len(peers) == 0 {
+		return nil
+	}
+
+	// Route queries are bounded and never run under the connection lock.
+	h, err := netlink.NewHandle(unix.NETLINK_ROUTE)
+	if err != nil {
+		return nil
+	}
+	defer h.Close()
+	if h.SetSocketTimeout(25*time.Millisecond) != nil {
+		return nil
+	}
+	stop := time.Now().Add(65 * time.Millisecond)
+	type pair struct{ src, dst netip.Addr }
+	checked := make(map[pair]bool)
+	kept := make(map[*net.TCPConn]bool)
+	for _, c := range peers {
+		local, _ := c.LocalAddr().(*net.TCPAddr)
+		remote, _ := c.RemoteAddr().(*net.TCPAddr)
+		if local == nil || remote == nil || local.Zone != "" || remote.Zone != "" {
+			continue
+		}
+		key := pair{local.AddrPort().Addr().Unmap(), remote.AddrPort().Addr().Unmap()}
+		index := infinSameLAN(prev, next, key.src, key.dst)
+		if index == 0 {
+			continue
+		}
+		direct, known := checked[key]
+		if !known {
+			if len(checked) >= 64 || time.Now().After(stop) {
+				continue
+			}
+			routes, e := h.RouteGetWithOptions(remote.IP, &netlink.RouteGetOptions{SrcAddr: local.IP})
+			if e == nil && len(routes) == 1 {
+				r := routes[0]
+				direct = r.LinkIndex == index && r.Type == unix.RTN_UNICAST && len(r.Gw) == 0 && r.Via == nil && len(r.MultiPath) == 0
+			}
+			checked[key] = direct
+		}
+		if direct {
+			kept[c] = true
+		}
+	}
+	return kept
+}

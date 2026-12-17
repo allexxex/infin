@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional certificate identity options for the bundled transport. Keep
+// a whole-certificate hash distinct from sing-box's public-key hash.
+package tls
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/sagernet/sing-box/option"
+)
+
+var errInfinTLS = errors.New("unsupported combination of server identity checks")
+
+func infinIdentityOptions(o option.OutboundTLSOptions) error {
+	if o.InfinCertSHA256 == "" && o.InfinVerifyName == "" {
+		return nil
+	}
+	if !o.Enabled || o.Insecure || o.DisableSNI || (o.Engine != "" && o.Engine != "go") || o.Reality != nil && o.Reality.Enabled || o.ECH != nil && o.ECH.Enabled || len(o.CertificatePublicKeySHA256) > 0 {
+		return errInfinTLS
+	}
+	if o.InfinCertSHA256 != "" {
+		if o.InfinVerifyName != "" || len(o.InfinCertSHA256) != 64 || len(o.Certificate) > 0 || o.CertificatePath != "" {
+			return errInfinTLS
+		}
+		if _, err := hex.DecodeString(o.InfinCertSHA256); err != nil {
+			return errInfinTLS
+		}
+	}
+	if len(o.InfinVerifyName) > 253 || strings.ContainsAny(o.InfinVerifyName, " \t\r\n\x00/@#?*[]") {
+		return errInfinTLS
+	}
+	return nil
+}
+
+// This callback is used on every full handshake. The QUIC client converts
+// Go TLS to uTLS and only carries VerifyPeerCertificate. For custom identity
+// checks we disable ticket resumption so no connection can skip validation.
+// Certificate
+// pinning requires the exact configured leaf DER, even for a trusted CA.
+// A name override preserves trust-root, chain, validity and name checks
+// while leaving the actual TLS server name and socket destination alone.
+func infinIdentity(o option.OutboundTLSOptions, roots *x509.CertPool, clock func() time.Time) (func([]*x509.Certificate) error, error) {
+	if err := infinIdentityOptions(o); err != nil {
+		return nil, err
+	}
+	if o.InfinCertSHA256 != "" {
+		expected, err := hex.DecodeString(o.InfinCertSHA256)
+		if err != nil || len(expected) != sha256.Size {
+			return nil, errInfinTLS
+		}
+		return func(chain []*x509.Certificate) error {
+			if len(chain) == 0 || chain[0] == nil || len(chain[0].Raw) == 0 {
+				return errors.New("missing server certificate")
+			}
+			digest := sha256.Sum256(chain[0].Raw)
+			if subtle.ConstantTimeCompare(expected, digest[:]) != 1 {
+				return errors.New("server certificate fingerprint mismatch")
+			}
+			return nil
+		}, nil
+	}
+	if name := o.InfinVerifyName; name != "" {
+		return func(chain []*x509.Certificate) error {
+			return verifySystemTLSPeer(roots, name, clock, chain)
+		}, nil
+	}
+	return nil, nil
+}
+
+func infinPeerVerifier(check func([]*x509.Certificate) error) func([][]byte, [][]*x509.Certificate) error {
+	return func(raw [][]byte, _ [][]*x509.Certificate) error {
+		if len(raw) == 0 {
+			return errors.New("missing server certificate")
+		}
+		chain := make([]*x509.Certificate, len(raw))
+		for i, der := range raw {
+			cert, err := x509.ParseCertificate(der)
+			if err != nil {
+				return errors.New("invalid server certificate")
+			}
+			chain[i] = cert
+		}
+		return check(chain)
+	}
+}

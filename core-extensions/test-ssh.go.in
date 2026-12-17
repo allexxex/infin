@@ -1,0 +1,73 @@
+// Independent loopback-only protocol fixture. Answers only one synthetic SSH
+// user and one direct-tcpip channel with an echo. Does not open any destination.
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"golang.org/x/crypto/ssh"
+	"io"
+	"net"
+	"os"
+	"strings"
+	"time"
+)
+
+func main() {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		panic(err)
+	}
+	var token [24]byte
+	_, _ = rand.Read(token[:])
+	secret := hex.EncodeToString(token[:])
+	server := &ssh.ServerConfig{PasswordCallback: func(m ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
+		if m.User() != "qa" || string(pass) != secret {
+			return nil, fmt.Errorf("denied")
+		}
+		return nil, nil
+	}}
+	server.AddHostKey(signer)
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	defer l.Close()
+	json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "ssh", "tag": "SSH", "server": "127.0.0.1", "server_port": l.Addr().(*net.TCPAddr).Port, "host_key": []string{strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))}, "user": "qa", "password": secret})
+	go func() { _, _ = io.Copy(io.Discard, os.Stdin); l.Close() }()
+	for {
+		client, err := l.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer client.Close()
+			client.SetDeadline(time.Now().Add(30 * time.Second))
+			conn, chs, requests, err := ssh.NewServerConn(client, server)
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			go ssh.DiscardRequests(requests)
+			for ch := range chs {
+				if ch.ChannelType() != "direct-tcpip" {
+					ch.Reject(ssh.Prohibited, "fixture")
+					continue
+				}
+				rw, req, err := ch.Accept()
+				if err != nil {
+					return
+				}
+				go ssh.DiscardRequests(req)
+				go func() { defer rw.Close(); _, _ = io.Copy(rw, rw) }()
+			}
+		}()
+	}
+}

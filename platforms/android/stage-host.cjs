@@ -10,6 +10,11 @@ const arches={
   'armeabi-v7a':['arm','armv7a-linux-androideabi']
 }
 fs.mkdirSync(work,{recursive:true})
+const wire = path.join(work,'internal','meshwire')
+fs.mkdirSync(wire,{recursive:true})
+for(const name of fs.readdirSync(path.join(src,'internal','meshwire'))){
+ if(name.endsWith('.go')&&!name.endsWith('_test.go'))fs.copyFileSync(path.join(src,'internal','meshwire',name),path.join(wire,name))
+}
 for(const name of fs.readdirSync(src)){
   if (!/^(go\.(mod|sum)|.*(?<!_test)\.go)$/.test(name)) continue
   let txt=fs.readFileSync(path.join(src,name),'utf8')
@@ -17,16 +22,37 @@ for(const name of fs.readdirSync(src)){
     if(!txt.includes('func main()')) throw Error('Recheck console entry point')
     txt=txt.replace('func main()','func unusedDesktopMain()')
   }
+  if(name==='core.go') {
+    const old='if p.cmd.Start() != nil {'
+    if(txt.split(old).length!==2)throw Error('Review Android core startup')
+    txt=txt.replace(old,'if androidLinks.start(p.cmd,p.done) != nil {')
+  }
+  if(name==='core.go' || name==='isolated_probe.go') {
+    const before='setupChild(cmd)'
+    if(txt.split(before).length!==2)throw Error('Review Android check and measurement subprocesses')
+    const flag='cmd.Env = append(cmd.Environ(), "INFIN_ANDROID_LINK=helper")'
+    // These short-lived commands have no network group to update. In
+    // particular an isolated probe owns its stdin for a single config.
+    const extra=name==='core.go' ? 'if action=="check" { '+flag+' }' : flag
+    txt=txt.replace(before,before+'\n\t'+extra)
+  }
+  if(name==='network_sample.go') {
+    const old='entries, _ := net.Interfaces()'
+    if(txt.split(old).length!==2)throw Error('Review Android network observer')
+    // Android applications get a generation via ConnectivityManager. Do not
+    // repeatedly attempt restricted netlink operations from the console.
+    txt=txt.replace(old,'var entries []net.Interface')
+  }
   if(name==='child_unix.go') {
     if(!/func setupChild\(cmd \*exec.Cmd\)\s*\{\}/.test(txt)) throw Error('Review child process lifecycle')
     txt=txt.replace(/func setupChild\(cmd \*exec.Cmd\)\s*\{\}/,'func setupChild(cmd *exec.Cmd) {cmd.SysProcAttr=&syscall.SysProcAttr{Pdeathsig:syscall.SIGKILL}}')
   }
-  if(name==='fetch.go')txt=txt.replace(/本机 DNS 返回模拟地址。[^"]+/,'系统 DNS 返回模拟地址，请改用文件导入。')
   fs.writeFileSync(path.join(work,name),txt)
 }
-fs.copyFileSync(path.join(src,'asn.bin'),path.join(work,'asn.bin'))
+for(const f of ['asn.bin','country.bin'])fs.copyFileSync(path.join(src,f),path.join(work,f))
 fs.writeFileSync(path.join(work,'infin.html'),'')
 fs.copyFileSync(path.join(__dirname,'bridge.go'),path.join(work,'android_pipe.go'))
+fs.copyFileSync(path.join(__dirname,'mobile_link.go'),path.join(work,'infin_link.go'))
 const env={...process.env,PATH:clang+path.delimiter+process.env.PATH,GOWORK:'off',GOFLAGS:'-mod=readonly',GOOS:'android',CGO_ENABLED:'1'}
 const run=(exe,args)=>cp.execFileSync(exe,args,{cwd:work,env,stdio:'inherit'})
 run('gofmt',['-w','android_pipe.go'])

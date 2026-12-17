@@ -38,6 +38,9 @@ func canMeter(m map[string]any) bool {
 }
 
 func meterAddress(node, config map[string]any) (string, []byte) {
+	if httpUsesQUIC(node) {
+		return "", nil
+	}
 	switch node["type"] {
 	case "trojan", "vless", "vmess", "http":
 	case "socks", "shadowsocks":
@@ -102,13 +105,41 @@ func meterAddress(node, config map[string]any) (string, []byte) {
 }
 
 func (p *pool) configureTelemetry(m map[string]any, nodes map[string]int, dispatchTag string) error {
-	if !canMeter(m) {
+	physical := physicalRows(m)
+	can := canMeter(m)
+	for _, e := range p.engines {
+		for _, name := range e.plan.Outbounds {
+			n := asMap(physical[nodes[name]])
+			isQUIC := httpUsesQUIC(n) || n["type"] == "hysteria2" || n["type"] == "tuic" || asMap(n["transport"])["type"] == "quic"
+			if isQUIC {
+				p.registerQUIC(name, e)
+			}
+			reason := "未采集，保留原传输和解析路径"
+			switch {
+			case n["type"] == "wireguard":
+				reason = "WireGuard 加密数据报没有外层 TCP 计数"
+			case isQUIC:
+				reason = "等待 QUIC 会话样本"
+			case !can:
+				reason = "TUN 或绑定接口由内核管理"
+			case n["network"] == "udp":
+				reason = "仅支持 UDP"
+			case n["domain_resolver"] != nil || net.ParseIP(fmt.Sprint(n["server"])) == nil:
+				reason = "由内核或自定义 DNS 解析"
+			}
+			e.telemetry[name] = reason
+		}
+	}
+	if !can {
 		return nil
 	}
 	byNode := map[string][]*engine{}
 	for _, e := range p.engines {
 		if e.plan.Type == "smart" {
 			for _, n := range e.plan.Outbounds {
+				if nodes[n] >= len(arr(m["outbounds"])) {
+					continue
+				}
 				byNode[n] = append(byNode[n], e)
 			}
 		}
@@ -142,10 +173,13 @@ func (p *pool) configureTelemetry(m map[string]any, nodes map[string]int, dispat
 		}
 		if l == nil {
 			var err error
-			l, err = localListener(0)
+			l, err = planListener(m)
 			if err != nil {
 				return err
 			}
+		}
+		for _, e := range groups {
+			e.telemetry[name] = "尚无有效计数器样本，或系统不支持"
 		}
 		user := randomToken()[:24]
 		tag := "infin-tcp-" + randomToken()[:16]

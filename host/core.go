@@ -32,13 +32,17 @@ func localListener(port int) (net.Listener, error) {
 }
 
 type configRequest struct {
+	startStopped     bool // internal guard for native atomic first launch
+	resources        *ruleStore
 	Config           map[string]any
 	Plans            []GroupPlan
 	Probe            bool
 	AllowTun         bool
 	AllowSystemProxy bool
+	HotOnly          bool `json:"-"`
 }
 type target struct {
+	hot                  routeState
 	dir, address, secret string
 	pool                 *pool
 	probe                bool
@@ -50,6 +54,9 @@ type process struct {
 	done chan struct{}
 }
 type console struct {
+	resources           ruleStore
+	onStopping          func(*process)
+	enhanced            bool
 	op                  sync.Mutex
 	mu                  sync.Mutex
 	core, version       string
@@ -88,11 +95,17 @@ func (c *console) current() *process {
 }
 func (c *console) status() map[string]any {
 	state := map[string]any{"ok": true, "available": c.version != "", "version": c.version, "running": false}
+	state["network"] = observeNetwork().Key
+	state["enhanced"] = c.enhanced
 	state["managed"] = c.managed
 	state["autoUpdate"] = c.autoUpdate
 	state["updateInfo"] = c.updateInfo
 	if p := c.current(); p != nil {
 		state["running"] = true
+		state["generation"] = p.hot.revision.Load()
+		if p.hot.notices.Load() {
+			state["ruleNotices"] = true
+		}
 		state["pid"] = p.cmd.Process.Pid
 		if p.port != 0 {
 			state["port"] = p.port
@@ -122,7 +135,9 @@ func findCore(core string) *console {
 	}
 	v := coreVersion.FindSubmatch(out)
 	if len(v) == 2 {
+		c.enhanced = bytes.Contains(out, []byte("infin telemetry v1"))
 		c.core = path
+		c.resources.core = path
 		c.version = string(v[1])
 	}
 	return c
@@ -146,6 +161,11 @@ func restricted(v any) bool {
 				// The HTTP and WS transport path is a request path, unrelated to host files.
 				switch t["type"] {
 				case "ws", "http", "httpupgrade", "quic":
+				case "https":
+					path, ok := item.(string)
+					if !ok || !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "\\\r\n") {
+						return true
+					}
 				default:
 					return true
 				}
@@ -165,7 +185,7 @@ func prepare(in configRequest) (*target, error) {
 	}
 	for k := range m {
 		switch k {
-		case "log", "experimental", "dns", "route", "inbounds", "outbounds", "ntp":
+		case "log", "experimental", "dns", "route", "inbounds", "outbounds", "endpoints", "ntp":
 		default:
 			return nil, errors.New("控制台不支持该顶层配置项")
 		}
@@ -174,6 +194,26 @@ func prepare(in configRequest) (*target, error) {
 	delete(m, "log")
 	if restricted(m) {
 		return nil, errors.New("控制台不支持外部文件与插件，请使用独立核心验证可信配置")
+	}
+	if rows, exists := m["endpoints"]; exists {
+		es, ok := rows.([]any)
+		if !ok || len(es) > 256 {
+			return nil, errors.New("应用内隧道列表无效")
+		}
+		for _, v := range es {
+			if !wireEndpoint(asMap(v)) {
+				return nil, errors.New("仅支持配置了对端的应用内 WireGuard，禁止系统接口、监听和外部文件")
+			}
+		}
+	}
+	for _, raw := range arr(m["outbounds"]) {
+		n := asMap(raw)
+		if n["type"] == "ssh" && n["host_key"] == nil {
+			return nil, errors.New("SSH 需要配置服务器公钥")
+		}
+		if n["type"] == "snell" && n["mode"] == "unsafe-raw" {
+			return nil, errors.New("Snell 不允许关闭加密")
+		}
 	}
 	var port int
 	if val, exists := m["inbounds"]; exists {
@@ -216,13 +256,18 @@ func prepare(in configRequest) (*target, error) {
 			}
 		}
 	}
-	ln, err := localListener(0)
+	ln, err := planListener(m)
 	if err != nil {
 		return nil, errors.New("无法分配内核控制端口")
 	}
 	defer ln.Close()
-	t := &target{address: ln.Addr().String(), secret: randomToken(), port: port, pool: newPool(), probe: in.Probe}
-	if err := t.pool.ruleMirror(m); err != nil {
+	t := &target{address: ln.Addr().String(), secret: "infin-v1-" + randomToken(), port: port, pool: newPool(), probe: in.Probe}
+	if err := t.hot.capture(in); err != nil {
+		t.dispose()
+		return nil, errors.New("配置快照无效")
+	}
+	addTunnelDNS(m)
+	if err := t.pool.ruleMirror(m, in.resources); err != nil {
 		t.dispose()
 		return nil, err
 	}
@@ -230,6 +275,7 @@ func prepare(in configRequest) (*target, error) {
 		t.dispose()
 		return nil, err
 	}
+	t.hot.private = len(arr(asMap(m["route"])["rules"])) - t.hot.public
 	m["experimental"] = map[string]any{"clash_api": map[string]any{"external_controller": t.address, "secret": t.secret}}
 	m["log"] = map[string]any{"level": "warn", "timestamp": true, "disabled": false}
 	data, err := json.Marshal(m)
@@ -303,6 +349,9 @@ func (c *console) stopCurrent() *target {
 	select {
 	case <-p.done:
 	default:
+		if c.onStopping != nil {
+			c.onStopping(p)
+		}
 		signalChild(p.cmd)
 		select {
 		case <-p.done:
@@ -324,6 +373,7 @@ func (c *console) stop(closeHost bool) {
 	c.stopCurrent().dispose()
 }
 func (c *console) start(t *target) bool {
+	t.hot.revision.Store(0)
 	p := &process{target: t, cmd: t.command(context.Background(), c.core, "run"), done: make(chan struct{})}
 	if p.cmd.Start() != nil {
 		return false
@@ -371,10 +421,18 @@ func (c *console) start(t *target) bool {
 				}
 				c.running = p
 				c.mu.Unlock()
-				if t.probe && t.pool != nil {
+				if t.pool != nil {
+					t.pool.monitorNetwork()
 					ctx, stop := context.WithCancel(t.pool.ctx)
 					go func() { <-p.done; stop() }()
-					t.pool.periodicProbes(ctx, 0)
+					initial := time.Duration(-1)
+					if t.probe {
+						initial = 0
+					}
+					if t.hot.enabled {
+						t.pool.monitorQUIC(ctx, t.readQUIC)
+					}
+					t.pool.periodicProbes(ctx, initial)
 				}
 				c.event("内核已启动，本地控制通道已就绪")
 				return true
@@ -383,14 +441,34 @@ func (c *console) start(t *target) bool {
 	}
 }
 func (c *console) apply(ctx context.Context, in configRequest, start bool) error {
+	return c.applyIfCurrent(ctx, in, start, 0, nil)
+}
+
+var errCoreChanged = errors.New("内核运行状态已变化，请刷新后重试")
+
+// A live import must not start a stopped core or replace a different run.
+// Keep the old target until both the replacement and the optional persistent
+// commit succeed. A saved editor record may differ from the actual old run.
+func (c *console) applyIfCurrent(ctx context.Context, in configRequest, start bool, expectedPID int, commit func() error) error {
 	c.op.Lock()
 	defer c.op.Unlock()
 	if c.closed {
 		return errors.New("控制台已退出")
 	}
+	if in.startStopped && c.current() != nil {
+		return errCoreChanged
+	}
+	var expected *process
+	if expectedPID != 0 {
+		expected = c.current()
+		if expected == nil || expected.cmd == nil || expected.cmd.Process == nil || expected.cmd.Process.Pid != expectedPID {
+			return errCoreChanged
+		}
+	}
 	if c.version == "" {
 		return errors.New("未找到可用的 sing-box，请通过 --core 指定程序路径")
 	}
+	in.resources = &c.resources
 	t, err := prepare(in)
 	if err != nil {
 		return err
@@ -407,19 +485,48 @@ func (c *console) apply(ctx context.Context, in configRequest, start bool) error
 		t.dispose()
 		return ctx.Err()
 	}
-	old := c.stopCurrent()
-	if c.start(t) {
-		old.dispose()
-		return nil
+	if expected != nil && c.current() != expected {
+		t.dispose()
+		return errCoreChanged
 	}
-	t.dispose()
-	c.event("新配置未能启动")
+	t.hot.enabled = c.enhanced
+	if expected != nil && expected.hot.compatible(&t.hot) {
+		return c.updateRules(ctx, expected, in, t, commit)
+	}
+	if in.HotOnly {
+		t.dispose()
+		return errors.New("本次变更需要手工应用，未重启内核")
+	}
+	old := c.stopCurrent()
+	if expected != nil && old == nil {
+		t.dispose()
+		return errCoreChanged
+	}
+	if c.start(t) {
+		if commit != nil {
+			if ctx.Err() != nil || c.current() == nil {
+				err = errors.New("运行或保存已中断")
+			} else {
+				err = commit()
+			}
+		}
+		if err == nil {
+			old.dispose()
+			return nil
+		}
+		c.stopCurrent().dispose()
+		c.event("新配置保存失败")
+	} else {
+		t.dispose()
+		c.event("新配置未能启动")
+		err = errors.New("启动失败")
+	}
 	if old != nil {
 		if c.start(old) {
-			return errors.New("启动失败，已恢复上一份配置")
+			return fmt.Errorf("%w，已恢复上一份配置", err)
 		}
 		old.dispose()
-		return errors.New("启动与回退均失败，请检查端口占用、内核及权限")
+		return fmt.Errorf("%w，运行回退也未完成，请检查端口占用、内核及权限", err)
 	}
 	return errors.New("启动失败，请检查端口占用、内核是否支持 Clash API 及所需权限")
 }

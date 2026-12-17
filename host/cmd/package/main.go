@@ -1,4 +1,4 @@
-// Build from host/ after go run ./cmd/build. Never include any external core.
+// Build from host/ after go run ./cmd/build. Console-only archives omit cores.
 package main
 
 import (
@@ -8,6 +8,8 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"debug/buildinfo"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -155,12 +157,19 @@ func run() error {
 	fmt.Println(filepath.Join(destination, "SHA256SUMS.txt"))
 	return nil
 }
-func main() {
-	command := run
-	if len(os.Args) == 2 && os.Args[1] == "desktop" {
-		command = desktop
+
+func execute(args []string) error {
+	if len(args) == 0 {
+		return run()
 	}
-	if err := command(); err != nil {
+	if args[0] == "desktop" {
+		return desktop(args[1:])
+	}
+	return errors.New("usage: go run ./cmd/package [desktop --help]")
+}
+
+func main() {
+	if err := execute(os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

@@ -1,8 +1,9 @@
 // Built inside the pinned sing-box source tree by build-engine.sh.
-// Only lifecycle calls and bounded Smart session commands cross gomobile.
+// Bounded commands are dispatched separately from tunnel lifecycle calls.
 package tunnel
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/netip"
@@ -12,6 +13,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
+	"github.com/sagernet/sing-box/experimental/infinquality"
 	box "github.com/sagernet/sing-box/experimental/libbox"
 )
 
@@ -23,9 +25,8 @@ var (
 	opened      atomic.Bool
 	monitor     struct {
 		sync.Mutex
-		listener               box.InterfaceUpdateListener
-		name                   string
-		index                  int32
+		listener box.InterfaceUpdateListener
+		applePath
 		expensive, constrained bool
 	}
 )
@@ -37,12 +38,13 @@ var _ box.PlatformInterface = apple{}
 
 // Start is called only after NEPacketTunnelNetworkSettings have succeeded.
 // Numeric failure codes prevent configuration fragments from reaching logs.
-func Start(folder, config, mode, smartSettings string) int32 {
+func Start(folder, config, mode, smartSettings, session string) int32 {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
-	if command != nil || !filepath.IsAbs(folder) {
+	if command != nil || !filepath.IsAbs(folder) || !measureKey.MatchString(session) {
 		return 1
 	}
+	original := config
 	config, relay, err := prepare(config, mode, smartSettings)
 	if err != nil {
 		return 3
@@ -78,8 +80,33 @@ func Start(folder, config, mode, smartSettings string) int32 {
 	}
 	command = svc
 	activePool = relay
+	if instance := svc.StartedService.Instance(); instance != nil && instance.Box() != nil {
+		if tests := bindMeasures(session, original, instance.Box().Outbound()); tests != nil {
+			monitor.Lock()
+			tests.online = monitor.name != "" && monitor.index > 0
+			activeMeasures.Store(tests)
+			monitor.Unlock()
+		}
+	}
 	if relay != nil {
+		relay.monitorNetwork()
 		relay.startNativeProbes()
+		// Read from the embedded outbound manager. No listener is opened.
+		if instance := svc.StartedService.Instance(); instance != nil && instance.Box() != nil {
+			manager := instance.Box().Outbound()
+			var quality infinquality.Collector
+			relay.monitorQUIC(relay.ctx, func(ctx context.Context) ([]quicCounters, error) {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				samples := quality.Read(manager)
+				rows := make([]quicCounters, len(samples))
+				for i, s := range samples {
+					rows[i] = quicCounters(s)
+				}
+				return rows, nil
+			})
+		}
 	}
 	return 0
 }
@@ -87,6 +114,17 @@ func Start(folder, config, mode, smartSettings string) int32 {
 // Smart dispatches a message from the containing app over PacketTunnel IPC.
 func Smart(request string) string {
 	lifecycle.Lock()
+	if request == "notices.list" || request == "notices.clear" {
+		defer lifecycle.Unlock()
+		if command != nil {
+			if instance := command.StartedService.Instance(); instance != nil && instance.Box() != nil {
+				if feed, ok := instance.Box().Router().(interface{ InfinRuleNotices(bool) string }); ok {
+					return feed.InfinRuleNotices(request == "notices.clear")
+				}
+			}
+		}
+		return ""
+	}
 	p := activePool
 	lifecycle.Unlock()
 	return smartMessage(p, request)
@@ -95,6 +133,13 @@ func Smart(request string) string {
 func Stop() {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
+	monitor.Lock()
+	monitor.applePath = applePath{index: -1, kind: "other"}
+	monitor.expensive, monitor.constrained = false, false
+	monitor.Unlock()
+	if tests := activeMeasures.Swap(nil); tests != nil {
+		tests.close()
+	}
 	if activePool != nil {
 		activePool.cancel()
 		activePool = nil
@@ -107,14 +152,29 @@ func Stop() {
 }
 
 // Network is fed by NWPathMonitor, not by enumerating another app's sockets.
-func Network(name string, index int32, expensive, constrained bool) {
+func Network(name string, index int32, kind, gateways string, expensive, constrained bool) {
+	path := networkPath(name, index, kind, gateways)
 	monitor.Lock()
-	monitor.name, monitor.index, monitor.expensive, monitor.constrained = name, index, expensive, constrained
+	if monitor.applePath != path || monitor.expensive != expensive || monitor.constrained != constrained {
+		mobileNetwork.Add(1)
+		if tests := activeMeasures.Load(); tests != nil {
+			tests.networkChanged(path.index > 0)
+		}
+	}
+	monitor.applePath, monitor.expensive, monitor.constrained = path, expensive, constrained
 	listener := monitor.listener
 	monitor.Unlock()
 	if listener != nil {
-		listener.UpdateDefaultInterface(name, index, expensive, constrained)
+		listener.UpdateDefaultInterface(path.name, path.index, expensive, constrained)
 	}
+}
+
+// Queried only by the in-process Apple adapter. An uncertain path remains
+// usable for transport but may never select a network-specific policy.
+func (apple) InfinPathAllowed(name string, index int32) bool {
+	monitor.Lock()
+	defer monitor.Unlock()
+	return monitor.applePath.matches(name, index)
 }
 
 func (apple) OpenTun(options box.TunOptions) (int32, error) {
@@ -159,6 +219,9 @@ func (s *sequence[T]) Next() T {
 }
 
 func (apple) GetInterfaces() (box.NetworkInterfaceIterator, error) {
+	monitor.Lock()
+	path := monitor.applePath
+	monitor.Unlock()
 	items, err := net.Interfaces()
 	if err != nil {
 		return nil, err
@@ -176,11 +239,14 @@ func (apple) GetInterfaces() (box.NetworkInterfaceIterator, error) {
 			}
 		}
 		kind := box.InterfaceTypeOther
-		switch {
-		case strings.HasPrefix(i.Name, "pdp_ip"):
+		medium, gateways := path.details(i.Name, int32(i.Index))
+		switch medium {
+		case "cellular":
 			kind = box.InterfaceTypeCellular
-		case strings.HasPrefix(i.Name, "en"):
+		case "wifi":
 			kind = box.InterfaceTypeWIFI
+		case "ethernet":
+			kind = box.InterfaceTypeEthernet
 		}
 		flags := int32(syscall.IFF_UP | syscall.IFF_RUNNING)
 		if i.Flags&net.FlagBroadcast != 0 {
@@ -189,7 +255,8 @@ func (apple) GetInterfaces() (box.NetworkInterfaceIterator, error) {
 		if i.Flags&net.FlagMulticast != 0 {
 			flags |= syscall.IFF_MULTICAST
 		}
-		out.items = append(out.items, &box.NetworkInterface{Index: int32(i.Index), Name: i.Name, MTU: int32(i.MTU), Type: kind, Flags: flags, Addresses: ips})
+		out.items = append(out.items, &box.NetworkInterface{Index: int32(i.Index), Name: i.Name, MTU: int32(i.MTU), Type: kind, Flags: flags, Addresses: ips,
+			Gateway: &sequence[string]{items: gateways}})
 	}
 	return out, nil
 }

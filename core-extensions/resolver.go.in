@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Internal DNS server for an explicitly accepted profile. All backing
+// resolvers are registered sing-box transports with their original TLS logic.
+package include
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"strings"
+	"time"
+
+	MD "github.com/miekg/dns"
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/dns"
+	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing/service"
+)
+
+type infinResolverOptions struct {
+	Servers   []string     `json:"servers,omitempty"`
+	Alias     string       `json:"alias,omitempty"`
+	Addresses []netip.Addr `json:"addresses,omitempty"`
+}
+type infinResolver struct {
+	dns.TransportAdapter
+	registry adapter.DNSTransportManager
+	opts     infinResolverOptions
+	servers  []adapter.DNSTransport
+}
+
+const infinResolverType = "infin-profile"
+
+func newInfinResolver(ctx context.Context, logger log.ContextLogger, tag string, o infinResolverOptions) (adapter.DNSTransport, error) {
+	if len(o.Servers) > 8 || len(o.Addresses) > 16 || (len(o.Servers) == 0) == (len(o.Addresses) == 0) {
+		return nil, errors.New("expected one set of DNS servers or addresses")
+	}
+	if o.Alias != "" {
+		if _, ok := MD.IsDomainName(o.Alias); !ok || len(o.Servers) == 0 || o.Alias == "." || len(o.Alias) > 253 || strings.ContainsAny(o.Alias, "*?\\") {
+			return nil, errors.New("invalid DNS alias")
+		}
+	}
+	for _, ip := range o.Addresses {
+		if !ip.IsValid() || ip.Zone() != "" {
+			return nil, errors.New("invalid DNS address")
+		}
+	}
+	used := map[string]bool{tag: true, "": true}
+	for _, name := range o.Servers {
+		if used[name] {
+			return nil, errors.New("duplicate DNS server reference")
+		}
+		used[name] = true
+	}
+	return &infinResolver{TransportAdapter: dns.NewTransportAdapter(infinResolverType, tag, o.Servers), registry: service.FromContext[adapter.DNSTransportManager](ctx), opts: o}, nil
+}
+func (t *infinResolver) Start(stage adapter.StartStage, scope *adapter.Scope) error {
+	if stage != adapter.StartStateStart {
+		return nil
+	}
+	var members []adapter.DNSTransport
+	for _, name := range t.opts.Servers {
+		if t.registry == nil {
+			return errors.New("DNS registry unavailable")
+		}
+		tr, ok := t.registry.Transport(name)
+		if !ok || tr.Type() == infinResolverType || tr.Type() == C.DNSTypeFakeIP {
+			return errors.New("unsupported DNS dependency")
+		}
+		members = append(members, tr)
+	}
+	t.servers = members
+	return nil
+}
+func (t *infinResolver) Reset() {}
+func (t *infinResolver) ExchangeAsync(ctx context.Context, msg *MD.Msg, cb func(*MD.Msg, error)) {
+	go func() { cb(t.Exchange(ctx, msg)) }()
+}
+func (t *infinResolver) Exchange(ctx context.Context, msg *MD.Msg) (*MD.Msg, error) {
+	if len(msg.Question) != 1 {
+		return nil, errors.New("expected a single DNS question")
+	}
+	orig := msg.Question[0]
+	if len(t.opts.Addresses) > 0 {
+		return dns.FixedResponse(msg.Id, orig, t.opts.Addresses, C.DefaultDNSTTL), nil
+	}
+	if len(t.servers) == 0 {
+		return nil, errors.New("DNS server unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	type response struct {
+		msg *MD.Msg
+		err error
+	}
+	results := make(chan response, len(t.servers))
+	alias := ""
+	if t.opts.Alias != "" {
+		alias = MD.Fqdn(t.opts.Alias)
+	}
+	// Never share the message or writable metadata between concurrent queries.
+	for _, tr := range t.servers {
+		question := msg.Copy()
+		if alias != "" {
+			question.Question[0].Name = alias
+		}
+		call, _ := adapter.ExtendContext(ctx)
+		go func() {
+			answer, err := tr.Exchange(call, question)
+			results <- response{answer, err}
+		}()
+	}
+	var negative *MD.Msg
+	var failure error
+	for range t.servers {
+		select {
+		case <-ctx.Done():
+			if negative != nil && ctx.Err() == context.DeadlineExceeded {
+				return negative, nil
+			}
+			return nil, ctx.Err()
+		case result := <-results:
+			ans := result.msg
+			if result.err != nil {
+				failure = result.err
+				continue
+			}
+			if ans == nil || len(ans.Question) != 1 {
+				continue
+			}
+			ans = ans.Copy()
+			ans.Id = msg.Id
+			if alias != "" {
+				ans.Question[0] = orig
+				if ans.Rcode == MD.RcodeSuccess && len(ans.Answer) > 0 && !strings.EqualFold(orig.Name, alias) {
+					cname := &MD.CNAME{Hdr: MD.RR_Header{Name: orig.Name, Rrtype: MD.TypeCNAME, Class: orig.Qclass, Ttl: C.DefaultDNSTTL}, Target: alias}
+					ans.Answer = append([]MD.RR{cname}, ans.Answer...)
+				}
+				ans.AuthenticatedData = false
+			}
+			if ans.Rcode == MD.RcodeSuccess && len(ans.Answer) > 0 {
+				return ans, nil
+			}
+			if negative == nil || ans.Rcode == MD.RcodeSuccess || ans.Rcode == MD.RcodeNameError && negative.Rcode != MD.RcodeSuccess {
+				negative = ans
+			}
+		}
+	}
+	if negative != nil {
+		return negative, nil
+	}
+	if failure == nil {
+		failure = errors.New("no DNS answer")
+	}
+	return nil, failure
+}

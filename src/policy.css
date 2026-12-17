@@ -74,3 +74,17 @@
  .ipol .ip-set-editor:not(:empty),.ipol .ip-clause{padding-inline:10px}
 }
 
+
+.ipol .ip-set-preview{margin:10px 0;max-height:14rem;overflow:auto;font:13px/1.8 var(--mono,monospace);overflow-wrap:anywhere;padding:10px;border:1px solid var(--line);border-radius:6px}
+.ipol .ip-condition .ip-help{margin:2px 0 0}
+.ipol .ip-clause .ip-clause{padding-inline:8px;border-left:2px solid var(--primary,var(--line))}
+@media (max-width:650px){.ipol .ip-clause .ip-clause{padding-inline:4px}}
+
+.ip-notice{margin:10px 0;padding:8px 0;grid-column:1/-1}
+.ip-notice summary{cursor:pointer;font-size:14px;font-weight:600}
+.ip-notice[open] summary{margin-bottom:10px}
+.w-notice-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid #899abb35}
+.w-notice-row strong{font-size:14px;overflow-wrap:anywhere}
+.w-notice-row small{display:block;opacity:.72;margin-top:4px}
+.w-notice-row time{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#toast{overflow-wrap:anywhere;white-space:normal;max-width:min(90vw,540px)}

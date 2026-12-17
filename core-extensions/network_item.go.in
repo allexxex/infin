@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package rule
+
+import (
+	"errors"
+	"net/netip"
+	"regexp"
+	"strings"
+
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
+)
+
+type infinNetworkItem struct {
+	nm      adapter.NetworkManager
+	kind    string
+	pattern *regexp.Regexp
+	address netip.Addr
+}
+
+func newInfinNetworkItem(nm adapter.NetworkManager, spec string) (*infinNetworkItem, error) {
+	kind, v, ok := strings.Cut(spec, ":")
+	if !ok || v == "" || len(v) > 512 || strings.ContainsAny(v, "\r\n\x00") {
+		return nil, errors.New("invalid network condition")
+	}
+	item := &infinNetworkItem{nm: nm, kind: kind}
+	switch kind {
+	case "gateway":
+		ip, e := netip.ParseAddr(v)
+		if e != nil || ip.Zone() != "" {
+			return nil, errors.New("invalid gateway")
+		}
+		item.address = ip.Unmap()
+	case "ssid", "interface", "bssid":
+		if kind == "bssid" {
+			v = strings.ToLower(v)
+		}
+		v = regexp.QuoteMeta(v)
+		v = strings.ReplaceAll(strings.ReplaceAll(v, "\\*", ".*"), "\\?", ".")
+		rx, e := regexp.Compile("^" + v + "$")
+		if e != nil {
+			return nil, e
+		}
+		item.pattern = rx
+	default:
+		return nil, errors.New("unknown network condition")
+	}
+	return item, nil
+}
+
+func (r *infinNetworkItem) String() string { return "network(" + r.kind + ")" }
+
+// Wi-Fi may remain associated after the default route moves to a wired or
+// cellular interface. Exact and wildcard rules must use the same guard.
+func infinActiveWIFI(nm adapter.NetworkManager) adapter.WIFIState {
+	if nm != nil {
+		if iface := nm.DefaultNetworkInterface(); iface != nil && iface.Type == C.InterfaceTypeWIFI {
+			return nm.WIFIState()
+		}
+	}
+	return adapter.WIFIState{}
+}
+
+func (r *infinNetworkItem) Match(_ *adapter.InboundContext) bool {
+	if r.nm == nil {
+		return false
+	}
+	if r.kind == "ssid" || r.kind == "bssid" {
+		state := infinActiveWIFI(r.nm)
+		name := state.SSID
+		if r.kind == "bssid" {
+			name = strings.ToLower(state.BSSID)
+		}
+		return name != "" && r.pattern.MatchString(name)
+	}
+	iface := r.nm.DefaultNetworkInterface()
+	if iface == nil {
+		return false
+	}
+	switch r.kind {
+	case "gateway":
+		for _, ip := range iface.Gateways {
+			if ip.Unmap() == r.address {
+				return true
+			}
+		}
+	case "interface":
+		return iface.Name != "" && r.pattern.MatchString(iface.Name)
+	}
+	return false
+}

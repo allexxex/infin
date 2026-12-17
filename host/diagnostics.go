@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -13,7 +11,7 @@ import (
 
 // Remote rule sets are fetched by the same public-only dialer as subscriptions.
 // Only the ephemeral, unguessable local URL is passed to sing-box.
-func (p *pool) ruleMirror(cfg map[string]any) error {
+func (p *pool) ruleMirror(cfg map[string]any, store *ruleStore) error {
 	sets := arr(asMap(cfg["route"])["rule_set"])
 	if len(sets) == 0 {
 		return nil
@@ -22,7 +20,7 @@ func (p *pool) ruleMirror(cfg map[string]any) error {
 		return errors.New("规则集数量超过 96")
 	}
 	mux := http.NewServeMux()
-	listener, err := localListener(0)
+	listener, err := planListener(cfg)
 	if err != nil {
 		return err
 	}
@@ -40,6 +38,11 @@ func (p *pool) ruleMirror(cfg map[string]any) error {
 		if err != nil || len(link) > 8192 || !validSubscription(u) || m["type"] != "remote" || (m["format"] != "source" && m["format"] != "binary") {
 			return errors.New("仅支持公网 HTTPS 规则集")
 		}
+		if store == nil || store.core == "" {
+			return errors.New("远程规则集缺少本机校验内核")
+		}
+		tag, _ := m["tag"].(string)
+		format, _ := m["format"].(string)
 		key := "/" + randomToken()
 		m["url"] = "http://" + listener.Addr().String() + key
 		m["http_client"] = map[string]any{"version": 1}
@@ -49,83 +52,22 @@ func (p *pool) ruleMirror(cfg map[string]any) error {
 				http.NotFound(w, r)
 				return
 			}
-			req, err := http.NewRequestWithContext(r.Context(), "GET", link, nil)
-			if err != nil {
-				w.WriteHeader(400)
-				return
-			}
-			if x := r.Header.Get("If-None-Match"); x != "" {
-				req.Header.Set("If-None-Match", x)
-			}
-			res, err := client.Do(req)
+			snap, err := store.refresh(r.Context(), client, link, format, tag)
 			if err != nil {
 				w.WriteHeader(502)
 				return
 			}
-			defer res.Body.Close()
-			if res.StatusCode == 304 {
+			etag := "\"" + snap.Status.SHA256 + "\""
+			w.Header().Set("ETag", etag)
+			w.Header().Set("Cache-Control", "no-store")
+			if r.Header.Get("If-None-Match") == etag {
 				w.WriteHeader(304)
 				return
 			}
-			if res.StatusCode != 200 || res.ContentLength > 16<<20 {
-				w.WriteHeader(502)
-				return
-			}
-			body, err := io.ReadAll(io.LimitReader(res.Body, 16<<20+1))
-			if err != nil || len(body) == 0 || len(body) > 16<<20 {
-				w.WriteHeader(502)
-				return
-			}
-			if etag := res.Header.Get("ETag"); etag != "" {
-				w.Header().Set("ETag", etag)
-			}
 			w.Header().Set("Content-Type", "application/octet-stream")
-			w.Write(body)
+			_, _ = w.Write(snap.Body)
 		})
 	}
 	go service.Serve(listener)
 	return nil
-}
-func (p *pool) bandwidth(ctx context.Context, name string) (result, error) {
-	if p.users[name] == "" {
-		return nil, badPlan
-	}
-	tr := &http.Transport{
-		DisableCompression: true, DisableKeepAlives: true, TLSHandshakeTimeout: 7 * time.Second, MaxResponseHeaderBytes: 64 << 10,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			d, err := encodeDest(addr)
-			if err != nil {
-				return nil, err
-			}
-			c, _, err := p.dial(ctx, name, 1, d)
-			return c, err
-		},
-	}
-	defer tr.CloseIdleConnections()
-	client := http.Client{Timeout: 23 * time.Second, Transport: tr, CheckRedirect: func(r *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	quit := context.AfterFunc(p.ctx, cancel)
-	defer quit()
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://speed.cloudflare.com/__down?bytes=4194304", nil)
-	req.Header.Set("Cache-Control", "no-store")
-	start := time.Now()
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, errors.New("测速站不可用")
-	}
-	return streamRate(resp.Body, start)
-}
-func streamRate(r io.Reader, start time.Time) (result, error) {
-	first := time.Since(start).Milliseconds()
-	size, err := io.Copy(io.Discard, io.LimitReader(r, 4194304))
-	elapsed := time.Since(start)
-	if err != nil || size != 4194304 || elapsed <= 0 {
-		return nil, errors.New("下载未完成")
-	}
-	return result{"ok": true, "bytes": size, "first": first, "ms": elapsed.Milliseconds(), "bps": int64(float64(size) / elapsed.Seconds())}, nil
 }

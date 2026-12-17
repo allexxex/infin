@@ -24,6 +24,9 @@ type result map[string]any
 
 func validTag(tag string) bool { return tag != "" && !strings.ContainsAny(tag, "/\\\r\n") }
 func runRouter() error {
+	if len(os.Args) > 1 && os.Args[1] == "gateway" {
+		return runRouterGatewayClient(os.Args[2:])
+	}
 	if len(os.Args) > 1 && os.Args[1] == "smart" {
 		return runSmartClient(os.Args[2:])
 	}
@@ -77,6 +80,7 @@ func runRouter() error {
 	if len(arr(asMap(cfg["route"])["rule_set"])) > 0 {
 		return errors.New("remote sets not supported on router")
 	}
+	gatewayPort := routerLoopbackPort(cfg)
 	pool := newPool()
 	defer pool.cancel()
 	if err := pool.configure(cfg, groups); err != nil {
@@ -113,6 +117,19 @@ func runRouter() error {
 	}
 	if err = cmd.Start(); err != nil {
 		return errors.New("cannot launch /usr/bin/sing-box")
+	}
+	if os.Args[1] == "run" {
+		closeGate, err := startRouterGateway(cmd, pool, gatewayPort)
+		if err != nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+			return err
+		}
+		defer closeGate()
+		pool.monitorNetwork()
+		if !probe {
+			pool.periodicProbes(pool.ctx, -1)
+		}
 	}
 	if probe && os.Args[1] == "run" {
 		pool.startNativeProbes()

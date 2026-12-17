@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package adapter
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync/atomic"
+)
+
+// Between the HTTP proxy handler and routing the only supported values are
+// the visible user agent and plain HTTP request URL. Never attach the header
+// map or the request, and never invent an HTTPS path from CONNECT or SNI.
+type InfinHTTPFields struct {
+	agent     string
+	original  string
+	alternate string
+}
+type infinHTTPKey struct{}
+type infinHTTPOnce struct {
+	atomic.Pointer[InfinHTTPFields]
+}
+
+func InfinHTTPContext(ctx context.Context, router Router, req *http.Request) context.Context {
+	gate, ok := router.(interface{ InfinHTTPEnabled() bool })
+	if !ok || !gate.InfinHTTPEnabled() {
+		return ctx
+	}
+	packet := &infinHTTPOnce{}
+	fields := infinHTTPFields(req, "")
+	packet.Store(fields)
+	return context.WithValue(ctx, infinHTTPKey{}, packet)
+}
+
+func InfinHTTPMatchContext(ctx context.Context, m *InboundContext, enabled bool) func() {
+	if packet, ok := ctx.Value(infinHTTPKey{}).(*infinHTTPOnce); ok {
+		if fields := packet.Swap(nil); enabled {
+			m.InfinHTTP = fields
+		}
+	}
+	if !enabled {
+		return func() {}
+	}
+	m.InfinHTTPWanted = true
+	return func() {
+		if fields := m.InfinHTTP; fields != nil {
+			*fields = InfinHTTPFields{}
+		}
+		m.InfinHTTP = nil
+		m.InfinHTTPWanted = false
+	}
+}
+
+func (m *InboundContext) InfinObserveHTTP(req *http.Request) {
+	// Prefer the original proxy request over any reserialized request,
+	// which may contain a synthetic User-Agent added by a transport.
+	if !m.InfinHTTPWanted || m.InfinHTTP != nil {
+		return
+	}
+	host := m.Destination.String()
+	if m.Destination.Port == 80 {
+		host = m.Destination.AddrString()
+		if m.Destination.Addr.Is6() {
+			host = "[" + host + "]"
+		}
+	}
+	m.InfinHTTP = infinHTTPFields(req, host)
+}
+
+func infinHTTPFields(req *http.Request, target string) *InfinHTTPFields {
+	data := new(InfinHTTPFields)
+	if agent := req.UserAgent(); len(agent) > 0 && len(agent) <= 4096 {
+		data.agent = strings.Clone(agent)
+	}
+	if req.Method == "CONNECT" || req.URL == nil || req.URL.User != nil || req.URL.Opaque != "" || req.URL.Scheme != "" && req.URL.Scheme != "http" {
+		return data
+	}
+	if len(req.URL.Path)+len(req.URL.RawPath)+len(req.URL.RawQuery) > 24576 {
+		return data
+	}
+	path := req.URL.RequestURI()
+	if !strings.HasPrefix(path, "/") || len(path) > 8192 {
+		return data
+	}
+	original := req.URL.Host
+	if original == "" {
+		original = target
+	}
+	if original == "" {
+		original = req.Host
+	}
+	address := func(host string) string {
+		if len(host) == 0 || len(host) > 512 || strings.ContainsAny(host, " \r\n\t/\\@#?") {
+			return ""
+		}
+		if name, port, err := net.SplitHostPort(host); err == nil && port == "80" {
+			host = name
+			if strings.Contains(name, ":") {
+				host = "[" + name + "]"
+			}
+		}
+		prefix := "http://" + host
+		parsed, err := url.Parse(prefix)
+		if err != nil || parsed.User != nil || parsed.Hostname() == "" || parsed.Host != host {
+			return ""
+		}
+		return prefix + path
+	}
+	data.original = address(original)
+	if data.original != "" && req.Host != "" && req.Host != original {
+		data.alternate = address(req.Host)
+	}
+	return data
+}
+
+func (f *InfinHTTPFields) Value(forAgent, alternate bool) string {
+	if forAgent {
+		return f.agent
+	}
+	if alternate {
+		return f.alternate
+	}
+	return f.original
+}

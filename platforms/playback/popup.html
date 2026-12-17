@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>infin 视频诊断</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img alt="" src="infin-32.png"><b>视频诊断</b><span id="phase">待开始</span></header>
+<main>
+<div class="time"><strong id="elapsed">00:00</strong><span id="hint">先播放一段视频</span></div>
+<progress max="60" value="0"></progress>
+<div id="start">
+<label for="limit">记录时长</label>
+<select id="limit"><option value="60">1 分钟</option><option value="180" selected>3 分钟</option><option value="600">10 分钟</option></select>
+<button id="record" class="main">开始记录当前页</button>
+</div>
+<div id="actions" hidden>
+<button id="stop">停止记录</button>
+<button id="save" class="main">保存报告</button>
+<button id="erase">清除</button>
+</div>
+<p id="summary" role="status"></p>
+</main>
+<footer>仅记录时间、缓冲、播放状态和帧数。留在当前网页即可，关闭此面板不影响采样。刷新或离开网页前请保存报告。</footer>
+<script src="sample.js"></script><script src="popup.js"></script></body></html>

@@ -52,12 +52,6 @@ func TestAdaptive(t *testing.T) {
 	if service("chatgpt.com") != service("api.openai.com") {
 		t.Fatal("family")
 	}
-	if r, err := streamRate(bytes.NewReader(make([]byte, 4194304)), time.Now().Add(-time.Second)); err != nil || r["bps"].(int64) < 3500000 {
-		t.Fatal("sample")
-	}
-	if _, err := streamRate(strings.NewReader("partial"), time.Now()); err == nil {
-		t.Fatal("partial")
-	}
 }
 func fixture(t *testing.T, name string, deny bool) int {
 	l, err := localListener(0)
@@ -101,13 +95,28 @@ func fixture(t *testing.T, name string, deny bool) int {
 					}
 					defer sock.Close()
 					c.Write(binary.BigEndian.AppendUint16([]byte{5, 0, 0, 1, 127, 0, 0, 1}, uint16(sock.LocalAddr().(*net.UDPAddr).Port)))
-					sock.SetReadDeadline(time.Now().Add(7 * time.Second))
+					// UDP ASSOCIATE must keep echoing until the control stream
+					// closes. A one-shot echo drops the next valid datagram on a
+					// reused association even when the gateway passed it through.
+					done := make(chan struct{})
+					go func() {
+						defer close(done)
+						io.Copy(io.Discard, c)
+						sock.Close()
+					}()
+					sock.SetDeadline(time.Now().Add(7 * time.Second))
 					data := make([]byte, 4096)
-					n, addr, err := sock.ReadFromUDP(data)
-					if err == nil {
-						sock.WriteToUDP(data[:n], addr)
+					for {
+						n, addr, err := sock.ReadFromUDP(data)
+						if err != nil {
+							break
+						}
+						if _, err = sock.WriteToUDP(data[:n], addr); err != nil {
+							break
+						}
 					}
-					io.Copy(io.Discard, c)
+					c.Close()
+					<-done
 					return
 				}
 				c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0})

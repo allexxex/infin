@@ -29,6 +29,10 @@ return view.extend({
         const addr=devices.option(form.Value,'address','设备 IPv4')
         addr.datatype='ip4addr("nomask")'
         addr.rmempty=false
+        const hw=devices.option(form.Value,'mac','静态租约 MAC（可选）')
+        hw.datatype='macaddr'
+        const lease=devices.option(form.Value,'lease','租期（秒）')
+        lease.datatype='range(600,604800)';lease.placeholder='43200'
         const target=devices.option(form.Value,'target','出站策略或节点标签')
         target.value('@rules','沿用导入的规则')
         target.value('PROXY','代理 · PROXY')
@@ -41,6 +45,10 @@ return view.extend({
         async function run(action){
             result.textContent='正在处理…'
             try{
+                if(action==='dhcp-apply'||action==='dhcp-restore'){
+                    const detail=action==='dhcp-apply'?'仅为已启用且填写 MAC 的设备增加静态租约。会重新加载现有 DHCP 服务，默认网关保持不变。':'按已保存的快照恢复原 DHCP 配置，并重新加载服务。'
+                    if(!window.confirm(detail+' 确认继续吗？')){result.textContent='已取消。';return}
+                }
                 if(action==='upload'){
                     const source=file.files[0]
                     if(!source||!source.size||source.size>2097152)throw new Error('请选择 2 MiB 以内的 JSON。')
@@ -152,6 +160,10 @@ return view.extend({
                 E('p',{},'导入会替换保存的配置。原入站和日志设置将被替换，远程规则集不可用。凭据存放在路由器上，请仅从可信的 HTTPS 管理页操作。'),
                 E('div',{},[file,btn('校验并导入','upload')]),
                 E('p',{},[btn('检查配置','check'),btn('启动或重启','restart'),btn('停止','stop'),btn('刷新状态','status')]),result
+            ]),E('div',{class:'cbi-section'},[
+                E('h3',{},'静态 DHCP 租约'),
+                E('p',{},'保存设备策略后先预览。本功能只管理当前 LAN 已启用的 dnsmasq，不新建 DHCP 服务。若要更换租约，先撤销上次应用。'),
+                btn('预览租约','dhcp-plan'),btn('应用租约','dhcp-apply'),btn('撤销租约','dhcp-restore')
             ]),smart
         ]))
     }

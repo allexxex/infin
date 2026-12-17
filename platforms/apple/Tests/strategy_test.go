@@ -198,7 +198,7 @@ func TestProfiles(t *testing.T) {
 				var m map[string]any
 				_ = json.Unmarshal([]byte(text), &m)
 				in := arr(m["inbounds"])
-				if len(in) != 2 || asMap(in[1])["listen"] != "127.0.0.1" || len(arr(asMap(in[1])["users"])) != 2 {
+				if len(in) != 2 || asMap(in[1])["tag"] != "device" || asMap(in[0])["listen"] != "127.0.0.1" || len(arr(asMap(in[0])["users"])) != 2 {
 					t.Fatal("private ingress")
 				}
 				rules := arr(asMap(m["route"])["rules"])
@@ -256,14 +256,7 @@ func TestLoopback(t *testing.T) {
 			defer p.cancel()
 			var run map[string]any
 			_ = json.Unmarshal([]byte(text), &run)
-			l, err := localListener(0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			addr := l.Addr().String()
-			port := l.Addr().(*net.TCPAddr).Port
-			l.Close()
-			arr(run["inbounds"])[0] = map[string]any{"type": "socks", "tag": "device", "listen": "127.0.0.1", "listen_port": port}
+			addr := testDevice(t, run)
 			route := asMap(run["route"])
 			route["rules"] = arr(route["rules"])[:3]
 			delete(route, "default_domain_resolver")
@@ -274,6 +267,7 @@ func TestLoopback(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+			start := time.Now()
 			var conn net.Conn
 			for i := 0; i < 80; i++ {
 				conn, err = net.DialTimeout("tcp", addr, 100*time.Millisecond)
@@ -286,18 +280,28 @@ func TestLoopback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Logf("first device accept at %s, device %s, dispatch %s, fixtures %v", time.Since(start), addr, p.dispatch, ports)
 			open := func(command byte, dst []byte) (net.Conn, []byte, error) {
 				c, err := net.DialTimeout("tcp", addr, 2*time.Second)
 				if err != nil {
 					t.Fatal(err)
 				}
 				c.SetDeadline(time.Now().Add(7 * time.Second))
-				c.Write([]byte{5, 1, 0})
-				recv(c, 2)
-				c.Write(append([]byte{5, command, 0}, dst...))
+				if _, err = c.Write([]byte{5, 1, 0}); err != nil {
+					return c, nil, fmt.Errorf("greeting: %w", err)
+				}
+				if reply, err := recv(c, 2); err != nil || !bytes.Equal(reply, []byte{5, 0}) {
+					return c, nil, fmt.Errorf("method negotiation: %v", err)
+				}
+				if _, err = c.Write(append([]byte{5, command, 0}, dst...)); err != nil {
+					return c, nil, fmt.Errorf("request: %w", err)
+				}
 				header, err := recv(c, 3)
-				if err != nil || header[1] != 0 {
-					return c, nil, badSOCKS
+				if err != nil {
+					return c, nil, fmt.Errorf("status: %w", err)
+				}
+				if header[0] != 5 || header[1] != 0 {
+					return c, nil, fmt.Errorf("connection status %d", header[1])
 				}
 				bound, _, err := readDest(c)
 				return c, bound, err
@@ -307,17 +311,25 @@ func TestLoopback(t *testing.T) {
 				c, _, err := open(1, dst)
 				defer c.Close()
 				if err != nil {
+					t.Log("open:", err)
 					return "-"
 				}
-				c.Write([]byte("local-only"))
+				if _, err = c.Write([]byte("local-only")); err != nil {
+					t.Log("write:", err)
+					return "-"
+				}
 				v, err := recv(c, 1)
 				if err != nil {
+					t.Log("read fixture:", err)
 					return "-"
 				}
 				return string(v)
 			}
-			one, two := call(), call()
-			if !tc.denyA && one != "A" || two != tc.second || tc.denyB && one != "-" {
+			one := call()
+			initial := time.Since(start)
+			two := call()
+			t.Logf("one=%s at %s, two=%s at %s", one, initial, two, time.Since(start))
+			if !tc.denyA && one != "A" || tc.denyA && !tc.denyB && one != "B" || two != tc.second || tc.denyB && one != "-" {
 				t.Fatalf("%s %s", one, two)
 			}
 			if tc.denyA {

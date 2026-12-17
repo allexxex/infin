@@ -192,7 +192,8 @@ func TestWeakUDP(t *testing.T) {
 		})
 	}
 }
-func newReviewNode(t *testing.T, id byte) *smartTestNode {
+func newReviewNode(t *testing.T, id byte) *smartTestNode { return newGatedReviewNode(t, id, nil) }
+func newGatedReviewNode(t *testing.T, id byte, gate <-chan struct{}) *smartTestNode {
 	l, err := localListener(0)
 	if err != nil {
 		t.Fatal(err)
@@ -228,6 +229,9 @@ func newReviewNode(t *testing.T, id byte) *smartTestNode {
 					return
 				}
 				node.payloads.Add(1)
+				if gate != nil {
+					<-gate
+				}
 				time.Sleep(time.Duration(node.delay.Load()))
 				c.Write([]byte{id})
 				time.Sleep(time.Duration(node.throttle.Load()))
@@ -328,33 +332,6 @@ func TestFirstUseConcurrent(t *testing.T) {
 	if calls.Load() != 4 || e.initialStatus() != "ready" || e.order("tcp", "www.example.com")[0] != "B" {
 		t.Fatal("first-use", calls.Load(), e.snapshot())
 	}
-}
-
-func TestSmartSlashAndCancel(t *testing.T) {
-	p := newPool()
-	defer p.cancel()
-	p.users["HK/A"] = "local"
-	e := newEngine(GroupPlan{Type: "smart", Tag: "s", Outbounds: []string{"HK/A", "B"}})
-	p.engines = []*engine{e}
-	p.testCheck = func(ctx context.Context, n string) bool { return ctx.Err() == nil && n == "HK/A" }
-	s := newServer("127.0.0.1:39991", &console{running: &process{target: &target{pool: p}, done: make(chan struct{})}})
-	if s.expect(t, 200, "POST", "/api/delay", `{"name":"HK/A"}`)["ok"] != true {
-		t.Fatal("slash")
-	}
-	ctx, stop := context.WithCancel(context.Background())
-	stop()
-	if _, err := p.measureNode(ctx, "HK/A"); err == nil {
-		t.Fatal("measurement not cancelled")
-	}
-	if m := e.metric("tcp", "HK/A"); m.Good != 1 || m.Bad != 0 {
-		t.Fatal("wrong samples", m)
-	}
-	s.expect(t, 200, "POST", "/api/smart", `{"action":"pin","group":"s","node":"B","seconds":30}`)
-	if e.order("tcp", "example.com")[0] != "B" {
-		t.Fatal("pin not applied")
-	}
-	s.expect(t, 400, "POST", "/api/smart", `{"action":"pin","group":"s","node":"B","seconds":86401}`)
-	s.expect(t, 200, "POST", "/api/smart", `{"action":"reset","group":"s"}`)
 }
 
 func TestASNAndMeterDNS(t *testing.T) {

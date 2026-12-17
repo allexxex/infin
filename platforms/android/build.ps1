@@ -1,6 +1,8 @@
 param(
  [string]$Work=$env:INFIN_ANDROID_QA,
  [ValidateSet('all','x86_64','arm64-v8a','armeabi-v7a','universal')] [string]$Target='all',
+ [string]$Destination,
+ [string]$EnhancedCoreDir,
  [switch]$SkipNative
 )
 $ErrorActionPreference='Stop'
@@ -8,7 +10,11 @@ $project=([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')))
 if(!$Work){$Work=Join-Path $project '../../.acceptance-infin/androidqa'}
 $Work=[IO.Path]::GetFullPath($Work)
 $env:INFIN_ANDROID_QA=$Work
-$dest=Join-Path $project 'packages/android'
+$dest=if($Destination){[IO.Path]::GetFullPath($Destination)}else{Join-Path $project 'packages/android'}
+if($EnhancedCoreDir){
+ $EnhancedCoreDir=(Resolve-Path -LiteralPath $EnhancedCoreDir).Path
+ $pins=Get-Content -LiteralPath (Join-Path $PSScriptRoot enhanced-core-sha256.json) -Raw|ConvertFrom-Json
+}
 New-Item -ItemType Directory -Path $Work,$dest -Force|Out-Null
 function Invoke-BuildTool([string]$Program,[string[]]$Arguments) {
  & $Program @Arguments
@@ -25,6 +31,7 @@ try{
  Invoke-BuildTool node @((Join-Path $PSScriptRoot stage-web.cjs))
  New-Item -ItemType Directory -Path 'res/drawable-nodpi','dex','classes' -Force |Out-Null
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot AndroidManifest.xml) -Destination AndroidManifest.xml -Force
+ Copy-Item -LiteralPath (Join-Path $PSScriptRoot PhysicalLinks.java) -Destination PhysicalLinks.java -Force
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot MainActivity.java) -Destination MainActivity.java -Force
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot TunnelService.java) -Destination TunnelService.java -Force
  if((Get-FileHash -LiteralPath 'hev.aar' -Algorithm SHA256).Hash -ne '1bbdf035cf1185bcff63a3c8396b4949cff8cf385023d3f4d16dff786902ad34'){throw "Unexpected tunnel AAR digest"}
@@ -45,7 +52,7 @@ try{
  } finally {$font.Dispose();$icon.Dispose();$graphics.Dispose();$bmp.Dispose()}
  Invoke-BuildTool "$bt/aapt2.exe" @('compile','--dir','res','-o','resources.zip')
  Invoke-BuildTool "$bt/aapt2.exe" @('link','-I',$platform,'--manifest','AndroidManifest.xml','-A','assets','-o','base.apk','resources.zip')
- Invoke-BuildTool "$java/javac.exe" @('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',$platform,'-classpath',"$bt/core-lambda-stubs.jar;hev/classes.jar",'-d','classes','MainActivity.java','TunnelService.java')
+ Invoke-BuildTool "$java/javac.exe" @('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',$platform,'-classpath',"$bt/core-lambda-stubs.jar;hev/classes.jar",'-d','classes','MainActivity.java','TunnelService.java','PhysicalLinks.java')
  Invoke-BuildTool "$java/jar.exe" @('--create','--file','classes.jar','-C','classes','.')
  Invoke-BuildTool "$java/java.exe" @('-cp',"$bt/lib/d8.jar",'com.android.tools.r8.D8','--min-api','29','--lib',$platform,'--output','dex','classes.jar','hev/classes.jar')
  $signer="$bt/lib/apksigner.jar"
@@ -68,7 +75,12 @@ try{
        Copy-Item -LiteralPath "hev/jni/$abi/libhev-socks5-tunnel.so" -Destination "$dir/libhev-socks5-tunnel.so" -Force
        $jar+=@('-C','libs',"lib/$abi/libhev-socks5-tunnel.so")
        foreach($lib in 'libinfin.so','libsingbox.so'){
-          Copy-Item -LiteralPath "native/$abi/$lib" -Destination "$dir/$lib" -Force
+          $inputFile="native/$abi/$lib"
+          if($EnhancedCoreDir -and $lib -eq 'libsingbox.so'){
+             $inputFile=Join-Path $EnhancedCoreDir "$abi/$lib"
+             if(!(Test-Path -LiteralPath $inputFile) -or (Get-FileHash -Algorithm SHA256 -LiteralPath $inputFile).Hash -ne $pins.$abi){throw "Unverified enhanced core $abi"}
+          }
+          Copy-Item -LiteralPath $inputFile -Destination "$dir/$lib" -Force
           $jar+=@('-C','libs',"lib/$abi/$lib")
        }
     }

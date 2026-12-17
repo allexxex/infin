@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package clashapi
+
+import(
+ "io"
+ "net/http"
+
+ "github.com/sagernet/sing-box/adapter"
+ "github.com/sagernet/sing-box/experimental/infinquality"
+ "github.com/sagernet/sing-box/common/trafficcontrol"
+ "github.com/sagernet/sing-box/option"
+ "github.com/sagernet/sing/common/json"
+ "github.com/go-chi/chi/v5"
+ "github.com/go-chi/render"
+)
+type infinRouteController interface{
+ InfinReplaceRules(uint64,[]option.Rule)(uint64,error)
+}
+
+func infinControl(r chi.Router,router adapter.Router,manager *trafficcontrol.Manager,outbounds adapter.OutboundManager) {
+ if listener,ok:=router.(interface{InfinRuleNotices(bool)string});ok{
+  serveNotices:=func(w http.ResponseWriter,r *http.Request){
+   w.Header().Set("Content-Type","application/json")
+   w.Header().Set("Cache-Control","no-store")
+   io.WriteString(w,listener.InfinRuleNotices(r.Method==http.MethodDelete))
+  }
+  r.Get("/infin/rule-notices",serveNotices)
+  r.Delete("/infin/rule-notices",serveNotices)
+ }
+ var quality infinquality.Collector
+ r.Get("/infin/quic",func(w http.ResponseWriter,r *http.Request){
+  render.JSON(w,r,quality.Read(outbounds))
+ })
+ r.Get("/infin/total",func(w http.ResponseWriter,r *http.Request){
+  up,down:=manager.Total()
+  render.JSON(w,r,render.M{"uploadTotal":up,"downloadTotal":down})
+ })
+ r.Get("/infin/history", func(w http.ResponseWriter,r *http.Request){
+  records:=manager.ClosedConnections()
+  rows:=make([]connectionObject,0,len(records))
+  for _,item:=range records{ rows=append(rows,connectionObject(*item)) }
+  render.JSON(w,r,render.M{"connections":rows})
+ })
+ r.Delete("/infin/history", func(w http.ResponseWriter,r *http.Request){
+  manager.Clear()
+  w.WriteHeader(http.StatusNoContent)
+ })
+ r.Post("/infin/rules",func(w http.ResponseWriter,r *http.Request){
+  if r.Header.Get("Content-Type")!="application/json" {w.WriteHeader(415);return}
+  ctrl,ok:=router.(infinRouteController)
+  if !ok {w.WriteHeader(501);return}
+  var body struct{ Expected *uint64; Rules []option.Rule }
+  raw,err:=io.ReadAll(http.MaxBytesReader(w,r.Body,8<<20))
+  if err!=nil || json.Unmarshal(raw,&body)!=nil || body.Expected==nil || body.Rules==nil || r.Context().Err()!=nil {w.WriteHeader(400);return}
+  generation,err:=ctrl.InfinReplaceRules(*body.Expected,body.Rules)
+  if err!=nil{w.WriteHeader(409);return}
+  render.JSON(w,r,render.M{"generation":generation})
+ })
+}

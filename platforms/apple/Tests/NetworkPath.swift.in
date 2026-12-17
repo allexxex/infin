@@ -1,0 +1,75 @@
+// Exercise the provider's actual path callback with deterministic, synthetic
+// events. No entitlement, interface enumeration or OS route changes required.
+import Foundation
+
+struct Port {
+    enum Kind { case loopback, wifi, cellular, wiredEthernet, other }
+    let type: Kind
+    let name: String
+    let index: Int
+}
+struct Address { let rawValue: Data; let interface: Port? }
+enum Host { case ipv4(Address), ipv6(Address), name(String) }
+enum Endpoint { case hostPort(Host, Int), service }
+struct NWPath {
+    enum Status { case satisfied, unsatisfied }
+    let status: Status
+    let availableInterfaces: [Port]
+    let types: [Port.Kind]
+    let gateways: [Endpoint]
+    let isConstrained = false
+    let isExpensive = false
+    func usesInterfaceType(_ type: Port.Kind) -> Bool { types.contains(type) }
+}
+
+var result: [String] = []
+func TunnelNetwork(_ name: String, _ index: Int32, _ kind: String, _ gateways: String, _ expensive: Bool, _ constrained: Bool) {
+    result = [name, String(index), kind, gateways]
+}
+struct Provider {
+    // REPORT_PATH
+    func emit(_ path: NWPath) { reportPath(path) }
+}
+
+@main struct Tests {
+    static func main() {
+        let a = Port(type: .wifi, name: "en0", index: 4)
+        let b = Port(type: .wifi, name: "en2", index: 9)
+        let vpn = Port(type: .other, name: "utun8", index: 14)
+        let mobile = Port(type: .cellular, name: "pdp_ip0", index: 11)
+        let wired = Port(type: .wiredEthernet, name: "en0", index: 1)
+        let reused = Port(type: .other, name: "utun2", index: 4)
+        let offline = ["", "-1", "other", ""]
+        let home = ["en0", "4", "wifi", "c0000201"]
+        let provider = Provider()
+        func ip(_ bytes: [UInt8], _ port: Port?) -> Endpoint {
+            let address = Address(rawValue: Data(bytes), interface: port)
+            return .hostPort(bytes.count == 4 ? .ipv4(address) : .ipv6(address), 0)
+        }
+        let router = ip([192, 0, 2, 1], a)
+        let unknown = ip([172, 19, 0, 2], nil)
+        let other = ip([198, 51, 100, 1], b)
+        func check(_ interfaces: [Port], _ gateways: [Endpoint], _ expected: [String],
+                   types: [Port.Kind]? = nil, up: Bool = true, line: UInt = #line) {
+            result = []
+            provider.emit(NWPath(status: up ? .satisfied : .unsatisfied, availableInterfaces: interfaces,
+                                 types: types ?? interfaces.map(\.type), gateways: gateways))
+            precondition(result == expected, "Unexpected path at line \(line)")
+        }
+        check([vpn, a], [router, ip([172, 19, 0, 2], vpn), unknown], home)
+        check([vpn, b, a], [router, router], home)
+        check([a, b, vpn], [router, other], ["en0", "4", "unconfirmed", ""])
+        check([b, a], [unknown], ["en2", "9", "unconfirmed", ""])
+        check([a], [ip([192, 0, 2, 1], nil)], home)
+        check([a], [ip([172, 19, 0, 2], reused)], ["en0", "4", "wifi", ""])
+        check([vpn, a], [unknown], ["en0", "4", "wifi", ""])
+        check([vpn, a, mobile], [router], ["pdp_ip0", "11", "cellular", ""], types: [.other, .cellular])
+        check([vpn], [ip([172, 19, 0, 2], vpn)], offline)
+        check([vpn, a], [router], offline, up: false)
+        check([a, b], [other], ["en2", "9", "wifi", "c6336401"])
+        let local = ip([254, 128] + Array(repeating: 0, count: 13) + [1], wired)
+        check([wired], [local, .service, .hostPort(.name("ignored.invalid"), 0)],
+              ["en0", "1", "ethernet", "fe800000000000000000000000000001"])
+        print("Apple physical interface, VPN filtering and path handoff passed")
+    }
+}

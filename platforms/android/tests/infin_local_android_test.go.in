@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//go:build android
+
+package route
+
+import (
+	"io"
+	"net"
+	"testing"
+	"time"
+)
+
+type handoffWrapped struct{ net.Conn }
+
+func handoffPair(t *testing.T, network, listen string, localIP net.IP) (*net.TCPConn, *net.TCPConn) {
+	t.Helper()
+	l, err := net.ListenTCP(network, &net.TCPAddr{IP: net.ParseIP(listen)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	d := net.Dialer{Timeout: 4 * time.Second}
+	if localIP != nil {
+		d.LocalAddr = &net.TCPAddr{IP: localIP}
+	}
+	c, err := d.Dial(network, l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	l.SetDeadline(time.Now().Add(4 * time.Second))
+	p, err := l.AcceptTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { p.Close() })
+	return c.(*net.TCPConn), p
+}
+
+func TestInfinAndroidLocalLifetime(t *testing.T) {
+	for _, tt := range []struct{ network, ip string }{{"tcp4", "127.0.0.1"}, {"tcp4", "127.0.0.2"}, {"tcp6", "::1"}} {
+		t.Run(tt.ip, func(t *testing.T) {
+			c, p := handoffPair(t, tt.network, tt.ip, nil)
+			m := new(ConnectionManager)
+			tcp := m.TrackConn(c)
+			defer tcp.Close()
+			udp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			packet := m.TrackPacketConn(udp)
+			defer packet.Close()
+			if m.Count() != 2 || !infinLocalTCP(c) || infinLocalTCP(udp) || infinLocalTCP(&handoffWrapped{c}) {
+				t.Fatal("unexpected eligibility")
+			}
+			for i := byte(1); i <= 4; i++ {
+				m.infinCloseTracked(true)
+				if m.Count() != 1 {
+					t.Fatal("retained wrong number of tracked connections")
+				}
+				if err := udp.SetWriteDeadline(time.Now()); err == nil {
+					t.Fatal("UDP left open")
+				}
+				p.SetReadDeadline(time.Now().Add(time.Second))
+				if _, err := tcp.Write([]byte{i}); err != nil {
+					t.Fatal(err)
+				}
+				var b [1]byte
+				if _, err := io.ReadFull(p, b[:]); err != nil || b[0] != i {
+					t.Fatal("wrong or replayed bytes")
+				}
+			}
+			m.CloseAll()
+			if m.Count() != 0 || infinLocalTCP(c) {
+				t.Fatal("shutdown did not release connection")
+			}
+			if _, err := tcp.Write([]byte("closed")); err == nil {
+				t.Fatal("still open")
+			}
+			if _, err := p.Read(make([]byte, 1)); err != io.EOF {
+				t.Fatalf("expected EOF, got %v", err)
+			}
+		})
+	}
+}
+func TestInfinAndroidHalfClosed(t *testing.T) {
+	c, _ := handoffPair(t, "tcp4", "127.0.0.1", nil)
+	m := new(ConnectionManager)
+	x := m.TrackConn(c)
+	defer x.Close()
+	if err := c.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	if infinLocalTCP(c) {
+		t.Fatal("half-closed connection unexpectedly retained")
+	}
+	m.infinCloseTracked(true)
+	if m.Count() != 0 {
+		t.Fatal("stale entry")
+	}
+}
+func TestInfinAndroidNonLoopback(t *testing.T) {
+	// Both peers remain inside the same guest and the only listener is loopback.
+	// Bind a socket to the guest's own non-loopback source address.
+	ifi, err := net.InterfaceByName("eth0")
+	if err != nil {
+		t.Skip("no isolated Ethernet interface")
+	}
+	addrs, err := ifi.Addrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var src net.IP
+	for _, a := range addrs {
+		ip, _, e := net.ParseCIDR(a.String())
+		if e == nil && ip.To4() != nil && !ip.IsLoopback() {
+			src = ip
+			break
+		}
+	}
+	if src == nil {
+		t.Skip("no guest LAN source address")
+	}
+	c, p := handoffPair(t, "tcp4", "127.0.0.1", src)
+	if infinLocalTCP(c) || infinLocalTCP(p) {
+		t.Fatal("non-loopback endpoint incorrectly eligible")
+	}
+	m := new(ConnectionManager)
+	x := m.TrackConn(c)
+	defer x.Close()
+	y := m.TrackConn(p)
+	defer y.Close()
+	m.infinCloseTracked(true)
+	if m.Count() != 0 {
+		t.Fatal("stale external entry")
+	}
+}

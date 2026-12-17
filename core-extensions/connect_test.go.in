@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package http
+
+import (
+	"bytes"
+	"context"
+	stdtls "crypto/tls"
+	"encoding/base64"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"net"
+	stdhttp "net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/sagernet/quic-go/http3"
+	"github.com/sagernet/quic-go/quicvarint"
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/json/badoption"
+	"github.com/sagernet/sing/common/logger"
+	M "github.com/sagernet/sing/common/metadata"
+	N "github.com/sagernet/sing/common/network"
+)
+
+type localCONNECT struct {
+	mux                        sync.Mutex
+	remote                     map[string]int
+	refused, dropCaps, blocked atomic.Bool
+	h3                         bool
+	fail                       atomic.Int32
+	entered                    chan struct{}
+}
+
+// No forwarding. Both servers only echo the client's test bytes, and all
+// destinations are examples on IANA's documentation ranges.
+func (s *localCONNECT) ServeHTTP(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if r.Method != "CONNECT" || r.Header.Get("Proxy-Authorization") != "Basic "+base64.StdEncoding.EncodeToString([]byte("trial:only-test")) || r.Header.Get("X-Example") != "unit" || r.Header.Get("User-Agent") == "" {
+		s.fail.Add(1)
+		w.WriteHeader(400)
+		return
+	}
+	if s.refused.Load() {
+		w.WriteHeader(407)
+		return
+	}
+	if s.blocked.Load() {
+		select {
+		case s.entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-time.After(6 * time.Second):
+		}
+		return
+	}
+	s.mux.Lock()
+	s.remote[r.RemoteAddr]++
+	s.mux.Unlock()
+	udp := r.Header.Get("Capsule-Protocol") == "?1"
+	if udp {
+		if r.Header.Get(":protocol") != "connect-udp" && r.Proto != "connect-udp" || !strings.HasPrefix(r.URL.Path, "/.well-known/masque/udp/") || !strings.HasSuffix(r.URL.Path, "/5353/") {
+			s.fail.Add(1)
+			w.WriteHeader(400)
+			return
+		}
+		if !s.dropCaps.Load() {
+			w.Header().Set("Capsule-Protocol", "?1")
+		}
+	} else if r.Host != "test.example.invalid:443" {
+		s.fail.Add(1)
+		w.WriteHeader(403)
+		return
+	}
+	w.WriteHeader(200)
+	w.(stdhttp.Flusher).Flush()
+	if s.dropCaps.Load() && udp {
+		return
+	}
+	if udp && s.h3 {
+		stream := w.(http3.HTTPStreamer).HTTPStream()
+		defer stream.Close()
+		for {
+			ctx, stop := context.WithTimeout(r.Context(), 3*time.Second)
+			packet, err := stream.ReceiveDatagram(ctx)
+			stop()
+			if err != nil {
+				return
+			}
+			if len(packet) < 1 || packet[0] != 0 {
+				s.fail.Add(1)
+				return
+			}
+			if stream.SendDatagram([]byte{2, 1}) != nil || stream.SendDatagram(packet) != nil {
+				return
+			}
+		}
+	}
+	if udp {
+		reader := quicvarint.NewReader(r.Body)
+		for {
+			kind, err := quicvarint.Read(reader)
+			if err != nil {
+				return
+			}
+			length, err := quicvarint.Read(reader)
+			if err != nil || kind != 0 || length > 65508 || length < 1 {
+				s.fail.Add(1)
+				return
+			}
+			v := make([]byte, length)
+			if _, err := io.ReadFull(reader, v); err != nil {
+				return
+			}
+			if v[0] != 0 {
+				s.fail.Add(1)
+				return
+			}
+			// Unknown capsule and a reserved context must be ignored, then
+			// the payload follows. Split header/data across response writes.
+			w.Write([]byte{43, 1, 1, 0, 2, 2, 7})
+			w.Write(quicvarint.Append([]byte{0}, length))
+			w.(stdhttp.Flusher).Flush()
+			if _, err := w.Write(v); err != nil {
+				return
+			}
+			w.(stdhttp.Flusher).Flush()
+		}
+	}
+	buf := make([]byte, 16384)
+	for {
+		n, err := r.Body.Read(buf)
+		if n != 0 {
+			if _, e := w.Write(buf[:n]); e != nil {
+				return
+			}
+			w.(stdhttp.Flusher).Flush()
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (s *localCONNECT) peers() int { s.mux.Lock(); defer s.mux.Unlock(); return len(s.remote) }
+
+func setupLocalCONNECT(t *testing.T, mode string, udp bool, limit int, advertise bool) (*infinConnect, *localCONNECT) {
+	t.Helper()
+	handler := &localCONNECT{remote: map[string]int{}, h3: mode == "masque" || mode == "trust-h3", entered: make(chan struct{}, 1)}
+	peer := httptest.NewUnstartedServer(handler)
+	peer.EnableHTTP2 = true
+	peer.StartTLS()
+	t.Cleanup(peer.Close)
+	address := peer.Listener.Addr().(*net.TCPAddr).Port
+	if handler.h3 {
+		socket, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		address = socket.LocalAddr().(*net.UDPAddr).Port
+		h3 := &http3.Server{TLSConfig: &stdtls.Config{Certificates: peer.TLS.Certificates, NextProtos: []string{"h3"}}, Handler: handler, EnableDatagrams: advertise}
+		closing := make(chan struct{})
+		go func() { defer close(closing); _ = h3.Serve(socket) }()
+		t.Cleanup(func() { h3.Close(); socket.Close(); <-closing })
+	}
+	var opt option.HTTPOutboundOptions
+	opt.Server = "127.0.0.1"
+	opt.ServerPort = uint16(address)
+	opt.Username = "trial"
+	opt.Password = "only-test"
+	opt.InfinConnect = mode
+	opt.InfinUDP = udp
+	opt.InfinStreams = limit
+	opt.TLS = &option.OutboundTLSOptions{Enabled: true, ServerName: "example.com", Certificate: []string{string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: peer.Certificate().Raw}))}}
+	opt.Headers = badoption.HTTPHeader{"X-Example": []string{"unit"}}
+	adapter, err := newInfinConnect(t.Context(), "test", logger.NOP(), opt, N.SystemDialer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := adapter.(*infinConnect)
+	t.Cleanup(func() { h.reset(true, false) })
+	return h, handler
+}
+
+func testConnectEcho(c net.Conn, v byte) error {
+	if err := c.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		return err
+	}
+	text := bytes.Repeat([]byte{v}, 65537)
+	if _, err := c.Write(text); err != nil {
+		return err
+	}
+	buf := make([]byte, len(text))
+	if _, err := io.ReadFull(c, buf); err != nil {
+		return err
+	}
+	if !bytes.Equal(text, buf) {
+		return fmt.Errorf("content mismatch")
+	}
+	return nil
+}
+
+func TestInfinConnectLocal(t *testing.T) {
+	for _, mode := range []string{"h2", "trust-h2", "masque", "trust-h3"} {
+		t.Run(mode, func(t *testing.T) {
+			h, s := setupLocalCONNECT(t, mode, false, 2, true)
+			target := M.ParseSocksaddr("test.example.invalid:443")
+			dial := func() net.Conn {
+				t.Helper()
+				ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+				defer stop()
+				c, err := h.DialContext(ctx, "tcp", target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { c.Close() })
+				return c
+			}
+			a, b := dial(), dial()
+			if s.peers() != 1 {
+				t.Fatal("second stream redialed a new session")
+			}
+			c := dial()
+			if s.peers() != 2 {
+				t.Fatal("stream limit not enforced")
+			}
+			for i, conn := range []net.Conn{a, b, c} {
+				if err := testConnectEcho(conn, byte(i)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a.Close()
+			if err := testConnectEcho(b, 48); err != nil {
+				t.Fatal("sibling interrupted", err)
+			}
+			s.refused.Store(true)
+			if conn, err := h.DialContext(t.Context(), "tcp", target); err == nil || !strings.Contains(err.Error(), "407") {
+				if conn != nil {
+					conn.Close()
+				}
+				t.Fatal("expected HTTP 407", err)
+			}
+			s.refused.Store(false)
+			if err := testConnectEcho(b, 99); err != nil {
+				t.Fatal("auth error broke sibling", err)
+			}
+			if _, err := h.ListenPacket(t.Context(), target); err == nil {
+				t.Fatal("unexpected UDP")
+			}
+			if s.fail.Load() != 0 {
+				t.Fatal("wire protocol mismatch")
+			}
+			b.Close()
+			c.Close()
+			h.CloseIdleConnections()
+			if err := testConnectEcho(dial(), 100); err != nil {
+				t.Fatal(err)
+			}
+			if s.peers() != 3 {
+				t.Fatal("failed to reopen")
+			}
+		})
+	}
+}
+
+func TestInfinConnectUDP(t *testing.T) {
+	for _, mode := range []string{"h2", "masque"} {
+		t.Run(mode, func(t *testing.T) {
+			h, server := setupLocalCONNECT(t, mode, true, 8, true)
+			for _, addr := range []string{"192.0.2.19:5353", "[2001:db8::3]:5353", "dns.example.invalid:5353"} {
+				dst := M.ParseSocksaddr(addr)
+				sock, err := h.ListenPacket(t.Context(), dst)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer sock.Close()
+				sock.SetDeadline(time.Now().Add(4 * time.Second))
+				if _, err = sock.WriteTo([]byte("abc"), net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.18:5353"))); err == nil {
+					t.Fatal("wrong destination accepted")
+				}
+				for _, n := range []int{0, 1, 63, 280, 1033} {
+					data := bytes.Repeat([]byte{byte(n)}, n)
+					if _, err = sock.WriteTo(data, dst); err != nil {
+						t.Fatal(err)
+					}
+					reply := make([]byte, 2048)
+					nr, src, err := sock.ReadFrom(reply)
+					if err != nil || !bytes.Equal(reply[:nr], data) || src.String() != addr {
+						t.Fatalf("echo len=%d read=%d err=%v", n, nr, err)
+					}
+				}
+				sock.Close()
+			}
+			if server.fail.Load() != 0 || server.peers() != 1 {
+				t.Fatal("capsule/context or reuse")
+			}
+			server.dropCaps.Store(true)
+			if conn, err := h.ListenPacket(t.Context(), M.ParseSocksaddr("192.0.2.1:5353")); err == nil {
+				conn.Close()
+				t.Fatal("missing capsule protocol accepted")
+			}
+		})
+	}
+}
+
+func TestInfinConnectNoDatagrams(t *testing.T) {
+	h, _ := setupLocalCONNECT(t, "masque", true, 0, false)
+	if conn, err := h.ListenPacket(t.Context(), M.ParseSocksaddr("192.0.2.1:5353")); err == nil {
+		conn.Close()
+		t.Fatal("negotiated without datagrams")
+	}
+}
+
+func TestInfinConnectCancel(t *testing.T) {
+	for _, mode := range []string{"h2", "masque"} {
+		t.Run(mode, func(t *testing.T) {
+			h, s := setupLocalCONNECT(t, mode, false, 2, true)
+			dst := M.ParseSocksaddr("test.example.invalid:443")
+			s.blocked.Store(true)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				c, err := h.DialContext(ctx, "tcp", dst)
+				if c != nil {
+					c.Close()
+				}
+				done <- err
+			}()
+			select {
+			case <-s.entered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("missing blocked request")
+			}
+			cancel()
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Fatal("cancel ignored")
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("cancel blocked")
+			}
+			s.blocked.Store(false)
+			c, err := h.DialContext(t.Context(), "tcp", dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = testConnectEcho(c, 88); err != nil {
+				t.Fatal(err)
+			}
+			h.InterfaceUpdated(t.Context())
+			c.SetDeadline(time.Now().Add(2 * time.Second))
+			if _, err = c.Read(make([]byte, 1)); err == nil {
+				t.Fatal("stream survived interface reset")
+			}
+			c.Close()
+		})
+	}
+}

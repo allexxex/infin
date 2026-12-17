@@ -31,7 +31,7 @@ if(require.main===module){
   }
   visit('')
   const native=`Package: infin-router
-Version: 0.1.0-3
+Version: 0.2.1-1
 Architecture: all
 Depends: ucode, ucode-mod-fs, ucode-mod-uci, jsonfilter
 Section: net
@@ -47,13 +47,16 @@ rm -f /tmp/luci-indexcache*
 exit 0
 `,493],['./prerm',`#!/bin/sh
 [ -n "$IPKG_INSTROOT" ] && exit 0
+if [ "$1" = remove ] && [ -f /etc/infin-router/dhcp.before ]; then
+  echo 'Run infin-router dhcp-restore before removing the reservation manager' >&2; exit 1
+fi
 /etc/init.d/infin-router stop
 /etc/init.d/infin-router disable
 exit 0
 `,493]]
   const pack=rows=>zlib.gzipSync(tar(rows),{level:9})
   const ipk=pack([['./debian-binary','2.0\n'],['./control.tar.gz',pack(control)],['./data.tar.gz',pack(files)]])
-  const target='../../packages/openwrt/',file='infin-router_0.1.0-3_all.ipk'
+  const target='../../packages/openwrt/',file='infin-router_0.2.1-1_all.ipk'
   fs.mkdirSync(target,{recursive:true})
   fs.writeFileSync(target+file,ipk)
   const sums=[sha(ipk)+'  '+file]
@@ -69,7 +72,9 @@ exit 0
     if(executable.readUInt32BE()!==0x7f454c46||executable.readUInt16LE(18)!==expected[arch])throw Error('Invalid ELF for '+arch)
     const guide=fs.readFileSync('README.md','utf8').replace(/\r\n/g,'\n')
       .replace('[packages/openwrt](../../packages/openwrt/)','发布包目录')
-    const archive=pack([[app,executable,493],['README.md',guide],['luci.png',fs.readFileSync('luci.png')]])
+      .replace('../../docs/OpenWrt设备接入.md','OpenWrt-gateway.md')
+    const gatewayGuide=fs.readFileSync('../../docs/OpenWrt设备接入.md','utf8').replace(/\r\n/g,'\n')
+    const archive=pack([[app,executable,493],['README.md',guide],['OpenWrt-gateway.md',gatewayGuide],['luci.png',fs.readFileSync('luci.png')]])
     const name=app+'-linux-'+arch+'.tar.gz'
     fs.writeFileSync(target+name,archive)
     sums.push(sha(archive)+'  '+name)

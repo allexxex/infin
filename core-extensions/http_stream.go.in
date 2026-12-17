@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package http
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	stdhttp "net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	quic "github.com/sagernet/quic-go"
+	"github.com/sagernet/quic-go/http3"
+	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing/common/bufio/deadline"
+	M "github.com/sagernet/sing/common/metadata"
+)
+
+// Only the CONNECT handshake is bounded by the dialer's context. Once it
+// succeeds, cancelling the dial must not tear down the new connection.
+func (h *infinConnect) connect(ctx context.Context, dst M.Socksaddr, udp bool) (*infinStream, error) {
+	if !dst.IsValid() || dst.Port == 0 || strings.ContainsAny(dst.AddrString(), "@/\\\t\r\n #?") {
+		return nil, os.ErrInvalid
+	}
+	ctx, md := adapter.ExtendContext(ctx)
+	md.Outbound = h.Tag()
+	md.Destination = dst
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	p, err := h.take(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stream := &infinStream{owner: h, peer: p, dst: dst}
+	req := &stdhttp.Request{
+		Method: stdhttp.MethodConnect, Host: dst.String(),
+		URL:    &url.URL{Scheme: "https", Host: dst.String()},
+		Header: h.headers.Clone(),
+	}
+	if udp {
+		req.Host = h.server.String()
+		host := dst.AddrString()
+		suffix := "/" + strconv.Itoa(int(dst.Port)) + "/"
+		const prefix = "/.well-known/masque/udp/"
+		req.URL = &url.URL{Scheme: "https", Host: req.Host, Path: prefix + host + suffix,
+			RawPath: prefix + strings.ReplaceAll(url.PathEscape(host), ":", "%3A") + suffix}
+		req.Header.Set("Capsule-Protocol", "?1")
+		if p.h3 != nil {
+			req.Proto = "connect-udp"
+		} else {
+			req.Header.Set(":protocol", "connect-udp")
+		}
+	}
+	var response *stdhttp.Response
+	if p.h3 != nil {
+		stream.h3, err = p.h3.OpenRequestStream(ctx)
+		if err == nil {
+			stop := context.AfterFunc(ctx, stream.resetH3)
+			if err = stream.h3.SendRequestHeader(req); err == nil {
+				response, err = stream.h3.ReadResponse()
+			}
+			if !stop() && err == nil {
+				err = ctx.Err()
+			}
+		}
+	} else {
+		var reqCtx context.Context
+		reqCtx, stream.cancel = context.WithCancel(context.Background())
+		var source net.Conn
+		source, stream.send = net.Pipe()
+		req.Body = source
+		req.ContentLength = -1
+		stop := context.AfterFunc(ctx, stream.cancel)
+		response, err = p.h2.RoundTrip(req.WithContext(reqCtx))
+		if !stop() && err == nil {
+			err = ctx.Err()
+		}
+		if response != nil {
+			stream.receive = response.Body
+			stream.reader = deadline.NewReader(&infinReadBody{Reader: stream.receive})
+		}
+		if err != nil {
+			source.Close()
+		}
+	}
+	if err == nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	if err == nil && (response == nil || response.StatusCode < 200 || response.StatusCode >= 300) {
+		if response != nil {
+			err = fmt.Errorf("CONNECT proxy returned HTTP %d", response.StatusCode)
+		} else {
+			err = errors.New("missing CONNECT response")
+		}
+	}
+	if err == nil && udp && strings.TrimSpace(response.Header.Get("Capsule-Protocol")) != "?1" {
+		err = errors.New("CONNECT-UDP proxy refused capsule protocol")
+	}
+	if err != nil {
+		stream.Close()
+		return nil, err
+	}
+	return stream, nil
+}
+
+// The deadline reader supplies interruptible reads without setting any
+// deadline on the underlying multiplexed session.
+type infinReadBody struct{ io.Reader }
+
+func (*infinReadBody) SetReadDeadline(time.Time) error { return os.ErrInvalid }
+
+type infinStream struct {
+	owner   *infinConnect
+	peer    *infinPeer
+	dst     M.Socksaddr
+	h3      *http3.RequestStream
+	reader  deadline.Reader
+	receive io.ReadCloser
+	send    net.Conn
+	cancel  context.CancelFunc
+	once    sync.Once
+}
+
+func (s *infinStream) Read(b []byte) (int, error) {
+	if s.h3 != nil {
+		return s.h3.Read(b)
+	}
+	return s.reader.Read(b)
+}
+func (s *infinStream) Write(b []byte) (int, error) {
+	if s.h3 != nil {
+		return s.h3.Write(b)
+	}
+	return s.send.Write(b)
+}
+func (s *infinStream) LocalAddr() net.Addr  { return s.peer.wire.LocalAddr() }
+func (s *infinStream) RemoteAddr() net.Addr { return s.dst }
+func (s *infinStream) SetReadDeadline(t time.Time) error {
+	if s.h3 != nil {
+		return s.h3.SetReadDeadline(t)
+	}
+	return s.reader.SetReadDeadline(t)
+}
+func (s *infinStream) SetWriteDeadline(t time.Time) error {
+	if s.h3 != nil {
+		return s.h3.SetWriteDeadline(t)
+	}
+	return s.send.SetWriteDeadline(t)
+}
+func (s *infinStream) SetDeadline(t time.Time) error {
+	if err := s.SetReadDeadline(t); err != nil {
+		return err
+	}
+	return s.SetWriteDeadline(t)
+}
+func (s *infinStream) resetH3() {
+	const code = quic.StreamErrorCode(http3.ErrCodeRequestCanceled)
+	s.h3.CancelRead(code)
+	s.h3.CancelWrite(code)
+}
+func (s *infinStream) CloseWrite() error {
+	if s.h3 != nil {
+		return s.h3.Close()
+	}
+	return s.send.Close()
+}
+func (s *infinStream) Close() error {
+	s.once.Do(func() {
+		if s.h3 != nil {
+			s.resetH3()
+		}
+		if s.cancel != nil {
+			s.cancel()
+		}
+		if s.send != nil {
+			s.send.Close()
+		}
+		if s.receive != nil {
+			s.receive.Close()
+		}
+		s.owner.put(s.peer)
+	})
+	return nil
+}

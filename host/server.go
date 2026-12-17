@@ -14,15 +14,17 @@ import (
 	"io"
 	"log"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"regexp"
 	"runtime"
-	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -31,14 +33,25 @@ import (
 var page []byte
 
 type server struct {
-	host  string
-	token string
-	core  *console
-	jobs  chan struct{}
+	versions   result
+	lab        labController
+	gateway    lanGateway
+	mesh       meshController
+	httpsDebug httpsDebugController
+	usage      usageLedger
+	resolver   subscriptionResolver
+	desktop    bool
+	native     nativeDesktop
+	host       string
+	token      string
+	core       *console
+	jobs       chan struct{}
+	probeMu    sync.Mutex
+	probeCtrl  probeControl
 }
 
 func newServer(host string, c *console) *server {
-	return &server{host: host, token: randomToken(), core: c, jobs: make(chan struct{}, 8)}
+	return &server{versions: installedVersions(c), host: host, token: randomToken(), core: c, jobs: make(chan struct{}, 8), resolver: defaultSubscriptionResolver()}
 }
 
 type result map[string]any
@@ -80,7 +93,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'")
-	if r.Host != s.host || r.URL.IsAbs() || r.URL.RawPath != "" || r.URL.RawQuery != "" {
+	desktopPage := s.desktop && r.Method == http.MethodGet && r.URL.Path == "/" && r.URL.RawQuery == "desktop=1"
+	if r.Host != s.host || r.URL.IsAbs() || r.URL.RawPath != "" || (r.URL.RawQuery != "" && !desktopPage) {
 		fail(w, 400, "请求来源或路径无效")
 		return
 	}
@@ -105,8 +119,51 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c := s.core
 	action := r.Method + " " + r.URL.Path
 	switch action {
+	case "GET /api/mesh", "POST /api/mesh":
+		s.serveMesh(w, r)
+		return
+	case "GET /api/https-debug", "POST /api/https-debug":
+		s.serveHTTPSDebug(w, r)
+		return
+	case "GET /api/lab", "POST /api/lab":
+		s.serveLab(w, r)
+		return
+	case "GET /api/gateway", "POST /api/gateway":
+		s.serveGateway(w, r)
+		return
+	case "POST /api/http-match":
+		serveHTTPTrace(w, r)
+		return
+	case "POST /api/address-info":
+		var query struct{ IP string }
+		if !decode(w, r, &query) {
+			return
+		}
+		ip, err := netip.ParseAddr(query.IP)
+		if err != nil || ip.Zone() != "" {
+			fail(w, 400, "请提供 IP 地址。")
+			return
+		}
+		reply(w, 200, result{"ok": true, "region": infinRegion(ip), "asn": asnSite(query.IP)})
+		return
+	case "POST /api/dns-check":
+		s.serveDNSCheck(w, r)
+		return
+	case "GET /api/resources", "DELETE /api/resources":
+		reply(w, 200, c.resources.snapshot(r.Method == http.MethodDelete))
+		return
+	case "GET /api/usage", "POST /api/usage":
+		s.serveUsage(w, r)
+		return
+	case "POST /api/probe/cancel":
+		var req struct{ ID string }
+		if !decode(w, r, &req) {
+			return
+		}
+		reply(w, 200, result{"ok": true, "stopped": s.probeCtrl.stop(req.ID)})
+		return
 	case "GET /api/status":
-		reply(w, 200, c.status())
+		reply(w, 200, s.status())
 		return
 	case "GET /api/strategies":
 		groups := []result{}
@@ -122,7 +179,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "POST /api/stop":
 		c.stop(false)
-		reply(w, 200, c.status())
+		reply(w, 200, s.status())
 		return
 	}
 	select {
@@ -132,17 +189,123 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "操作繁忙，请稍后重试")
 		return
 	}
+	if action == "POST /api/start" || action == "POST /api/desktop/apply" {
+		// Validation, replacement and a possible rollback can together exceed
+		// the normal response deadline. Keep the short limit for other routes.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(95 * time.Second))
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/desktop/") {
+		if !s.desktop || runtime.GOOS != "windows" {
+			fail(w, 404, "接口不存在")
+			return
+		}
+		s.serveNative(w, r, action)
+		return
+	}
 	switch action {
+	case "GET /api/rule-notices", "DELETE /api/rule-notices":
+		p := c.current()
+		if p == nil || !p.hot.enabled {
+			fail(w, 409, "请先启动增强内核")
+			return
+		}
+		if !p.hot.notices.Load() {
+			reply(w, 200, result{"ok": true, "rows": []any{}})
+			return
+		}
+		generation := p.hot.revision.Load()
+		b, err := p.call(r.Context(), r.Method, "/infin/rule-notices", nil)
+		var page struct {
+			Rows []struct {
+				ID   uint64 `json:"id"`
+				At   int64  `json:"at"`
+				Rule int    `json:"rule"`
+				Text string `json:"text"`
+				DNS  bool   `json:"dns"`
+			}
+			Generation uint64
+		}
+		if err != nil || json.Unmarshal(b, &page) != nil || len(page.Rows) > 32 || page.Rows == nil {
+			fail(w, 502, "无法读取本机规则提醒")
+			return
+		}
+		if c.current() != p || page.Generation != generation || generation != p.hot.revision.Load() {
+			fail(w, 409, "运行规则已更改，请刷新")
+			return
+		}
+		reply(w, 200, result{"ok": true, "rows": page.Rows, "generation": generation, "pid": p.cmd.Process.Pid})
+		return
+	case "GET /api/connections", "GET /api/history", "DELETE /api/history":
+		p := c.current()
+		if p == nil {
+			fail(w, 409, "内核尚未启动")
+			return
+		}
+		history := r.URL.Path == "/api/history"
+		if history && !p.hot.enabled {
+			fail(w, 409, "当前内核不提供已结束连接记录")
+			return
+		}
+		if r.Method == http.MethodDelete {
+			open, err := p.connections(r.Context(), false)
+			if err != nil {
+				fail(w, 502, "无法核对运行连接")
+				return
+			}
+			if _, err = p.call(r.Context(), "DELETE", "/infin/history", nil); err != nil {
+				fail(w, 502, "清除记录失败")
+				return
+			}
+			keep := map[string]bool{}
+			for _, row := range arr(open["connections"]) {
+				id, _ := asMap(row)["id"].(string)
+				keep[id] = true
+			}
+			if p.pool != nil {
+				p.pool.flows.clear(keep)
+			}
+			reply(w, 200, result{"ok": true})
+			return
+		}
+		stats, err := p.connections(r.Context(), history)
+		if err != nil {
+			fail(w, 502, "无法读取连接记录")
+			return
+		}
+		reply(w, 200, stats)
+		return
+	case "POST /api/probe":
+		s.serveProbe(w, r)
+		return
 	case "POST /api/check", "POST /api/start":
-		var in configRequest
+		var in struct {
+			configRequest
+			ExpectedPID json.RawMessage
+			HotOnly     bool
+		}
 		if !decode(w, r, &in) {
 			return
 		}
-		if err := c.apply(r.Context(), in, r.URL.Path == "/api/start"); err != nil {
+		start := r.URL.Path == "/api/start"
+		var pid int
+		if len(in.ExpectedPID) != 0 && (!start || json.Unmarshal(in.ExpectedPID, &pid) != nil || pid <= 0) {
+			fail(w, 400, "请指定有效的运行中内核进程编号")
+			return
+		}
+		if in.HotOnly && pid <= 0 {
+			fail(w, 400, "仅支持已启动的内核")
+			return
+		}
+		in.configRequest.HotOnly = in.HotOnly
+		if err := c.applyIfCurrent(r.Context(), in.configRequest, start, pid, nil); err != nil {
+			if errors.Is(err, errCoreChanged) {
+				fail(w, 409, err.Error())
+				return
+			}
 			fail(w, 422, err.Error())
 			return
 		}
-		reply(w, 200, c.status())
+		reply(w, 200, s.status())
 		return
 	case "GET /api/release":
 		// User-triggered metadata lookup. This route cannot install or execute anything.
@@ -155,6 +318,47 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, 200, result{"ok": true, "tag_name": meta.Tag})
+		return
+	case "POST /api/smart/explain":
+		var req struct {
+			Group, Host, Network string
+			PID                  *int
+		}
+		if !decode(w, r, &req) {
+			return
+		}
+		if req.Group == "" || len(req.Group) > 512 || strings.ContainsAny(req.Group, "\r\n\x00") || (req.PID != nil && *req.PID <= 0) {
+			fail(w, 400, "策略组或内核进程编号无效")
+			return
+		}
+		p := c.current()
+		if p == nil || p.target == nil || p.pool == nil || p.cmd == nil || p.cmd.Process == nil {
+			fail(w, 409, "请先启动内核")
+			return
+		}
+		pid := p.cmd.Process.Pid
+		if req.PID != nil && *req.PID != pid {
+			fail(w, 409, "内核已切换，请刷新后重试")
+			return
+		}
+		for _, e := range p.pool.engines {
+			if e.plan.Tag != req.Group || e.plan.Type != "smart" {
+				continue
+			}
+			preview, err := e.explain(req.Network, req.Host)
+			if err != nil {
+				fail(w, 400, err.Error())
+				return
+			}
+			if c.current() != p {
+				fail(w, 409, "内核已切换，请刷新后重试")
+				return
+			}
+			preview["pid"] = pid
+			reply(w, 200, preview)
+			return
+		}
+		fail(w, 400, "请选择运行中的 Smart 策略组")
 		return
 	case "POST /api/smart":
 		var req struct {
@@ -189,26 +393,33 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 409, "内核未启动")
 			return
 		}
-		metrics, err := p.pool.bandwidth(r.Context(), input.Name)
+		scope := beginProbeScope(r.Context())
+		defer scope.close()
+		metrics, err := p.pool.bandwidth(scope.ctx, input.Name)
+		if scope.stale(w, c, p) {
+			return
+		}
 		if err != nil {
 			fail(w, 502, "下载未完成，请检查所选节点与测速站的连接")
 			return
 		}
-		if speed, ok := metrics["bps"].(int64); ok && speed > 0 {
-			for _, e := range p.pool.engines {
-				if e.plan.Type == "smart" && slices.Contains(e.plan.Outbounds, input.Name) {
-					e.recordSpeed(input.Name, speed)
-				}
-			}
-		}
+		p.pool.recordProbeSpeed(input.Name, metrics, scope.started)
+		stampMeasurement(metrics, scope.key)
 		reply(w, 200, metrics)
 		return
 	case "POST /api/fetch":
-		var req struct{ URL string }
+		var req struct {
+			URL             string
+			SubscriptionDoH bool `json:"subscriptionDoh"`
+		}
 		if !decode(w, r, &req) {
 			return
 		}
-		text, err := loadSubscription(r.Context(), req.URL)
+		text, err := s.resolver.load(r.Context(), req.URL, req.SubscriptionDoH)
+		if errors.Is(err, errFakeDNS) {
+			reply(w, 422, result{"ok": false, "error": errFakeDNS.Error(), "code": "fake_dns"})
+			return
+		}
 		if err != nil {
 			fail(w, 422, err.Error())
 			return
@@ -216,35 +427,58 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, result{"ok": true, "text": text})
 		return
 	}
+	var delayScope *probeScope
+	var networkPID int
 	var endpoint string
 	var payload []byte
 	method := r.Method
 	switch action {
-	case "GET /api/proxies", "GET /api/connections":
+	case "GET /api/proxies":
 		endpoint = strings.TrimPrefix(r.URL.Path, "/api")
 	case "PUT /api/select":
-		var req struct{ Group, Name string }
+		var req struct {
+			Group, Name string
+			Seconds     *int
+			PID         int
+		}
 		if !decode(w, r, &req) {
 			return
 		}
-		if !validTag(req.Group) || len(req.Name) == 0 || len(req.Name) > 512 {
+		if !validTag(req.Group) || len(req.Name) > 512 || strings.ContainsAny(req.Name, "\r\n\x00") || (req.Seconds == nil && req.Name == "") {
 			fail(w, 400, "策略组或节点名称无效")
 			return
 		}
 		endpoint = "/proxies/" + url.PathEscape(req.Group)
-		payload, _ = json.Marshal(map[string]string{"name": req.Name})
+		if req.Seconds != nil {
+			if !c.enhanced || req.PID <= 0 || *req.Seconds < 0 || *req.Seconds > 86400 || (*req.Seconds == 0) != (req.Name == "") {
+				fail(w, 400, "请核对网络策略、临时出口和有效时长")
+				return
+			}
+			networkPID = req.PID
+			payload, _ = json.Marshal(map[string]any{"name": req.Name, "infin_seconds": *req.Seconds})
+		} else {
+			payload, _ = json.Marshal(map[string]string{"name": req.Name})
+		}
 	case "POST /api/delay":
 		var req struct{ Name string }
 		if !decode(w, r, &req) {
 			return
 		}
+		delayScope = beginProbeScope(r.Context())
+		defer delayScope.close()
 		if p := c.current(); p != nil && p.pool != nil && p.pool.users[req.Name] != "" {
-			delay, err := p.pool.measureNode(r.Context(), req.Name)
+			delay, err := p.pool.measureNode(delayScope.ctx, req.Name)
+			if delayScope.stale(w, c, p) {
+				return
+			}
 			if err != nil {
 				fail(w, 502, "延迟测试失败或超时")
 				return
 			}
-			reply(w, 200, result{"ok": true, "delay": delay})
+			row := result{"ok": true}
+			delay.writeTo(row)
+			stampMeasurement(row, delayScope.key)
+			reply(w, 200, row)
 			return
 		}
 		if !validTag(req.Name) {
@@ -270,7 +504,22 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "内核尚未启动")
 		return
 	}
-	data, err := p.call(r.Context(), method, endpoint, payload)
+	if networkPID != 0 && (p.cmd == nil || p.cmd.Process == nil || p.cmd.Process.Pid != networkPID) {
+		fail(w, 409, "内核已切换，请刷新后重试")
+		return
+	}
+	requestCtx := r.Context()
+	if delayScope != nil {
+		requestCtx = delayScope.ctx
+	}
+	data, err := p.call(requestCtx, method, endpoint, payload)
+	if networkPID != 0 && c.current() != p {
+		fail(w, 409, "内核已切换，请刷新后重试")
+		return
+	}
+	if delayScope != nil && delayScope.stale(w, c, p) {
+		return
+	}
 	if err != nil {
 		if action == "POST /api/delay" {
 			fail(w, 502, "延迟测试失败或超时")
@@ -280,7 +529,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
-	case "GET /api/proxies", "GET /api/connections":
+	case "GET /api/proxies":
 		if !json.Valid(data) {
 			fail(w, 502, "未收到有效的内核数据")
 			return
@@ -328,12 +577,15 @@ func runHost() error {
 	port := flag.Int("port", 0, "本地控制台端口，0 为随机分配")
 	flag.BoolVar(&subscriptionDoH, "subscription-doh", false, "仅遇到模拟 DNS 地址时向 Cloudflare DoH 查询订阅域名，不含路径或密钥")
 	open := flag.Bool("open", false, "在默认浏览器中打开控制台")
-	desktop := flag.Bool("desktop", false, "托盘子进程模式。关闭菜单或标准输入时安全退出")
+	desktop := flag.Bool("desktop", false, "桌面子进程模式。通过专用管道与应用通信，标准输入关闭时退出")
 	profile := flag.String("profile", "", "启动控制台时载入受信任的 infin 运行方案（明文 JSON）")
 	verify := flag.Bool("check-profile", false, "仅校验 --profile 指定的运行方案，不启动代理")
 	grantTun := flag.Bool("allow-tun", false, "允许指定的运行方案创建 TUN")
 	grantProxy := flag.Bool("allow-system-proxy", false, "允许指定的运行方案修改系统代理")
 	flag.Parse()
+	if *desktop && *open {
+		return errors.New("桌面窗口和外部浏览器请分别启动")
+	}
 	if *verify && *profile == "" {
 		return errors.New("需指定 --profile 文件")
 	}
@@ -378,6 +630,8 @@ func runHost() error {
 		*core = path
 	}
 	c := findCore(*core)
+	configDir, _ := os.UserConfigDir()
+	c.resources.init(configDir)
 	c.managed = usingManaged
 	c.autoUpdate = *update
 	c.updateInfo = detail
@@ -398,7 +652,20 @@ func runHost() error {
 	s := newServer(l.Addr().String(), c)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	s.usage.init(ctx, c, configDir)
+	s.gateway.init(configDir)
+	defer s.gateway.stop()
+	defer s.lab.stop()
+	defer s.mesh.stop()
+	defer s.httpsDebug.stop()
 	web := &http.Server{Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 55 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 32 << 10, ErrorLog: log.New(io.Discard, "", 0)}
+	web.BaseContext = func(net.Listener) context.Context { return ctx }
+	defer func() {
+		// Stop temporary measurements and reap their children before exiting.
+		stop()
+		s.probeMu.Lock()
+		s.probeMu.Unlock()
+	}()
 	c.event("本地控制台已启动")
 	if c.version != "" {
 		c.event("sing-box " + c.version + " 已就绪")
@@ -406,7 +673,8 @@ func runHost() error {
 		c.event("未检测到 sing-box，请通过 --core 指定程序路径")
 	}
 	if *desktop {
-		go desktopPipe(os.Stdin, c, "http://"+s.host+"/#token="+s.token, stop)
+		s.desktop = true
+		go desktopPipe(os.Stdin, os.Stdout, c, "http://"+s.host+"/?desktop=1#token="+s.token, stop)
 		fmt.Println("infin-ready")
 	} else {
 		fmt.Printf("infin · 本地控制台\n请在本机浏览器中打开，地址含授权令牌，请勿分享。\nhttp://%s/#token=%s\n按 Ctrl+C 退出并停止本程序启动的内核。\n", s.host, s.token)

@@ -1,0 +1,30 @@
+.svc-dialog{width:min(636px,96vw)}
+.svc-host{font-size:14px;overflow-wrap:anywhere}
+.svc-host :is(.svc-top,.svc-row,.svc-peer){display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0}
+.svc-host .svc-top{flex-wrap:wrap}
+.svc-host .svc-row,.svc-host .svc-peer{border-bottom:1px solid var(--line)}
+.svc-host .svc-peer{justify-content:flex-start;cursor:pointer}
+.svc-host .svc-peer input{width:17px;height:17px;flex:none;accent-color:var(--blue)}
+.svc-host .svc-peer:has(input:disabled){opacity:.6}
+.svc-host .w-actions{flex-wrap:wrap}
+.svc-host :is(.svc-top b,.svc-setup>b){font-size:15px}
+.svc-host .w-led{margin-right:10px}
+.svc-host small,.svc-host code{display:block;font-size:13px;line-height:1.5;color:var(--muted);margin-top:4px}
+.svc-host code{color:var(--blue);user-select:all;margin:10px 0}
+.svc-host .svc-setup{padding:12px 16px;margin:10px 0 16px;border:1px solid var(--line);border-radius:9px}
+.svc-host .svc-private,.svc-host .svc-facts{background:var(--bg);padding:12px 16px;border-radius:7px;margin:12px 0}
+.svc-facts{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.svc-facts b{font:600 17px Manrope,sans-serif}
+.svc-host .svc-detail{margin:14px 0 7px}
+.svc-host summary{color:var(--blue);font-weight:500;cursor:pointer}
+.svc-dialog .svc-host [hidden]{display:none!important}
+.svc-host .w-field input[readonly]{font:13px Consolas,monospace;user-select:all}
+.svc-host .w-field textarea{min-height:65px}
+.svc-host .w-field input[type=file]{padding:7px}
+@media(max-width:520px){.svc-host .svc-setup{padding:10px}.svc-host .svc-top{gap:7px}.svc-host .svc-row{flex-wrap:wrap}.svc-host .svc-facts{padding:9px}.svc-host .svc-facts b{font-size:15px}}
+.svc-test{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:14px 0 0}
+.svc-test .w-field{flex:1 1 200px;margin:0}
+.svc-host [data-slot="verification"]:not(:empty){margin:8px 0}
+.svc-host .svc-row .w-bad{max-width:52%}
+.ipol .ip-title:has([data-act="mesh"]),.ipol .ip-title:has([data-act="https-debug"]){justify-content:flex-end;gap:13px;flex-wrap:wrap}
+.ipol .ip-title:is(:has([data-act="mesh"]),:has([data-act="https-debug"])) h2{margin-right:auto}

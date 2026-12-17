@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package http
+
+import (
+	"bufio"
+	"context"
+	"github.com/sagernet/quic-go/quicvarint"
+	M "github.com/sagernet/sing/common/metadata"
+	"github.com/sagernet/sing/common/pipe"
+	"io"
+	"net"
+	"os"
+	"sync"
+	"time"
+)
+
+// RFC 9298. Each CONNECT-UDP stream is bound to exactly one destination.
+// HTTP/2 uses DATAGRAM capsules. HTTP/3 uses HTTP Datagrams scoped to the
+// request stream and can also receive capsules on the control stream.
+type infinUDP struct {
+	stream                      *infinStream
+	dst                         M.Socksaddr
+	ctx                         context.Context
+	cancel                      context.CancelFunc
+	writeMu                     sync.Mutex
+	receive                     chan []byte
+	readDeadline, writeDeadline pipe.Deadline
+	stopped                     sync.Once
+}
+
+func newInfinUDP(conn *infinStream, dst M.Socksaddr) *infinUDP {
+	ctx, stop := context.WithCancel(context.Background())
+	p := &infinUDP{stream: conn, dst: dst.Unwrap(), ctx: ctx, cancel: stop, receive: make(chan []byte, 16), readDeadline: pipe.MakeDeadline(), writeDeadline: pipe.MakeDeadline()}
+	go p.readCapsules()
+	if conn.h3 != nil {
+		go p.readDatagrams()
+	}
+	return p
+}
+
+func (p *infinUDP) deliver(frame []byte) bool {
+	id, n, err := quicvarint.Parse(frame)
+	if err != nil || id != 0 || len(frame)-n > 65507 {
+		return true
+	}
+	select {
+	case p.receive <- frame[n:]:
+		return true
+	case <-p.ctx.Done():
+		return false
+	}
+}
+func (p *infinUDP) readDatagrams() {
+	defer p.Close()
+	for {
+		data, err := p.stream.h3.ReceiveDatagram(p.ctx)
+		if err != nil || !p.deliver(data) {
+			return
+		}
+	}
+}
+func (p *infinUDP) readCapsules() {
+	defer p.Close()
+	r := bufio.NewReader(p.stream)
+	for {
+		k, err := quicvarint.Read(r)
+		if err != nil {
+			return
+		}
+		length, err := quicvarint.Read(r)
+		if err != nil || length > 1<<20 {
+			return
+		}
+		if k != 0 || length > 65515 {
+			if _, err = io.CopyN(io.Discard, r, int64(length)); err != nil {
+				return
+			}
+			continue
+		}
+		packet := make([]byte, int(length))
+		if _, err = io.ReadFull(r, packet); err != nil || !p.deliver(packet) {
+			return
+		}
+	}
+}
+func (p *infinUDP) ReadFrom(b []byte) (int, net.Addr, error) {
+	select {
+	case frame := <-p.receive:
+		return copy(b, frame), p.dst, nil
+	case <-p.ctx.Done():
+		return 0, nil, net.ErrClosed
+	case <-p.readDeadline.Wait():
+		return 0, nil, os.ErrDeadlineExceeded
+	}
+}
+func (p *infinUDP) WriteTo(b []byte, addr net.Addr) (int, error) {
+	if len(b) > 65507 || addr == nil || M.SocksaddrFromNet(addr).Unwrap() != p.dst {
+		return 0, os.ErrInvalid
+	}
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
+	select {
+	case <-p.ctx.Done():
+		return 0, net.ErrClosed
+	case <-p.writeDeadline.Wait():
+		return 0, os.ErrDeadlineExceeded
+	default:
+	}
+	if p.stream.h3 != nil {
+		err := p.stream.h3.SendDatagram(append([]byte{0}, b...))
+		if err != nil {
+			return 0, err
+		}
+	} else {
+		packet := make([]byte, 1, len(b)+7)
+		packet = quicvarint.Append(packet, uint64(len(b)+1))
+		packet = append(packet, 0)
+		packet = append(packet, b...)
+		n, err := p.stream.Write(packet)
+		if err == nil && n != len(packet) {
+			err = io.ErrShortWrite
+		}
+		if err != nil {
+			p.Close()
+			return 0, err
+		}
+	}
+	return len(b), nil
+}
+func (p *infinUDP) Close() error {
+	p.stopped.Do(func() {
+		p.cancel()
+		p.stream.Close()
+		p.readDeadline.Set(time.Time{})
+		p.writeDeadline.Set(time.Time{})
+	})
+	return nil
+}
+func (p *infinUDP) LocalAddr() net.Addr { return p.stream.LocalAddr() }
+func (p *infinUDP) SetReadDeadline(t time.Time) error {
+	p.readDeadline.Set(t)
+	return nil
+}
+func (p *infinUDP) SetWriteDeadline(t time.Time) error {
+	p.writeDeadline.Set(t)
+	return p.stream.SetWriteDeadline(t)
+}
+func (p *infinUDP) SetDeadline(t time.Time) error {
+	if err := p.SetReadDeadline(t); err != nil {
+		return err
+	}
+	return p.SetWriteDeadline(t)
+}

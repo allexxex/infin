@@ -50,18 +50,24 @@ need(port>=1024 && port<=65535,'Port must be 1024..65535');
 let inbound={type:'mixed',tag:'infin-in',listen:'127.0.0.1',listen_port:port};
 let targets={};
 for (let ob in cfg.outbounds) {
-    need(index(['direct','shadowsocks','socks','http','vless','vmess','trojan','tuic','hysteria2','selector','urltest'],ob.type)>=0,'Unsupported outbound');
+    need(index(['direct','shadowsocks','socks','http','snell','anytls','ssh','vless','vmess','trojan','tuic','hysteria2','selector','urltest'],ob.type)>=0,'Unsupported outbound');
     need(type(ob.tag)=='string' && length(ob.tag) && !targets[ob.tag],'Missing or duplicate tag');
+    if (ob.type=='ssh') need(ob.host_key && length(ob.host_key),'SSH requires a host key');
+    if(ob.type=='snell') need(ob.mode!='unsafe-raw','Unencrypted Snell disabled');
     targets[ob.tag]=ob;
 }
 let seen={};
 for (let p in plans) {
     need(type(p)=='object' && type(p.tag)=='string' && !seen[p.tag],'Missing or duplicate group');
     for (let k in keys(p))
-        need(index(['type','tag','outbounds','interval','tolerance','priority','evaluateBeforeUse'],k)>=0,'Unsupported group field');
-    need(index(['smart','fallback','load-balance'],p.type)>=0,'Invalid dynamic policy');
+        need(index(['type','tag','outbounds','interval','tolerance','priority','evaluateBeforeUse','onDemand','timeoutMS','strategy','scheduled','noAlert'],k)>=0,'Unsupported group field');
+    need(index(['smart','fallback','load-balance','urltest'],p.type)>=0,'Invalid dynamic policy');
+    for(let flag in ['onDemand','scheduled','noAlert'])
+        need(!exists(p,flag)||p[flag]===true||p[flag]===false,'Invalid policy switch');
+    if(exists(p,'strategy')) need(p.type=='load-balance' && index(['persistent','random','round-robin'],p.strategy)>=0,'Invalid load balancing mode');
+    if(exists(p,'timeoutMS')) need(type(p.timeoutMS)=='int' && p.timeoutMS>0 && p.timeoutMS<=600000 && p.onDemand===true,'Invalid policy timeout');
     if (exists(p,'evaluateBeforeUse'))
-        need((p.type=='smart' && p.evaluateBeforeUse===true) || p.evaluateBeforeUse===false,'Invalid Smart evaluation mode');
+        need(((p.type=='smart'||p.onDemand===true) && p.evaluateBeforeUse===true) || p.evaluateBeforeUse===false,'Invalid Smart evaluation mode');
     if (exists(p,'priority'))
         need(type(p.priority)=='string' && length(p.priority)<=4096 && (p.type=='smart'||!length(p.priority)),'Invalid Smart priority expression');
     need(type(p.interval)=='int' && p.interval>=30 && p.interval<=86400,'Invalid interval');
@@ -73,7 +79,7 @@ for (let p in plans) {
     for (let name in p.outbounds) {
         need(type(name)=='string' && index(ob.outbounds,name)>=0 && !selected[name],'Invalid or duplicate group member');
         let node=targets[name];
-        need(node && !node.detour && index(['shadowsocks','socks','http','vless','vmess','trojan','tuic','hysteria2'],node.type)>=0,'Unsupported dynamic member');
+        need(node && !node.detour && index(['shadowsocks','socks','http','snell','anytls','ssh','vless','vmess','trojan','tuic','hysteria2'],node.type)>=0,'Unsupported dynamic member');
         selected[name]=true;
     }
     for (let name in ob.outbounds) need(selected[name],'Selector members do not match the group');

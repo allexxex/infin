@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+
+import (
+	"context"
+	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
+	"io"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestInfinAppLinkCases(t *testing.T) {
+	const fixture = `{"kind":"ethernet","name":"eth0","addresses":["10.0.2.15/24","fd00::123/64"],"gateways":["10.0.2.2","fe80::1"]}`
+	x := decodeAppLink([]byte(fixture))
+	if x == nil || x.Type != C.InterfaceTypeEthernet || x.Name != "eth0" || len(x.Addresses) != 2 || len(x.Gateways) != 2 || x.Addresses[0].Addr().String() != "10.0.2.15" || x.Gateways[1].String() != "fe80::1" {
+		t.Fatal("network fields")
+	}
+	for _, kind := range []string{"wifi", "cellular", "other", "ethernet"} {
+		n := decodeAppLink([]byte(`{"kind":"` + kind + `"}`))
+		if n == nil || n.Type.String() != kind || len(n.Addresses) != 0 {
+			t.Fatal(kind)
+		}
+	}
+	for _, bad := range []string{"", "{}", "null", `{"kind":"unknown"}`, `{"kind":"wifi","name":"../vpn"}`, `{"kind":"wifi","ssid":"forbidden"}`, `{"kind":"wifi","gateways":["::"]}`, `{"kind":"wifi","addresses":["127.0.0.1/8"]}`, `{"kind":"wifi","gateways":["fe80::1%wlan0"]}`, fixture + "{}", fixture + strings.Repeat(" ", 3096)} {
+		if decodeAppLink([]byte(bad)) != nil {
+			t.Fatal("unsafe or malformed link accepted")
+		}
+	}
+}
+
+func TestInfinAppLinkFlow(t *testing.T) {
+	in, out := io.Pipe()
+	defer in.Close()
+	defer out.Close()
+	go func() { _, _ = io.WriteString(out, `{"kind":"ethernet"}`+"\n") }()
+	l := newInfinAppLink(in)
+	if x := l.active.Load(); x == nil || x.Type != C.InterfaceTypeEthernet {
+		t.Fatal("missed initial link")
+	}
+	changes := make(chan string, 12)
+	done := make(chan bool, 1)
+	go func() {
+		l.listen(func() {
+			if x := l.active.Load(); x != nil {
+				changes <- x.Type.String()
+			} else {
+				changes <- "lost"
+			}
+		})
+		done <- true
+	}()
+	want := func(expect string) {
+		t.Helper()
+		select {
+		case actual := <-changes:
+			if expect != actual {
+				t.Fatal("expected", expect, "got", actual)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("no notification")
+		}
+	}
+	for _, kind := range []string{"cellular", "wifi", "lost", "other", "wifi"} {
+		msg := `{"kind":"` + kind + `"}`
+		if kind == "lost" {
+			msg = "{}"
+		}
+		if _, err := io.WriteString(out, msg+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		want(kind)
+	}
+	out.Close()
+	want("lost")
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("leaked watcher")
+	}
+}
+
+func TestInfinAppLinkRoles(t *testing.T) {
+	const payload = "private configuration"
+	in := strings.NewReader(payload)
+	for _, mode := range []string{"", "unknown", "0"} {
+		if infinAndroidNetwork(mode, in) != nil {
+			t.Fatal("changed standalone mode", mode)
+		}
+	}
+	l := infinAndroidNetwork("helper", in)
+	if l == nil || l.active.Load() != nil {
+		t.Fatal("helper must be isolated from both interfaces and the live link")
+	}
+	l.listen(func() { t.Error("helper network event") })
+	if in.Len() != len(payload) {
+		t.Fatal("helper consumed configuration input")
+	}
+	real := infinAndroidNetwork("1", strings.NewReader("{\"kind\":\"ethernet\"}\n"))
+	if real == nil || real.active.Load() == nil {
+		t.Fatal("runtime lost its network pipe")
+	}
+}
+
+func TestInfinAppLinkHelperNetworkManager(t *testing.T) {
+	t.Setenv("INFIN_ANDROID_LINK", "helper")
+	manager, err := NewNetworkManager(context.Background(), nil, option.RouteOptions{}, option.DNSOptions{})
+	if err != nil || manager == nil || manager.infinApp == nil ||
+		manager.networkMonitor != nil || manager.interfaceMonitor != nil || manager.DefaultNetworkInterface() != nil {
+		t.Fatal("unexpected monitor for phone helper", err)
+	}
+}

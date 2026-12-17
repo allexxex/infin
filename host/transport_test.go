@@ -57,7 +57,7 @@ func TestTransferSampleBoundary(t *testing.T) {
 		data := bytes.Repeat([]byte("S"), n)
 		var out bytes.Buffer
 		count := 0
-		forwardResponse(&out, bytes.NewReader(data[3:]), data[:3], time.Now(), func(time.Duration) { count++ })
+		forwardResponseBuffer(&out, bytes.NewReader(data[3:]), data[:3], nil, time.Now(), func(time.Duration) { count++ })
 		if !bytes.Equal(out.Bytes(), data) || count > 1 || (count == 1) != (n >= transferWindow) {
 			t.Fatal(n, count)
 		}

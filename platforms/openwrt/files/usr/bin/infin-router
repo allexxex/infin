@@ -5,7 +5,11 @@ cfg=/etc/infin-router
 run=/var/run/infin-router
 fail() { echo "$1" >&2; exit 1; }
 case "${1:-}" in
-  smart)
+  dhcp-plan|dhcp-apply|dhcp-restore) [ "$#" -eq 1 ] || fail 'Unexpected arguments'; exec /bin/sh /usr/libexec/infin-leases.sh "$1" ;;
+  smart|gateway)
+    if [ "$1" = gateway ]; then
+      [ "$(id -u)" = 0 ] || fail 'Gateway management is restricted to local root'
+    fi
     [ -x /usr/bin/infin-router-core ] || fail 'Install infin-router-core first'
     exec /usr/bin/infin-router-core "$@" ;;
   status|stop|enable|disable) exec /etc/init.d/infin-router "$1" ;;
@@ -13,7 +17,7 @@ case "${1:-}" in
     "$0" check
     exec /etc/init.d/infin-router "$1" ;;
   import|upload|prepare|check) ;;
-  *) fail 'infin-router import FILE | check | start | restart | stop | status | enable | disable | smart status [GROUP] [MEMBER] | smart reset GROUP | smart pin|avoid|unavoid|test GROUP MEMBER [SECONDS]' ;;
+  *) fail 'infin-router import FILE | check | start | restart | stop | status | enable | disable | dhcp-plan | dhcp-apply | dhcp-restore | smart status [GROUP] [MEMBER] | smart reset GROUP | smart pin|avoid|unavoid|test GROUP MEMBER [SECONDS] | gateway status|pair|start|stop|pause|resume|revoke|renew|trust|forget' ;;
 esac
 [ ! -L "$run" ] && [ ! -L "$cfg" ] || fail 'Invalid runtime or configuration directory'
 mkdir -p "$cfg" "$run"

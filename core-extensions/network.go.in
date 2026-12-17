@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+
+import (
+	"net/netip"
+	"slices"
+	"sync/atomic"
+	"time"
+
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing/common/control"
+	"github.com/sagernet/sing/service"
+)
+
+// The default enum value in a control.Interface converted without its type
+// happens to mean Wi-Fi. Resolve the adapter when the OS knows its real type.
+// Cache only the egress facts; always retain the current interface addresses.
+type infinNetworkInfo struct {
+	revision atomic.Uint64
+	cached   uint64
+	index    int
+	name     string
+	detected C.InterfaceType
+	gateways []netip.Addr
+	until    time.Time
+}
+
+// A DHCP renewal can change the gateway without changing the interface.
+// Mark the cached facts stale, without closing any established sessions.
+func (r *NetworkManager) infinWatchNetwork(scope *adapter.Scope) {
+	element := r.networkMonitor.RegisterCallback(func() { r.infinNetwork.revision.Add(1) })
+	scope.Add(func() error { r.networkMonitor.UnregisterCallback(element); return nil })
+}
+
+// DNS transports may pool UDP sockets bound to the previous source address.
+// Never close active lookups or the user's established TCP/UDP sessions.
+func (r *NetworkManager) infinRetireIdleDNS() {
+	mgr := service.FromContext[adapter.DNSTransportManager](r.ctx)
+	if mgr == nil {
+		return
+	}
+	for _, t := range mgr.Transports() {
+		if idle, ok := t.(adapter.IdleConnectionKeeper); ok {
+			idle.CloseIdleConnections()
+		}
+	}
+}
+
+func (r *NetworkManager) infinFallback(iif *control.Interface) *adapter.NetworkInterface {
+	r.infinLock.Lock()
+	retire := false
+	defer func() {
+		r.infinLock.Unlock()
+		if retire {
+			r.infinRetireIdleDNS()
+		}
+	}()
+	f := &r.infinNetwork
+	revision := f.revision.Load()
+	if revision != f.cached || f.index != iif.Index || f.name != iif.Name || time.Now().After(f.until) {
+		gateways := systemGateways(iif.Index)
+		retire = f.index != 0 && (f.index != iif.Index || !slices.Equal(f.gateways, gateways))
+		f.cached = revision
+		f.index, f.name = iif.Index, iif.Name
+		f.detected = infinDetect(iif.Index, iif.Name)
+		f.gateways = gateways
+		f.until = time.Now().Add(4 * time.Second)
+	}
+	return &adapter.NetworkInterface{Interface: *iif, Type: f.detected, Gateways: append([]netip.Addr(nil), f.gateways...)}
+}

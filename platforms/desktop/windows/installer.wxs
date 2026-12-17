@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Product Id="*" UpgradeCode="{2CE57D05-4B76-47D1-837A-3BA028B23B59}"
+           Name="infin" Language="2052" Codepage="936" Version="0.2.2.0" Manufacturer="infin">
+    <Package InstallerVersion="500" Compressed="yes" Platform="x64" InstallScope="perUser"
+             InstallPrivileges="limited" SummaryCodepage="936" Description="infin 本机试用版" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="low" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="已安装较新的 infin，请先卸载较新版本。" />
+    <Condition Message="请使用当前用户在 64 位 Windows 上安装 infin。">VersionNT64 AND NOT ALLUSERS</Condition>
+    <Icon Id="InfinIcon.exe" SourceFile="$(var.SourceDir)\infin.exe" />
+    <Property Id="ARPPRODUCTICON" Value="InfinIcon.exe" />
+    <Property Id="ARPCOMMENTS" Value="本机试用版。卸载后保留当前用户的加密配置。" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
+
+    <!-- Detection only. A WM_CLOSE hides the tray app and does not stop its core. -->
+    <util:CloseApplication Id="CheckMain" Target="infin.exe" Property="INFIN_RUNNING"
+        CloseMessage="no" RebootPrompt="no" />
+    <util:CloseApplication Id="CheckEditor" Target="InfinEditor.exe" Property="EDITOR_RUNNING"
+        CloseMessage="no" RebootPrompt="no" />
+    <CustomAction Id="RunningInfin" Error="请先保存更改，然后在系统托盘右键点击 infin，选择「停止并退出」，再重新运行安装程序。" />
+    <InstallExecuteSequence>
+      <Custom Action="WixCloseApplications" Sequence="1380">1</Custom>
+      <Custom Action="RunningInfin" After="WixCloseApplications">INFIN_RUNNING OR EDITOR_RUNNING</Custom>
+    </InstallExecuteSequence>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="DesktopFolder" />
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="UserPrograms" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="infin">
+            <Component Id="Client" Guid="{1033DBEF-2EDA-4133-9CF7-6696CF4FAAF1}" Win64="yes">
+              <File Id="MainExe" Source="$(var.SourceDir)\infin.exe" />
+              <RegistryValue Root="HKCU" Key="Software\infin\Installer" Name="Client" Value="[ProductCode]" Type="string" KeyPath="yes" />
+              <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="infin"
+                Target="[#MainExe]" WorkingDirectory="INSTALLFOLDER" Icon="InfinIcon.exe" IconIndex="0" />
+              <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="infin"
+                Target="[#MainExe]" WorkingDirectory="INSTALLFOLDER" Icon="InfinIcon.exe" IconIndex="0" />
+              <RemoveFolder Id="RemoveRoot" Directory="INSTALLFOLDER" On="uninstall" />
+            </Component>
+            <Directory Id="APPDIR" Name="app" />
+            <Directory Id="NOTICESDIR" Name="notices" />
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Infin" Title="infin" Level="1" Absent="disallow">
+      <ComponentRef Id="Client" />
+      <ComponentGroupRef Id="Payload" />
+    </Feature>
+
+    <!-- Standard localized maintenance and progress dialogs, with a fixed per-user folder. -->
+    <UI>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Microsoft YaHei UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Microsoft YaHei UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Microsoft YaHei UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <Property Id="WixUI_Mode" Value="InstallDir" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg">NOT Installed OR PATCH</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg">Installed AND NOT PATCH</Publish>
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg">1</Publish>
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Product>
+  <?include $(var.Payload) ?>
+</Wix>

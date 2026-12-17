@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package clashapi
+
+import (
+ "context"
+ "io"
+ "net/http"
+ "net/netip"
+ "strings"
+ "time"
+
+ "github.com/sagernet/sing-box/adapter"
+ "github.com/sagernet/sing/common/json"
+ "github.com/sagernet/sing/service"
+ "github.com/go-chi/chi/v5"
+ "github.com/go-chi/render"
+ "github.com/miekg/dns"
+)
+
+func infinDNS(r chi.Router,base context.Context,router adapter.DNSRouter){
+ r.Post("/infin/dns",func(w http.ResponseWriter,r *http.Request){
+  if r.Header.Get("Content-Type")!="application/json"||router==nil{w.WriteHeader(400);return}
+  var req struct{Name string;Type string}
+  raw,err:=io.ReadAll(http.MaxBytesReader(w,r.Body,1024))
+  if err!=nil || json.Unmarshal(raw,&req)!=nil || len(req.Name)>253 {w.WriteHeader(400);return}
+  if _,ok:=dns.IsDomainName(req.Name);!ok||req.Name==""||req.Name=="."{w.WriteHeader(400);return}
+  kind:=dns.StringToType[req.Type]
+  if kind!=dns.TypeA&&kind!=dns.TypeAAAA{w.WriteHeader(400);return}
+  ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
+  msg:=new(dns.Msg).SetQuestion(dns.Fqdn(req.Name),kind)
+  tag:=""
+  resp,e:=router.Exchange(ctx,msg,adapter.DNSQueryOptions{DisableCache:true,DisableReverseMapping:true,InfinResolver:&tag})
+  if e!=nil||resp==nil{w.WriteHeader(502);return}
+  var store adapter.FakeIPStore
+  if manager:=service.FromContext[adapter.DNSTransportManager](base);manager!=nil&&manager.FakeIP()!=nil{store=manager.FakeIP().Store()}
+  answers:=make([]string,0,len(resp.Answer))
+  fake,restored:=false,false
+  for _,rr:=range resp.Answer{
+   var ip netip.Addr
+   switch record:=rr.(type){
+    case *dns.A: ip,_=netip.AddrFromSlice(record.A)
+    case *dns.AAAA:ip,_=netip.AddrFromSlice(record.AAAA)
+    default:continue
+   }
+   if !ip.IsValid(){continue}
+   ip=ip.Unmap()
+   answers=append(answers,ip.String())
+   if store!=nil&&store.Contains(ip){
+    fake=true
+    domain,ok:=store.Lookup(ip)
+    if ok&&strings.EqualFold(dns.Fqdn(domain),dns.Fqdn(req.Name)){restored=true}
+   }
+   if len(answers)>=16{break}
+  }
+  render.JSON(w,r,render.M{"resolver":tag,"answers":answers,"status":resp.Rcode,"virtual":fake,"restored":restored})
+ })
+}

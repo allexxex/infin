@@ -33,12 +33,56 @@ public final class MainActivity extends Activity {
     private BufferedReader reader;
     private String entry;
 
+    // Receive plain text only. Never follow an intent URI, accept an attachment,
+    // or place untrusted text in evaluated JavaScript. Consumption is one-shot.
+    private final java.util.concurrent.atomic.AtomicReference<String> incoming =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private void offerShare(Intent intent) {
+        if (intent==null || !Intent.ACTION_SEND.equals(intent.getAction()) ||
+                (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)!=0) return;
+        try {
+            if (!"text/plain".equalsIgnoreCase(intent.getType()) ||
+                    intent.getData()!=null || intent.hasExtra(Intent.EXTRA_STREAM)) {
+                toast("请使用应用内的文件选择器导入附件。"); return;
+            }
+            CharSequence shared=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (shared==null || shared.length()>262144) {
+                toast("分享内容为空或过大，请改用文件导入。"); return;
+            }
+            String value=shared.toString().trim();
+            if(value.isEmpty() || value.indexOf('\0')!=-1 || value.getBytes(StandardCharsets.UTF_8).length>262144) {
+                toast("无法读取分享内容。超过 256 KiB 请使用文件。");return;
+            }
+            if (!incoming.compareAndSet(null,value)) {
+                toast("请先处理上一次分享。");return;
+            }
+            if(page!=null&&!closed)page.evaluateJavascript(
+                "if(typeof infinReceiveShare==='function')infinReceiveShare()",null);
+        } catch(RuntimeException invalid) {
+            toast("无法读取这次分享。");
+        } finally {
+            // Do not reuse the original intent during a subsequent resume.
+            setIntent(new Intent(this,MainActivity.class).setAction(Intent.ACTION_MAIN));
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        offerShare(intent);
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if(state==null)offerShare(getIntent());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         boolean tv = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
                 == Configuration.UI_MODE_TYPE_TELEVISION;
         entry = ORIGIN + (tv ? "?tv=1" : "");
+        try {
+            networks=getSystemService(android.net.ConnectivityManager.class);
+            networks.registerDefaultNetworkCallback(observer);
+        }catch(RuntimeException unavailable){networks=null;}
+        observePhysical();
         try {
             configurePage();
         } catch (RuntimeException error) {
@@ -124,7 +168,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){navigateBack();}
     @Override protected void onPause(){if(page!=null)page.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(page!=null)page.onResume();}
+    @Override protected void onResume(){super.onResume();if(page!=null){page.onResume();page.evaluateJavascript("if(typeof infinResume==='function')infinResume()",null);}}
     private void toast(String text) {
         runOnUiThread(()->{if(!closed)Toast.makeText(this,text,Toast.LENGTH_LONG).show();});
     }
@@ -195,7 +239,8 @@ public final class MainActivity extends Activity {
         if(!dir.isDirectory() && !dir.mkdir())throw new IOException();
         ProcessBuilder pb=new ProcessBuilder(exe.getAbsolutePath()).directory(dir);
         pb.environment().put("TMPDIR",dir.getAbsolutePath());
-        pb.environment().put("HOME",dir.getAbsolutePath());
+        pb.environment().put("HOME",getNoBackupFilesDir().getAbsolutePath());
+        pb.environment().put("XDG_CONFIG_HOME",getNoBackupFilesDir().getAbsolutePath());
         pb.environment().put("GODEBUG","netdns=cgo");
         java.lang.Process child=pb.start();
         backend=child;
@@ -204,7 +249,7 @@ public final class MainActivity extends Activity {
                 byte[] b=new byte[4096];while(errors.read(b)!=-1){}
             }catch(IOException ignored){}
         },"infin-errors").start();
-        writer=new BufferedWriter(new OutputStreamWriter(child.getOutputStream(),StandardCharsets.UTF_8));
+        synchronized(pipe){writer=new BufferedWriter(new OutputStreamWriter(child.getOutputStream(),StandardCharsets.UTF_8));publishNetwork();}
         reader=new BufferedReader(new InputStreamReader(child.getInputStream(),StandardCharsets.UTF_8));
     }
     private void stopChild() {
@@ -215,11 +260,11 @@ public final class MainActivity extends Activity {
             TunnelService.endpoint=null;
             TunnelService.stopCurrent(this);
         }
-        try { writer.close(); } catch(IOException ignored){}
+        synchronized(pipe){activeProbe="";try { if(writer!=null)writer.close(); } catch(IOException ignored){}}
         try {
             if(!child.waitFor(6,TimeUnit.SECONDS))child.destroyForcibly();
         } catch(InterruptedException ignored){child.destroy();}
-        try{reader.close();}catch(IOException ignored){}
+        try{if(reader!=null)reader.close();}catch(IOException ignored){}
     }
     private void answer(int id,String json) {
         if(closed)return;
@@ -228,7 +273,178 @@ public final class MainActivity extends Activity {
             if(!closed && page!=null)page.evaluateJavascript("infinReply("+id+",'"+payload+"')",null);
         });
     }
+    private final Object pipe = new Object();
+    // The app-scoped default network may change while the Activity is behind
+    // another app. Keep a bounded, in-memory snapshot. Never request location,
+    // Wi-Fi identity or device identifiers, or pass link details to WebView.
+    private android.net.ConnectivityManager networks;
+    private android.net.Network tracked;
+    private android.net.LinkProperties lastLink;
+    private String transport = "";
+    private boolean viaTunnel;
+    private int vpnOwner=-1;
+    private final PhysicalLinks<android.net.Network,android.net.LinkProperties> physical=new PhysicalLinks<>();
+    private volatile boolean observingPhysical;
+
+    // Listen passively. No process/socket binding, location request, or new
+    // cellular connection. Use only the primary callback outside our VPN.
+    private void observePhysical(){
+        if(networks==null)return;
+        try{
+            android.net.NetworkRequest req=new android.net.NetworkRequest.Builder()
+                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build();
+            networks.registerNetworkCallback(req,physicalObserver);
+            observingPhysical=true;
+        }catch(RuntimeException unsupported){/* Default network type remains available. */}
+    }
+    private boolean ownTunnel(){
+        if(!viaTunnel||lastLink==null)return false;
+        boolean active=TunnelService.state()!=0;
+        boolean exact=false;
+        // Android 10 does not expose the VPN owner UID. Match both addresses
+        // assigned by our active VpnService. Never fall back on "tun*" alone.
+        if(active&&vpnOwner<0){
+            boolean v4=false,v6=false;
+            for(android.net.LinkAddress p:lastLink.getLinkAddresses()){
+                String addr=linkAddress(p.getAddress());
+                if(TunnelService.TUN_V4.equals(addr)&&p.getPrefixLength()==32)v4=true;
+                if(("fd51:db72:1:0:0:0:0:1".equalsIgnoreCase(addr)||TunnelService.TUN_V6.equalsIgnoreCase(addr))&&p.getPrefixLength()==128)v6=true;
+            }
+            exact=v4&&v6;
+        }
+        return PhysicalLinks.owned(active,viaTunnel,vpnOwner,android.os.Process.myUid(),exact);
+    }
+    private final android.net.ConnectivityManager.NetworkCallback physicalObserver=new android.net.ConnectivityManager.NetworkCallback(){
+        private void change(android.net.Network id,android.net.NetworkCapabilities caps,android.net.LinkProperties link,boolean lost){
+            synchronized(pipe){
+                if(closed)return;
+                android.net.LinkProperties before=physical.unique(transport);
+                if(lost)physical.lost(id);
+                else if(caps!=null){
+                    boolean eligible=caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)&&
+                        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
+                        !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+                    physical.transport(id,eligible?transportOf(caps):"other");
+                }else if(link!=null)physical.properties(id,link);
+                else physical.available(id);
+                if(!ownTunnel()||before==physical.unique(transport))return;
+                generation++;
+                try{publishNetwork();}catch(IOException ignored){}
+            }
+        }
+        @Override public void onAvailable(android.net.Network id){change(id,null,null,false);}
+        @Override public void onCapabilitiesChanged(android.net.Network id,android.net.NetworkCapabilities c){change(id,c,null,false);}
+        @Override public void onLinkPropertiesChanged(android.net.Network id,android.net.LinkProperties link){change(id,null,link,false);}
+        @Override public void onLost(android.net.Network id){change(id,null,null,true);}
+    };
+    private long generation;
+    private static String transportOf(android.net.NetworkCapabilities c){
+        if(c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))return "ethernet";
+        if(c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI))return "wifi";
+        if(c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR))return "cellular";
+        return "other";
+    }
+    private void networkEvent(android.net.Network n,android.net.LinkProperties props,
+                              android.net.NetworkCapabilities caps,boolean available,boolean lost){
+        synchronized(pipe){
+            if(closed)return;
+            if(available){
+                if(n.equals(tracked))return;
+                tracked=n;lastLink=null;transport="";viaTunnel=false;vpnOwner=-1;
+            }else{
+                // A late callback for the previous network cannot switch us back.
+                if(!n.equals(tracked))return;
+                if(lost){
+                    tracked=null;lastLink=null;transport="";viaTunnel=false;vpnOwner=-1;
+                }else if(caps!=null){
+                    String next=transportOf(caps);
+                    boolean tunneled=caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+                    int owner=tunneled&&Build.VERSION.SDK_INT>=30?caps.getOwnerUid():-1;
+                    if(next.equals(transport)&&viaTunnel==tunneled&&vpnOwner==owner)return;
+                    transport=next;viaTunnel=tunneled;vpnOwner=owner;
+                }else{
+                    if(props==null||props.equals(lastLink))return;
+                    lastLink=props;
+                }
+            }
+            generation++;
+            try{publishNetwork();}catch(IOException ignored){}
+        }
+    }
+    private static String linkAddress(java.net.InetAddress ip){
+        if(ip==null||ip.isAnyLocalAddress()||ip.isMulticastAddress()||ip.isLoopbackAddress())return null;
+        String s=ip.getHostAddress();
+        if(s==null)return null;
+        int zone=s.indexOf('%');
+        return zone<0?s:s.substring(0,zone);
+    }
+    private String networkFrame(){
+        String fallback="{\"networkChange\":"+generation+"}";
+        if(tracked==null||transport.isEmpty()||lastLink==null)return fallback;
+        try{
+            org.json.JSONObject event=new org.json.JSONObject();
+            org.json.JSONObject link=new org.json.JSONObject().put("kind",transport);
+            android.net.LinkProperties resolved=lastLink;
+            if(viaTunnel){
+                boolean own=ownTunnel();
+                resolved=own?physical.unique(transport):null;
+                if(own&&observingPhysical&&resolved==null)return fallback;
+            }
+            if(resolved!=null){
+                String name=resolved.getInterfaceName();
+                if(name!=null&&name.matches("[A-Za-z0-9_.:-]{1,32}"))link.put("name",name);
+                org.json.JSONArray addresses=new org.json.JSONArray(),gateways=new org.json.JSONArray();
+                for(android.net.LinkAddress a:resolved.getLinkAddresses()){
+                    String value=linkAddress(a.getAddress());
+                    if(value!=null&&addresses.length()<24)addresses.put(value+"/"+a.getPrefixLength());
+                }
+                for(android.net.RouteInfo r:resolved.getRoutes()){
+                    if(!r.isDefaultRoute()||!r.hasGateway())continue;
+                    String value=linkAddress(r.getGateway());
+                    if(value!=null&&gateways.length()<8)gateways.put(value);
+                }
+                link.put("addresses",addresses).put("gateways",gateways);
+            }
+            return event.put("networkChange",generation).put("mobileLink",link).toString();
+        }catch(org.json.JSONException|RuntimeException ignored){return fallback;}
+    }
+    private void publishNetwork()throws IOException{
+        if(generation==0||writer==null)return;
+        writer.write(networkFrame());
+        writer.newLine();writer.flush();
+    }
+    private final android.net.ConnectivityManager.NetworkCallback observer = new android.net.ConnectivityManager.NetworkCallback(){
+        @Override public void onAvailable(android.net.Network n){networkEvent(n,null,null,true,false);}
+        @Override public void onCapabilitiesChanged(android.net.Network n,android.net.NetworkCapabilities c){networkEvent(n,null,c,false,false);}
+        @Override public void onLinkPropertiesChanged(android.net.Network n,android.net.LinkProperties p){networkEvent(n,p,null,false,false);}
+        @Override public void onLost(android.net.Network n){networkEvent(n,null,null,false,true);}
+    };
+
+    private String activeProbe = "";
+    private final java.util.Set<String> cancelled = new java.util.HashSet<>();
+
+    // Request and reply messages stay one-to-one. This special notification
+    // has no response and can pass the single-threaded request queue.
+    private boolean cancelTransfer(String key,boolean closing){
+        synchronized(pipe){
+            if(closing)key=activeProbe;
+            if(key==null||!key.matches("[a-zA-Z0-9_-]{1,128}"))return false;
+            if(!key.equals(activeProbe)){
+                if(cancelled.size()>=32)cancelled.clear();
+                cancelled.add(key);return true;
+            }
+            try{
+                if(writer==null)return false;
+                writer.write("{\"interrupt\":\""+key+"\"}");
+                writer.newLine();writer.flush();return true;
+            }catch(IOException ignored){return false;}
+        }
+    }
     private final class Bridge {
+        @JavascriptInterface public boolean hasShare(){return !closed&&incoming.get()!=null;}
+        @JavascriptInterface public String takeShare(){return closed?null:incoming.getAndSet(null);}
+        @JavascriptInterface public boolean cancelProbe(String key){return !closed&&cancelTransfer(key,false);}
         @JavascriptInterface public int vpnState(){return TunnelService.state();}
         @JavascriptInterface public void toggleVPN(){runOnUiThread(MainActivity.this::chooseVPN);}
         @JavascriptInterface public void request(int id,String msg) {
@@ -243,6 +459,7 @@ public final class MainActivity extends Activity {
                         if(backend==null)launch();
                         JSONObject req=new JSONObject(msg);
                         String action=req.getString("path");
+                        if(req.has("networkChange")||req.has("mobileLink")||req.has("interrupt")||req.getInt("id")!=id){answer(id,"{\"ok\":false,\"error\":\"无效的请求编号\"}");return;}
                         if(("start".equals(action)||"stop".equals(action)) && TunnelService.state()!=0){
                             answer(id,"{\"ok\":false,\"error\":\"请先断开 Android VPN，再停止或重新应用配置。\"}");return;
                         }
@@ -253,8 +470,17 @@ public final class MainActivity extends Activity {
                             req.put("vpn",new JSONObject().put("port",candidate.port).put("key",candidate.password));
                             wire=req.toString();
                         }
-                        writer.write(wire);writer.newLine();writer.flush();
+                        String key="probe".equals(action)?req.getJSONObject("data").optString("id",""):"";
+                        synchronized(pipe){
+                            if(closed)return;
+                            if(!key.isEmpty()&&cancelled.remove(key)){
+                                answer(id,"{\"ok\":false,\"error\":\"测速已停止\"}");return;
+                            }
+                            activeProbe=key;
+                            writer.write(wire);writer.newLine();writer.flush();
+                        }
                         String json=reader.readLine();
+                        synchronized(pipe){activeProbe="";}
                         if(json==null)throw new IOException();
                         if("start".equals(action)||"status".equals(action)||"stop".equals(action)){
                             JSONObject result=new JSONObject(json);
@@ -277,12 +503,13 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void save(String name,String text) {
             if(closed||text==null||text.length()>12*1024*1024||
-                !("infin-config.json".equals(name)||"infin-backup.json".equals(name)||"infin-runtime.json".equals(name))){toast("不支持的文件或文件过大");return;}
+                !("infin-config.json".equals(name)||"infin-backup.json".equals(name)||"infin-runtime.json".equals(name)||
+                  "infin-debug-ca.pem".equals(name)||"infin-wg.conf".equals(name)||"infin-usage.json".equals(name)||"infin-redacted.har".equals(name))){toast("不支持的文件或文件过大");return;}
             runOnUiThread(()->{
                 if(closed||file!=null)return;
                 file=text.getBytes(StandardCharsets.UTF_8);
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/json").putExtra(Intent.EXTRA_TITLE,name);
+                     .setType(!name.endsWith(".json")?"application/octet-stream":"application/json").putExtra(Intent.EXTRA_TITLE,name);
                 try {startActivityForResult(i,SAVE);}
                 catch(ActivityNotFoundException e){file=null;toast("设备上未提供系统文件选择器。");}
             });
@@ -303,6 +530,10 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         closed=true;
+        incoming.set(null);
+        cancelTransfer("",true);
+        if(networks!=null&&observingPhysical){try{networks.unregisterNetworkCallback(physicalObserver);}catch(RuntimeException ignored){}}
+        if(networks!=null){try{networks.unregisterNetworkCallback(observer);}catch(RuntimeException ignored){}}
         requested=null;
         TunnelService.stopCurrent(this);
         if(chooser!=null)chooser.onReceiveValue(null);

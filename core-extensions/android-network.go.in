@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/netip"
+	"regexp"
+	"sync/atomic"
+
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
+)
+
+// An Android application has an app-specific default network. Android may
+// deny RTM_GETLINK and netlink bind even with ACCESS_NETWORK_STATE. Use the
+// OS callback already available to our Activity via a private stdin pipe.
+// Never infer Wi-Fi (the zero value of InterfaceType) from an empty record.
+type infinAppLink struct {
+	active atomic.Pointer[adapter.NetworkInterface]
+	source *bufio.Scanner
+}
+
+var validAppInterface = regexp.MustCompile("^[a-zA-Z0-9_.:-]{1,32}$")
+
+func decodeAppLink(b []byte) *adapter.NetworkInterface {
+	var x struct {
+		Kind      string
+		Name      string
+		Addresses []string
+		Gateways  []string
+	}
+	if len(b) > 3000 {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&x) != nil || dec.Decode(new(any)) != io.EOF || len(x.Addresses) > 24 || len(x.Gateways) > 8 {
+		return nil
+	}
+	if x.Name != "" && !validAppInterface.MatchString(x.Name) {
+		return nil
+	}
+	v, ok := C.StringToInterfaceType[x.Kind]
+	if !ok {
+		return nil
+	}
+	r := &adapter.NetworkInterface{Type: v}
+	r.Name = x.Name
+	for _, str := range x.Addresses {
+		p, err := netip.ParsePrefix(str)
+		if err != nil || !infinUnicast(p.Addr()) {
+			return nil
+		}
+		r.Addresses = append(r.Addresses, p)
+	}
+	for _, str := range x.Gateways {
+		ip, err := netip.ParseAddr(str)
+		if err != nil || !infinUnicast(ip) {
+			return nil
+		}
+		r.Gateways = append(r.Gateways, ip)
+	}
+	return r
+}
+
+func infinUnicast(ip netip.Addr) bool {
+	return ip.IsValid() && ip.Zone() == "" && !ip.Is4In6() && (ip.IsGlobalUnicast() || ip.IsLinkLocalUnicast())
+}
+
+// Only the long-running core receives a notification pipe. Validation and
+// isolated measurements are short-lived Android application processes too.
+// They have no network policy and may use stdin for a private configuration.
+func infinAndroidNetwork(mode string, in io.Reader) *infinAppLink {
+	switch mode {
+	case "1":
+		return newInfinAppLink(in)
+	case "helper":
+		return &infinAppLink{}
+	default:
+		return nil
+	}
+}
+
+func newInfinAppLink(in io.Reader) *infinAppLink {
+	b := bufio.NewScanner(in)
+	b.Buffer(make([]byte, 4096), 4096)
+	l := &infinAppLink{source: b}
+	// The host writes a single, bounded initial record before spawning us.
+	if b.Scan() {
+		l.active.Store(decodeAppLink(b.Bytes()))
+	}
+	return l
+}
+
+// Link changes affect future decisions, never replaying a request. Retire
+// idle resolver connections after the atomic swap. Lost network, bad records
+// and shutdown all invalidate the old route instead of retaining a stale NIC.
+func (l *infinAppLink) listen(changed func()) {
+	if l.source == nil {
+		return
+	}
+	for l.source.Scan() {
+		l.active.Store(decodeAppLink(l.source.Bytes()))
+		changed()
+	}
+	if l.active.Swap(nil) != nil {
+		changed()
+	}
+}

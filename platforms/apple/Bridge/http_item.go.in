@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package rule
+
+import (
+	"errors"
+	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/option"
+	"regexp"
+	"strings"
+)
+
+type infinHTTPItem struct {
+	agent, alternate bool
+	check            *regexp.Regexp
+}
+
+func newInfinHTTPItem(o option.DefaultRule) (*infinHTTPItem, error) {
+	bad := errors.New("invalid HTTP rule")
+	p := o.InfinHTTPURL
+	agent := o.InfinHTTPAgent != ""
+	if agent {
+		if p != "" || o.InfinHTTPAlternate || len(o.InfinHTTPAgent) > 2048 {
+			return nil, bad
+		}
+		p = "^" + strings.NewReplacer("\\*", ".*", "\\?", ".").Replace(regexp.QuoteMeta(o.InfinHTTPAgent)) + "$"
+	}
+	if p == "" || len(p) > 8192 {
+		return nil, bad
+	}
+	re, err := regexp.Compile(p)
+	if err != nil {
+		return nil, bad
+	}
+	return &infinHTTPItem{agent: agent, alternate: o.InfinHTTPAlternate, check: re}, nil
+}
+
+func (h *infinHTTPItem) String() string {
+	if h.agent {
+		return "infin_http_agent"
+	}
+	return "infin_http_url"
+}
+func (h *infinHTTPItem) Match(m *adapter.InboundContext) bool {
+	data := m.InfinHTTP
+	if data == nil {
+		return false
+	}
+	if v := data.Value(h.agent, false); v != "" && h.check.MatchString(v) {
+		return true
+	}
+	if h.alternate {
+		if v := data.Value(false, true); v != "" {
+			return h.check.MatchString(v)
+		}
+	}
+	return false
+}

@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+home=$(dirname -- "$(readlink -f -- "$0")")
+exec python3 "$home/infin-tray.py" "$@"

@@ -1,3 +1,5 @@
+//go:build !infin_router
+
 package main
 
 import (
@@ -75,6 +77,18 @@ func TestAuthBoundary(t *testing.T) {
 		t.Fatal("no core")
 	}
 	s.expect(t, 409, "GET", "/api/connections", "")
+}
+
+func TestExpectedPIDOnStart(t *testing.T) {
+	s := newServer("127.0.0.1:18652", &console{})
+	for _, value := range []string{"0", "-1", "null", "1.1", `"1"`} {
+		s.expect(t, 400, "POST", "/api/start", `{"expectedPID":`+value+`}`)
+	}
+	s.expect(t, 400, "POST", "/api/check", `{"expectedPID":1}`)
+	s.expect(t, 409, "POST", "/api/start", `{"expectedPID":1}`)
+	if s.core.current() != nil {
+		t.Fatal("conditional update started a stopped core")
+	}
 }
 
 func TestSubscriptionURL(t *testing.T) {
@@ -195,6 +209,12 @@ func TestCoreIntegration(t *testing.T) {
 		t.Fatal("failed launch did not roll back")
 	}
 	t.Log("blocked port: previous config restored")
+	recovered := c.current()
+	conditional := fmt.Sprintf(`{"expectedPID":%d,`, recovered.cmd.Process.Pid) + cfg[1:]
+	s.expect(t, 200, "POST", "/api/start", conditional)
+	if next := c.current(); next == nil || next == recovered || next.port != port {
+		t.Fatal("matching PID did not replace the running core")
+	}
 	before := time.Now()
 	if s.expect(t, 200, "POST", "/api/stop", "")["running"] != false {
 		t.Fatal("still running")

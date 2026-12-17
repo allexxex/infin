@@ -48,12 +48,17 @@ func readProfile(file string, allowTun, system bool) (configRequest, error) {
 
 // The private stdin pipe is held only by the tray process. EOF on a crash
 // requests the same graceful shutdown as Ctrl+C. No URL tokens are passed in.
-func desktopPipe(r io.Reader, c *console, address string, stop context.CancelFunc) {
+func desktopPipe(r io.Reader, w io.Writer, c *console, address string, stop context.CancelFunc) {
 	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		switch strings.TrimSpace(sc.Text()) {
-		case "open":
-			_ = openConsole(address)
+		case "window":
+			// Only the desktop process holds this private pipe. Never pass a
+			// session URL through the command line, logs, or a browser launcher.
+			if _, err := io.WriteString(w, "infin-window "+address+"\n"); err != nil {
+				stop()
+				return
+			}
 		case "stop":
 			c.stop(false)
 		case "exit":
