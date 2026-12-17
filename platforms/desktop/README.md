@@ -1,10 +1,10 @@
 # infin 桌面版
 
-## Windows x64 0.2.2
+## Windows x64 0.2.4
 
 ### 第一次试用
 
-1. 在 [v0.2.2 发布页](https://github.com/allexxex/infin/releases/tag/v0.2.2) 选择 Windows x64 免安装包，完整解压后打开 infin.exe。先到「安全与备份」导出加密备份。
+1. 在 [v0.2.4 发布页](https://github.com/allexxex/infin/releases/tag/v0.2.4) 选择 Windows x64 免安装包，完整解压后打开 infin.exe。先到「安全与备份」导出加密备份。
 新电脑从「订阅管理 → 导入」开始。粘贴 HTTPS 订阅地址，点「解析并预览」，核对后确认。
 2. 不用启动代理。在「代理节点」点节点右侧的「测延迟」和「测 UDP」。
 首次试用可只测一个节点。下载和上传会消耗套餐流量。
@@ -105,7 +105,7 @@ Smart 可以为不同站点、TCP 和 UDP 选择不同成员。没有业务样�
 - 「动态策略实况 → 调整」可临时固定或避开某节点。固定后只用该节点，避开时会最后尝试。点「恢复自动」清除本组临时操作，已有连接不受影响。
 - 「选路记录」显示最近 80 条站点、协议、节点和选路原因。只有 IP 时会查本地 ASN 表，参考同一自治系统的记录。选路记录和临时操作随内核重启清空。
 
-UDP 发送后约 3 秒无响应时，后续新包可重新选路，旧包不会重复发送。TCP 建连变慢时可提前尝试备用线路。Smart 从收到首字节起记录首个 1 MiB 的传输用时。下载反复变慢会让后续连接尝试其他线路，多线均慢时暂停按此原因换线。只有能读取上游 TCP 样本时才计入重传惩罚。使用本地增强内核时，Hysteria 2 和 TUIC 还可使用连接级的 QUIC 确认和丢包统计。缺少计数时显示未采集。详见[Smart 使用教程](https://github.com/allexxex/infin/blob/v0.2.2/TUTORIAL-zh-CN.md)。
+UDP 发送后约 3 秒无响应时，后续新包可重新选路，旧包不会重复发送。TCP 建连变慢时可提前尝试备用线路。Smart 从收到首字节起记录首个 1 MiB 的传输用时。下载反复变慢会让后续连接尝试其他线路，多线均慢时暂停按此原因换线。只有能读取上游 TCP 样本时才计入重传惩罚。使用本地增强内核时，Hysteria 2 和 TUIC 还可使用连接级的 QUIC 确认和丢包统计。缺少计数时显示未采集。详见[Smart 使用教程](https://github.com/allexxex/infin/blob/v0.2.4/TUTORIAL-zh-CN.md)。
 
 
 ## macOS
@@ -129,15 +129,15 @@ UDP 发送后约 3 秒无响应时，后续新包可重新选路，旧包不会�
 
 可选的 `infin-profile.service` 是 systemd 用户服务示例，要求已经安装受管内核、程序在 ~/.local/bin/infin-console、私有方案在 ~/.config/infin/runtime.json。需要时再复制到 ~/.config/systemd/user 并执行 `systemctl --user daemon-reload`、`systemctl --user enable --now infin-profile.service`。撤销方式为 `systemctl --user disable --now infin-profile.service`。不应与托盘同时占用相同端口。
 
-在 Linux 本机终端调用 `GET /api/strategies` 查看选路，用 `POST /api/smart` 调整运行中的节点。见[本机令牌与调用示例](https://github.com/allexxex/infin/blob/v0.2.2/cli/README.md#在终端临时调整-smart)。
+在 Linux 本机终端调用 `GET /api/strategies` 查看选路，用 `POST /api/smart` 调整运行中的节点。见[本机令牌与调用示例](https://github.com/allexxex/infin/blob/v0.2.4/cli/README.md#在终端临时调整-smart)。
 
 ## 测试范围
 
-本版验证了 Windows 免安装程序和控制器、Linux x86-64 虚拟机的网络逻辑。Mac 需本机构建，ARM 和各 Linux 桌面环境待实测。见[验收记录](../../ACCEPTANCE-zh-CN.md)和[已知限制](../../docs/Smart-对比-0.2.2.md)。
+本版验证了 Windows 免安装程序和控制器、Linux x86-64 虚拟机的网络逻辑。Mac 需本机构建，ARM 和各 Linux 桌面环境待实测。见[验收记录](../../ACCEPTANCE-zh-CN.md)和[Smart 代理链指南](../../docs/Smart-0.2.4.md)。
 
 ## 在 Windows 构建
 
-复现 0.2.2 增强版请在仓库根目录用 PowerShell 7 执行 `./core-extensions/rebuild-windows.ps1`，按参数传入源码归档、输出和依赖目录。构建标准内核版可先运行 `node build.cjs`，进入 host 执行 `go run ./cmd/build`。确保 PATH 内有 LLVM-MinGW 的 x86_64 交叉工具，运行 `platforms/desktop/windows/build.ps1 -CorePath <官方 1.14.9 Windows x64 程序>`。脚本使用受 SHA-256 约束的头文件和 WebView2 SDK。用 WiX 3.14.1 执行 `package-msi.ps1 -SourceDir <构建输出目录> -OutputFile <目标 MSI> -WixDir <WiX 目录>` 打包。
+复现 0.2.4 增强版请在仓库根目录用 PowerShell 7 执行 `./core-extensions/rebuild-windows.ps1`，按参数传入源码归档、输出和依赖目录。构建标准内核版可先运行 `node build.cjs`，进入 host 执行 `go run ./cmd/build`。确保 PATH 内有 LLVM-MinGW 的 x86_64 交叉工具，运行 `platforms/desktop/windows/build.ps1 -CorePath <官方 1.14.9 Windows x64 程序>`。脚本使用受 SHA-256 约束的头文件和 WebView2 SDK。用 WiX 3.14.1 执行 `package-msi.ps1 -SourceDir <构建输出目录> -OutputFile <目标 MSI> -WixDir <WiX 目录>` 打包。
 
 ## 打包桌面版
 
@@ -145,7 +145,7 @@ UDP 发送后约 3 秒无响应时，后续新包可重新选路，旧包不会�
 
 ```sh
 go run ./cmd/build
-go run ./cmd/package desktop --source /path/to/sing-box-1.14.9 --out ../packages/desktop-0.2.2
+go run ./cmd/package desktop --source /path/to/sing-box-1.14.9 --out ../packages/desktop-0.2.4
 ```
 
 输出目录需要使用新路径。打包成功后会生成 Windows x64 ZIP、Linux amd64、arm64 和 armv7 桌面包、一个 macOS 双架构本机构建套件，以及 `SHA256SUMS.txt`。Linux 包自带同架构增强内核。Mac 套件包含两个架构的控制台和增强内核，图形应用在 Mac 上编译。打包器会忽略旧的 `INFIN_MENU_DIR`，不会把外部的 `.app` 放进套件。
@@ -153,12 +153,12 @@ go run ./cmd/package desktop --source /path/to/sing-box-1.14.9 --out ../packages
 只需一个平台时，在 `host` 中选用下面一条命令。只准备 Mac 套件时可直接运行最后一条，脚本会在临时目录重新构建页面和控制台。
 
 ```sh
-go run ./cmd/package desktop --platform windows --windows-dir /path/to/windows-build --out ../packages/windows-0.2.2
-go run ./cmd/package desktop --platform linux --source /path/to/sing-box-1.14.9 --out ../packages/linux-0.2.2
-go run ./cmd/package desktop --platform macos --source /path/to/sing-box-1.14.9 --out ../packages/mac-0.2.2
+go run ./cmd/package desktop --platform windows --windows-dir /path/to/windows-build --out ../packages/windows-0.2.4
+go run ./cmd/package desktop --platform linux --source /path/to/sing-box-1.14.9 --out ../packages/linux-0.2.4
+go run ./cmd/package desktop --platform macos --source /path/to/sing-box-1.14.9 --out ../packages/mac-0.2.4
 ```
 
 - `--offline` 让打包器仅使用已缓存的 Go 模块。`--bin` 改变控制台和默认 Windows 原生构建的查找根目录，默认为 `../bin`。
-- 复用同一版本已验收的文件时，可用 `--linux-cores <目录>` 指向含 `amd64/sing-box`、`arm64/sing-box` 和 `armv7/sing-box` 的目录，或用 `--macos-kit <目录>` 指向 `prepare-kit.cjs` 生成的 `infin-0.2.2-macos-local` 目录。两者都提供时可省略 `--source`。请先核对来源，预构建文件的架构和校验值无法证明其来自哪次源码提交。
+- 复用同一版本已验收的文件时，可用 `--linux-cores <目录>` 指向含 `amd64/sing-box`、`arm64/sing-box` 和 `armv7/sing-box` 的目录，或用 `--macos-kit <目录>` 指向 `prepare-kit.cjs` 生成的 `infin-0.2.4-macos-local` 目录。两者都提供时可省略 `--source`。请先核对来源，预构建文件的架构和校验值无法证明其来自哪次源码提交。
 - 运行 `go test -count=1 ./cmd/package` 检查打包逻辑。若已具备三个构建目录，将 `INFIN_PACKAGE_TEST_BIN`、`INFIN_PACKAGE_TEST_CORES`、`INFIN_PACKAGE_TEST_KIT` 分别设为上面三个目录的绝对路径，可在临时目录完整复验五份桌面包。
 - 不带参数的 `go run ./cmd/package` 仍只生成六份控制台包，供使用独立内核的场景使用。

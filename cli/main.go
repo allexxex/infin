@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const version = "0.2.2"
+const version = "0.2.4"
 const unit = "infin.service"
 const usage = `∞  infin  ·  Linux 终端版
 

@@ -423,7 +423,13 @@ struct PolicyView: View {
                         Toggle("Smart 定时测延迟", isOn: Binding(
                             get: { draft.fileSchedule ?? true }, set: { draft.fileSchedule = $0 }
                         ))
-                        Text("仅在 VPN 连接中通过节点访问 www.gstatic.com。按需和首次使用检测由配置决定。").font(.footnote)
+                        if let summary = layout.probeSummary {
+                            Toggle("使用文件中的 Smart 测速地址和超时", isOn: Binding(
+                                get: { draft.fileProbeSettings ?? false }, set: { draft.fileProbeSettings = $0 }
+                            ))
+                            Text(summary).font(.footnote)
+                        }
+                        Text("连接 VPN 后，测速默认通过节点访问 www.gstatic.com。按需和首次使用检测由配置决定。").font(.footnote)
                     }
                 }
             }

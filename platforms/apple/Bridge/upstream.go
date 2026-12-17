@@ -266,6 +266,7 @@ func (p *pool) handleMeter(c net.Conn, endpoints map[string]meteredEndpoint, pas
 	}
 	// Dial the prevalidated, fixed server only. No request can direct this
 	// socket to a different host, port, or a final application destination.
+	started := time.Now()
 	conn, err := ep.connect(p.ctx)
 	if err != nil {
 		c.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0})
@@ -303,7 +304,7 @@ func (p *pool) handleMeter(c net.Conn, endpoints map[string]meteredEndpoint, pas
 				return
 			}
 			for _, e := range ep.groups {
-				e.recordLoss(ep.node, ratio)
+				e.recordLossSince(ep.node, ratio, started)
 			}
 		}
 		for {

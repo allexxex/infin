@@ -36,6 +36,96 @@ const nodeB='B = socks5,127.0.0.1,9002'
 const source1='https://cdn.example.org/policies?t=secret'
 const source2='https://cdn.example.org/masks'
 const source3='https://cdn.example.org/rules'
+test('node and group chains through Smart survive backup, with derived paths shared only by matching groups',()=>{
+ const a=setup()
+ const text=[
+  '[Proxy]',nodeA,nodeB,
+  'Exit = https,127.0.0.1,8100,underlying-proxy=A',
+  'Via = http,127.0.0.1,8101,underlying-proxy=PROXY',
+  '[Proxy Group]','PROXY = smart,B',
+  'Back = smart,Exit,underlying-proxy=PROXY',
+  'Reuse = smart,include-other-group=Back',
+  'Fixed = select,Exit,Back,DIRECT,underlying-proxy=PROXY',
+  '[Rule]','DOMAIN,service.example,Via','FINAL,Fixed'
+ ].join('\n')
+ const batch=a.load(text)
+ const alias=batch.alias,name='Exit (via '+alias+')'
+ const out=tag=>a.config.outbounds.find(n=>n.tag===tag)
+ assert.equal(out('Exit').detour,'A')
+ assert.equal(out('Via').detour,alias)
+ assert.equal(out(name).detour,alias)
+ assert.equal(out(name).tls.enabled,true)
+ assert.equal(a.config.outbounds.filter(n=>n.tag===name).length,1)
+ assert.deepEqual([...out('Fixed').outbounds],[name,'Back','DIRECT'])
+ assert.equal(out('Fixed').default,name)
+ for(const tag of ['Back','Reuse']){
+  const plan=a.plan.find(n=>n.tag===tag)
+  assert.deepEqual([...plan.outbounds],[name])
+  assert.deepEqual(plan.outbounds,out(tag).outbounds)
+  assert.equal(plan.underlyingProxy,undefined)
+ }
+ assert.equal(a.config.route.final,'Fixed')
+ assert.equal(a.state.profiles[0].nodes.length,4)
+ assert.deepEqual([...a.state.groups[1].outbounds],['Exit'])
+ a.state.groups[3].default=name
+ assert.equal(out('Fixed').default,name)
+ assert.equal(a.load(text).alias,alias)
+ assert.equal(out('Via').detour,alias)
+})
+test('external policies filter before prefix, retain modifier across refresh, group overrides stay isolated',async()=>{
+ const a=setup(),text=[
+  '[Proxy]',nodeA,nodeB,'[Proxy Group]',
+  'Remote = smart,B,policy-path='+source1+',policy-regex-filter=^A,external-policy-name-prefix="Cloud ",external-policy-modifier="underlying-proxy=A"',
+  'Next = smart,include-other-group=Remote,policy-regex-filter=^Cloud,underlying-proxy=B',
+  '[Rule]','FINAL,Next'
+ ].join('\n')
+ const list=new Map([[source1,nodeA+'\n'+nodeB]])
+ const batch=a.load(text,list)
+ assert.deepEqual([...batch.resolved[0].outbounds],['B','Cloud A'])
+ assert.deepEqual([...a.plan[1].outbounds],['Cloud A (via B)'])
+ const out=tag=>a.config.outbounds.find(n=>n.tag===tag)
+ assert.equal(out('B').detour,undefined)
+ assert.equal(out('Cloud A').detour,'A')
+ assert.equal(out('Cloud A (via B)').detour,'B')
+ assert.doesNotMatch(JSON.stringify(a.config),/secret/)
+ const p=a.state.profiles[1]
+ a.network(async()=>nodeA.replace('A =','A2 ='))
+ await a.refresh(p)
+ assert.deepEqual([...a.plan[0].outbounds],['B','Cloud A2'])
+ assert.equal(out('Cloud A2').detour,'A')
+ assert.equal(out('Cloud A2 (via B)').detour,'B')
+ const saved=JSON.stringify(a.state)
+ for(const bad of ['tfo=true','underlying-proxy=missing','underlying-proxy=A,skip-cert-verify=true']){
+  assert.throws(()=>a.load(text.replace('underlying-proxy=A',bad),list))
+ }
+ assert.throws(()=>a.load(text.replace('Cloud ','Bad='),list))
+ assert.equal(JSON.stringify(a.state),saved)
+})
+test('underlying-proxy rejects missing, recursive or incompatible paths without changing the previous model',()=>{
+ const a=setup()
+ a.load('[Proxy]\n'+nodeA+'\n'+nodeB+'\n[Rule]\nFINAL,B')
+ const saved=JSON.stringify(a.state)
+ const cases=[
+  nodeA+',underlying-proxy=Missing',
+  nodeA+',underlying-proxy=A',
+  nodeA+',underlying-proxy=B\n'+nodeB+',underlying-proxy=A',
+  nodeA+',underlying-proxy=First\n'+nodeB+'\n[Proxy Group]\nFirst = smart,B,A',
+  nodeA+'\n'+nodeB+'\n[Proxy Group]\nFirst = smart,A,underlying-proxy=Second\nSecond = select,First',
+  nodeA+'\n'+nodeB+'\n[Proxy Group]\nFirst = smart,A,underlying-proxy=Second\nSecond = select,DIRECT,B',
+  nodeA+'\n'+nodeB+'\n[Proxy Group]\nFirst = smart,A,underlying-proxy=First',
+  nodeA+'\n'+nodeB+'\n[Proxy Group]\nFirst = smart,A,underlying-proxy=Missing',
+  nodeA+'\n'+nodeB+'\n[Proxy Group]\nFirst = subnet,default=B,underlying-proxy=A',
+  nodeA+'\n'+nodeB+'\nA (via B) = http,localhost,8010\n[Proxy Group]\nFirst = smart,A,underlying-proxy=B',
+  nodeA+'\nQ = hysteria2,127.0.0.1,9988,password=secret,underlying-proxy=A'
+ ]
+ for(const bad of cases){
+  assert.throws(()=>a.load('[Proxy]\n'+bad),e=>!e.message.includes('secret'),bad)
+  assert.equal(JSON.stringify(a.state),saved)
+ }
+ const q='Q = hysteria2,127.0.0.1,9988,password=secret,underlying-proxy=Hop'
+ a.load('[Proxy]\n'+nodeA+',udp-relay=true\n'+nodeB+'\n'+q+'\n[Proxy Group]\nHop = smart,A\nBack = smart,Q')
+ assert.equal(a.config.outbounds.find(n=>n.tag==='Q').detour,'Hop')
+})
 const conf=`[Proxy]
 ${nodeA}
 ${nodeB}
@@ -56,6 +146,17 @@ bad = type=event,script-path=https://ignore.example.org/f
 [General]
 ipv6=false`
 const sources=new Map([[source1,'C = socks5, 127.0.0.1, 9003\n'+nodeA],[source2,'.example.org\nexample.test'],[source3,'DOMAIN-SUFFIX,media.test\nIP-CIDR,192.0.2.0/24']])
+test('include-all-proxies follows its own [Proxy] on refresh and leaves standalone imports global',()=>{
+ const app=setup()
+ const b=app.load('[Proxy]\n'+nodeA+'\n'+nodeB+'\n[Proxy Group]\nAll = smart, include-all-proxies=true, category=Test, hidden=true, icon-url=https://example.org/secret\nOther = select, policy-path='+source1,sources)
+ assert.deepEqual([...b.resolved[0].outbounds],['A','B'])
+ assert.match(b.notes.join(' '),/忽略.*icon-url/)
+ assert.doesNotMatch(b.notes.join(' '),/secret/)
+ app.change(0,['D','E'])
+ assert.deepEqual([...app.plan.find(g=>g.tag==='All').outbounds],['D','E'])
+ const global=app.preview('[Proxy Group]\nGlobalTest = smart, include-all-proxies=true')
+ assert.deepEqual([...global.resolved[0].outbounds],['D','E','C'])
+})
 test('a single file from empty profile, multiple Smart groups, nested rules, source order and update intervals',async()=>{
  const app=setup()
  const refs=app.refs(conf)

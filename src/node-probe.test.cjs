@@ -5,7 +5,7 @@ const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 const {runInNewContext}=require('node:vm')
 require('./groups.js')
-const source=readFileSync(join(__dirname,'codec.js'),'utf8')+'\n'+readFileSync(join(__dirname,'workspace.js'),'utf8').replace('return {active,init}','')
+const source=['codec','strategy-config','workspace'].map(name=>readFileSync(join(__dirname,name+'.js'),'utf8')).join('\n').replace('return {active,init}','')
 const clean=v=>JSON.parse(JSON.stringify(v))
 function setup(count=6){
  const calls=[],messages=[],dialogs=[]
@@ -29,6 +29,7 @@ function setup(count=6){
   openDialog=capture
   return {dispatch,delays,rates,nodesPage,statusPanel,uploads,udpChecks,probeSummary,measured,
    modern:(network,opts={})=>{stat.network=network;model.probeOptions=opts},
+   smartProbe:settings=>{model.smartProbe=settings},
    probe:(kind,n=1)=>requestProbe(kind,visibleNodes().slice(0,n),n>1),
    abort:abortProbe,
    configure:(groups,stats=[])=>{model.groups=groups;strategyStats=stats},
@@ -160,6 +161,25 @@ test('Smart delay targets just the chosen group across pages, with results on it
  assert.match(html,/手测延迟 0 ms/)
  assert.doesNotMatch(html,/smart-control:|smart-auto:|最常用|最近成功/)
 })
+test('Smart detour probes require a running core and use the derived outbound without leaking raw credentials',async()=>{
+ const {ctx,page,calls,dialogs,wait}=setup()
+ ctx.profiles[0].nodes[3].detour='node-2'
+ page.configure([{type:'smart',tag:'AI',outbounds:['node-4','node-3'],interval:60,tolerance:50,underlyingProxy:'node-2'}])
+ await assert.rejects(page.dispatch('test:3'),/前置代理/)
+ await assert.rejects(page.dispatch('smart-test:AI'),/前置代理/)
+ assert.equal(calls.length,0)
+ assert.equal(dialogs.length,0)
+ page.setRuntime(900)
+ page.modern('synthetic')
+ await page.dispatch('smart-test:AI')
+ dialogs[0].confirm()
+ await wait()
+ assert.deepEqual(calls[0].data.names,['node-4 (via node-2)','node-3 (via node-2)'])
+ assert.equal(calls[0].data.pid,900)
+ assert.equal(calls[0].data.nodes,undefined)
+ assert.equal(page.delays.has('node-4'),false)
+ assert.equal(page.delays.has('node-4 (via node-2)'),true)
+})
 test('live Smart group testing calls delay only, leaving member controls unchanged',async()=>{
  const {ctx,page,calls,dialogs,wait}=setup()
  const names=['same (2)','node-3']
@@ -173,6 +193,31 @@ test('live Smart group testing calls delay only, leaving member controls unchang
  assert.deepEqual(calls,names.map(name=>({endpoint:'delay',data:{name}})))
  const html=page.statusPanel()
  for(const label of ['已固定到 node-3','已避开 1 个节点','手测延迟 23 ms'])assert.ok(html.includes(label))
+})
+test('live group delay names the applied plan without sending probe URL, credentials or node configuration',async()=>{
+ const {page,calls,dialogs,wait}=setup()
+ page.setRuntime(900)
+ page.modern('home')
+ page.configure([{type:'smart',tag:'AI',outbounds:['node-3'],interval:60,tolerance:50}])
+ const target='https://cp.cloudflare.com/generate_204'
+ page.smartProbe({url:target,timeoutMS:1750})
+ await page.dispatch('smart-test:AI')
+ assert.equal(calls.length,0)
+ assert.ok(dialogs[0].body.includes(target+' · 1.75 秒'))
+ dialogs[0].confirm()
+ await wait()
+ assert.equal(calls[0].endpoint,'probe')
+ assert.equal(calls[0].data.group,'AI')
+ assert.equal(calls[0].data.pid,900)
+ assert.deepEqual(calls[0].data.names,['node-3'])
+ assert.doesNotMatch(JSON.stringify(calls[0]),/cloudflare|nodes|password|timeoutMS/)
+ page.setRuntime(0)
+ page.modern('home')
+ await page.dispatch('smart-test:AI')
+ assert.match(dialogs[1].body,/gstatic/)
+ dialogs[1].confirm()
+ await wait()
+ assert.equal(calls[1].data.group,undefined)
 })
 test('first response and reused TLS timings are distinct on both pages, with sorting by first response',async()=>{
  const {page,ctx,dialogs,wait}=setup(2)

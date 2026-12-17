@@ -14,6 +14,75 @@ import (
 	"time"
 )
 
+// The node may resolve the destination remotely. Do not trust a local DNS
+// lookup to validate an arbitrary URL, or resolve the end site on the client.
+// Match the entire URL, including path, before any tunnel can be opened.
+const defaultProbeURL = "https://www.gstatic.com/generate_204"
+
+func allowedProbeURL(raw string) bool {
+	switch raw {
+	case defaultProbeURL, "https://connectivitycheck.gstatic.com/generate_204",
+		"https://www.google.com/generate_204", "https://cp.cloudflare.com/generate_204":
+		return true
+	}
+	return false
+}
+
+type smartProbeOptions struct {
+	URL       string `json:"url,omitempty"`
+	TimeoutMS int    `json:"timeoutMS,omitempty"`
+}
+
+type smartProbeConfig struct {
+	smartProbeOptions
+	Nodes map[string]smartProbeOptions `json:"nodes,omitempty"`
+}
+
+func (v smartProbeOptions) valid() bool {
+	return (v.URL == "" || allowedProbeURL(v.URL)) && (v.TimeoutMS == 0 || v.TimeoutMS >= 100 && v.TimeoutMS <= 10000)
+}
+
+func (v smartProbeConfig) valid(members []string) bool {
+	if !v.smartProbeOptions.valid() || len(v.Nodes) > len(members) || len(v.Nodes) > 1024 {
+		return false
+	}
+	remaining := len(v.Nodes)
+	for _, name := range members {
+		if options, found := v.Nodes[name]; found {
+			if options == (smartProbeOptions{}) || !options.valid() {
+				return false
+			}
+			remaining--
+		}
+	}
+	return remaining == 0 && (len(v.Nodes) > 0 || v.smartProbeOptions != (smartProbeOptions{}))
+}
+
+func (g GroupPlan) probeTarget(name string) smartProbeOptions {
+	target := smartProbeOptions{URL: defaultProbeURL}
+	if v := g.SmartProbe; v != nil && g.Type == "smart" {
+		if v.URL != "" {
+			target.URL = v.URL
+		}
+		target.TimeoutMS = v.TimeoutMS
+		node := v.Nodes[name]
+		if node.URL != "" {
+			target.URL = node.URL
+		}
+		if node.TimeoutMS != 0 {
+			target.TimeoutMS = node.TimeoutMS
+		}
+	}
+	return target
+}
+
+func (v smartProbeOptions) timeout(fallback time.Duration) time.Duration {
+	if v.TimeoutMS == 0 {
+		return fallback
+	}
+	return time.Duration(v.TimeoutMS) * time.Millisecond
+}
+
 // A proxy may resolve the test domain remotely. Track only timings the client
 // really observed. In particular never resolve an end site locally just to fill
 // a DNS column. Relay duration covers the SOCKS tunnel and its remote setup.
@@ -48,8 +117,19 @@ func (p *pool) probe204(ctx context.Context, node string, roots *x509.CertPool) 
 // The second HEAD is allowed on exactly the first connection. No transparent
 // redial or redirect counts as reuse. Direct is an explicit, separate action.
 func (p *pool) checkResponse(ctx context.Context, node string, roots *x509.CertPool, manual bool, direct probeDial) (time.Duration, nodeDelay, bool) {
+	return p.checkProbeTarget(ctx, node, roots, manual, direct, defaultProbeURL)
+}
+
+func (p *pool) checkProbeTarget(ctx context.Context, node string, roots *x509.CertPool, manual bool, direct probeDial, raw string) (time.Duration, nodeDelay, bool) {
 	start := time.Now()
-	const address = "www.gstatic.com:443"
+	if !allowedProbeURL(raw) || direct != nil && raw != defaultProbeURL {
+		return 0, nodeDelay{}, false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, raw, nil)
+	if err != nil {
+		return 0, nodeDelay{}, false
+	}
+	address := net.JoinHostPort(req.URL.Hostname(), "443")
 	dst, err := encodeDest(address)
 	if err != nil {
 		return 0, nodeDelay{}, false
@@ -87,19 +167,21 @@ func (p *pool) checkResponse(ctx context.Context, node string, roots *x509.CertP
 			if direct != nil {
 				conn, e = direct(c, network, target)
 			} else {
-				conn, _, e = p.dial(c, node, 1, dst)
+				// Transport can detach dial cancellation to reuse a connection
+				// later. This private transport has only one request owner.
+				conn, _, e = p.dial(ctx, node, 1, dst)
+				if end, bounded := ctx.Deadline(); bounded && e == nil {
+					conn.SetDeadline(end)
+				}
 			}
 			tunnel.Store(elapsed())
 			return conn, e
 		},
-		TLSClientConfig:   &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
-		DisableKeepAlives: !manual, DisableCompression: true, MaxResponseHeaderBytes: 8192,
+		TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+		TLSHandshakeTimeout: 10 * time.Second,
+		DisableKeepAlives:   !manual, DisableCompression: true, MaxResponseHeaderBytes: 8192,
 	}
 	defer tr.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "https://www.gstatic.com/generate_204", nil)
-	if err != nil {
-		return 0, nodeDelay{}, false
-	}
 	initial := req
 	if manual {
 		initial = req.WithContext(httptrace.WithClientTrace(ctx, trace))
@@ -157,10 +239,15 @@ func (p *pool) measureNode(ctx context.Context, node string) (nodeDelay, error) 
 }
 
 func (p *pool) measureNodeTLS(ctx context.Context, node string, roots *x509.CertPool) (nodeDelay, error) {
+	return p.measureGroupNode(ctx, node, roots, GroupPlan{})
+}
+
+func (p *pool) measureGroupNode(ctx context.Context, node string, roots *x509.CertPool, plan GroupPlan) (nodeDelay, error) {
 	if p.users[node] == "" {
 		return nodeDelay{}, badPlan
 	}
-	active, stop := context.WithTimeout(ctx, 6*time.Second)
+	target := plan.probeTarget(node)
+	active, stop := context.WithTimeout(ctx, target.timeout(6*time.Second))
 	defer stop()
 	cancel := context.AfterFunc(p.ctx, stop)
 	defer cancel()
@@ -173,7 +260,7 @@ func (p *pool) measureNodeTLS(ctx context.Context, node string, roots *x509.Cert
 		ok = p.runCheck(active, node)
 		elapsed = time.Since(start)
 	} else {
-		elapsed, d, ok = p.checkResponse(active, node, roots, true, nil)
+		elapsed, d, ok = p.checkProbeTarget(active, node, roots, true, nil, target.URL)
 		if d.warm > 0 {
 			elapsed = time.Duration(d.warm) * time.Millisecond
 		}
@@ -185,7 +272,7 @@ func (p *pool) measureNodeTLS(ctx context.Context, node string, roots *x509.Cert
 		return nodeDelay{}, p.ctx.Err()
 	}
 	for _, e := range p.engines {
-		if slices.Contains(e.plan.Outbounds, node) {
+		if slices.Contains(e.plan.Outbounds, node) && e.plan.probeTarget(node) == target {
 			e.addTest(node, elapsed, ok, started)
 			e.observe("tcp", "", node, elapsed, ok, time.Now(), started)
 		}
@@ -213,10 +300,32 @@ func (p *pool) smartControl(ctx context.Context, group, action, node string, sec
 			if !slices.Contains(e.plan.Outbounds, node) {
 				return badPlan
 			}
-			_, err := p.measureNode(ctx, node)
+			_, err := p.measureGroupNode(ctx, node, nil, e.plan)
 			return err
 		}
-		return e.control(action, node, seconds)
+		if err := e.control(action, node, seconds); err != nil {
+			return err
+		}
+		if action == "avoid" || action == "unavoid" {
+			for _, other := range p.engines {
+				if other == e || !slices.Contains(other.plan.Outbounds, node) {
+					continue
+				}
+				// A shared soft preference never cancels an explicit pin.
+				other.mu.Lock()
+				if action == "unavoid" {
+					delete(other.avoid, node)
+				} else {
+					var until time.Time
+					if seconds > 0 {
+						until = time.Now().Add(time.Duration(seconds) * time.Second)
+					}
+					other.avoid[node] = until
+				}
+				other.mu.Unlock()
+			}
+		}
+		return nil
 	}
 	return badPlan
 }
@@ -242,10 +351,13 @@ func (p *pool) probeRound(ctx context.Context, e *engine, names []string) int {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	count := 0
-	for _, node := range names {
+	for i, node := range names {
 		if ctx.Err() != nil {
 			break
 		}
+		// A detour may have its own first-use gate sharing this pool.
+		// Let it finish before holding a slot it needs to test a member.
+		p.prepareChain(ctx, node)
 		select {
 		case <-ctx.Done():
 			wg.Wait()
@@ -260,7 +372,20 @@ func (p *pool) probeRound(ctx context.Context, e *engine, names []string) int {
 				return
 			}
 			started := time.Now()
-			elapsed, ok := p.automaticTest(ctx, n)
+			// Recompute after acquiring a shared slot. Reserve time for later
+			// waves even when every earlier tunnel stalls. A per-node timeout
+			// is a failed sample, whereas network cancellation discards it.
+			probe := ctx
+			if deadline, bounded := ctx.Deadline(); bounded && e.plan.Type == "smart" {
+				slots := cap(p.probeSlots)
+				waves := 1 + (len(names)-1)/slots - i/slots
+				if waves > 1 {
+					var cancel context.CancelFunc
+					probe, cancel = context.WithTimeout(ctx, time.Until(deadline)/time.Duration(waves))
+					defer cancel()
+				}
+			}
+			elapsed, ok := p.automaticTest(probe, n, e.plan)
 			if ctx.Err() == nil {
 				e.addTest(n, elapsed, ok, started)
 				e.observe("tcp", "", n, elapsed, ok, time.Now(), started)
@@ -283,6 +408,12 @@ func (p *pool) beforeUse(e *engine) bool {
 		return p.testOnUse(e)
 	}
 	if !e.plan.EvaluateBeforeUse || e.plan.Type != "smart" {
+		return true
+	}
+	e.mu.Lock()
+	pinned := e.pin != "" && activeControl(e.pinEnd, time.Now())
+	e.mu.Unlock()
+	if pinned {
 		return true
 	}
 	e.gateMu.Lock()

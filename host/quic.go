@@ -71,6 +71,9 @@ func (p *pool) monitorQUIC(ctx context.Context, read func(context.Context) ([]qu
 				wait = 45 * time.Second
 			} else {
 				for _, sample := range rows {
+					if tag := p.quicAliases[sample.Name]; tag != "" {
+						sample.Name = tag
+					}
 					for _, e := range p.quicUsers[sample.Name] {
 						if e.observeQUIC(sample, t) && sample.Active {
 							wait = quicInterval

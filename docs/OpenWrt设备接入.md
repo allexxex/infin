@@ -4,7 +4,7 @@
 
 ## 首次配对
 
-1. 安装 0.2.1 的 IPK、对应架构的 `infin-router-core` 和带网关支持的 infin 增强内核。按路由器说明导入含 Smart 或其他动态组的运行方案，启动主代理。在路由器的管理员终端执行 `infin-router gateway status`。核对 `enhanced` 为 `true`，从 `interfaces` 选一个与设备相通的可信 LAN 地址，从 `nodes` 找到可用节点名。
+1. 安装 0.2.4 的 IPK、对应架构的 `infin-router-core` 和带网关支持的 infin 增强内核。按路由器说明导入含 Smart 或其他动态组的运行方案，启动主代理。在路由器的管理员终端执行 `infin-router gateway status`。核对 `enhanced` 为 `true`，从 `interfaces` 选一个与设备相通的可信 LAN 地址，从 `nodes` 找到可用节点名。
 2. 用实际地址、端口和节点名替换下面的示例。这个例子给平板分配一个独立身份，允许通过节点 A 使用 TCP 和 UDP，有效 60 分钟。
 
 ```sh

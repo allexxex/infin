@@ -14,7 +14,7 @@ func (e *engine) hedgeDelay(node string) time.Duration {
 	defer e.mu.Unlock()
 	d := e.handshake[node]
 	if d <= 0 || !e.freshDial(node, time.Now()) {
-		return 800 * time.Millisecond
+		return 400 * time.Millisecond
 	}
 	return min(2500*time.Millisecond, max(120*time.Millisecond, d+d/2))
 }

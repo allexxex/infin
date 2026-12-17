@@ -31,6 +31,27 @@ function verify(v) {
         for (let child in v) verify(child);
     }
 }
+function verify_probe(options, members) {
+    need(type(options)=='object' && length(keys(options))>0,'Empty Smart probe options');
+    for (let k, value in options) {
+        if (k=='url') {
+            need(type(value)=='string' && index([
+                'https://www.gstatic.com/generate_204',
+                'https://connectivitycheck.gstatic.com/generate_204',
+                'https://www.google.com/generate_204',
+                'https://cp.cloudflare.com/generate_204'
+            ],value)>=0,'Unsupported Smart test URL');
+        } else if (k=='timeoutMS') {
+            need(type(value)=='int' && value>=100 && value<=10000,'Invalid Smart test timeout');
+        } else if (k=='nodes' && members) {
+            need(type(value)=='object' && length(keys(value))>0 && length(keys(value))<=1024,'Invalid Smart member options');
+            for (let name, item in value) {
+                need(members[name]===true,'Unknown Smart probe member');
+                verify_probe(item,null);
+            }
+        } else need(false,'Unsupported Smart probe option');
+    }
+}
 let plans=[];
 let probe=false;
 if (type(cfg)=='object' && exists(cfg,'format')) {
@@ -56,11 +77,36 @@ for (let ob in cfg.outbounds) {
     if(ob.type=='snell') need(ob.mode!='unsafe-raw','Unencrypted Snell disabled');
     targets[ob.tag]=ob;
 }
+// Validate every possible selector edge, including currently inactive paths.
+let visiting={},depths={};
+function path_depth(name, depth) {
+    need(type(name)=='string' && exists(targets,name),'Unknown outbound reference');
+    need(depth<=32 && !visiting[name],'Recursive or overly long outbound path');
+    if (depths[name]) return depths[name];
+    let ob=targets[name],size=1;
+    need(ob.type!='direct','Detour must use a proxy');
+    visiting[name]=true;
+    if (exists(ob,'detour')) {
+        need(index(['selector','urltest','direct'],ob.type)<0,'Invalid detour source');
+        size=1+path_depth(ob.detour,depth+1);
+    } else if (ob.type=='selector' || ob.type=='urltest') {
+        need(type(ob.outbounds)=='array' && length(ob.outbounds)>0,'Empty outbound group');
+        for (let next in ob.outbounds) {
+            let n=1+path_depth(next,depth+1);
+            if (n>size) size=n;
+        }
+    }
+    need(size<=32,'Outbound path too long');
+    visiting[name]=false;
+    depths[name]=size;
+    return size;
+}
+for (let ob in cfg.outbounds) if (exists(ob,'detour')) path_depth(ob.tag,1);
 let seen={};
 for (let p in plans) {
     need(type(p)=='object' && type(p.tag)=='string' && !seen[p.tag],'Missing or duplicate group');
     for (let k in keys(p))
-        need(index(['type','tag','outbounds','interval','tolerance','priority','evaluateBeforeUse','onDemand','timeoutMS','strategy','scheduled','noAlert'],k)>=0,'Unsupported group field');
+        need(index(['type','tag','outbounds','interval','tolerance','priority','evaluateBeforeUse','onDemand','timeoutMS','strategy','scheduled','noAlert','smartProbe'],k)>=0,'Unsupported group field');
     need(index(['smart','fallback','load-balance','urltest'],p.type)>=0,'Invalid dynamic policy');
     for(let flag in ['onDemand','scheduled','noAlert'])
         need(!exists(p,flag)||p[flag]===true||p[flag]===false,'Invalid policy switch');
@@ -79,10 +125,14 @@ for (let p in plans) {
     for (let name in p.outbounds) {
         need(type(name)=='string' && index(ob.outbounds,name)>=0 && !selected[name],'Invalid or duplicate group member');
         let node=targets[name];
-        need(node && !node.detour && index(['shadowsocks','socks','http','snell','anytls','ssh','vless','vmess','trojan','tuic','hysteria2'],node.type)>=0,'Unsupported dynamic member');
+        need(node && index(['shadowsocks','socks','http','snell','anytls','ssh','vless','vmess','trojan','tuic','hysteria2'],node.type)>=0,'Unsupported dynamic member');
         selected[name]=true;
     }
     for (let name in ob.outbounds) need(selected[name],'Selector members do not match the group');
+    if (exists(p,'smartProbe')) {
+        need(p.type=='smart','Custom test settings require Smart');
+        verify_probe(p.smartProbe,selected);
+    }
     seen[p.tag]=true;
 }
 let route=cfg.route || {};
@@ -115,11 +165,11 @@ route.rules=rules;
 cfg.inbounds=[inbound];
 cfg.route=route;
 cfg.log={level:'warn'};
+verify(cfg);
 if (length(plans)) {
     cfg.infin_plans=plans;
     cfg.infin_probe=probe;
 }
-verify(cfg);
 print(length(plans) ? 'dynamic\n' : 'native\n');
 printf('%J\n',cfg);
 

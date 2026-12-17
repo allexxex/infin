@@ -98,7 +98,7 @@ func smartMessage(p *pool, request string) string {
 	}
 	var message string
 	if req.Action != "status" {
-		ctx, cancel := context.WithTimeout(p.ctx, 8*time.Second)
+		ctx, cancel := context.WithTimeout(p.ctx, 11*time.Second)
 		defer cancel()
 		if err := p.smartControl(ctx, e.plan.Tag, req.Action, req.Node, req.Seconds); err != nil {
 			if req.Action != "test" {

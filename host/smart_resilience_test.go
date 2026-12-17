@@ -160,7 +160,7 @@ func TestSmartStaleSetupGeneration(t *testing.T) {
 		t.Fatal("otherwise valid connection lost")
 	}
 	got.conn.Close()
-	if e.hedgeDelay("A") != 800*time.Millisecond {
+	if e.hedgeDelay("A") != 400*time.Millisecond {
 		t.Fatal("superseded network changed timer")
 	}
 }
@@ -293,7 +293,7 @@ func TestSmartExpiredEvidence(t *testing.T) {
 	}
 	e.rememberDial("A", time.Millisecond)
 	e.metric("tcp", "A").DialAt = old
-	if e.hedgeDelay("A") != 800*time.Millisecond {
+	if e.hedgeDelay("A") != 400*time.Millisecond {
 		t.Fatal("stale setup history retained")
 	}
 }

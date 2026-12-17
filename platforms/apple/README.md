@@ -1,8 +1,13 @@
-# infin 0.2.2 · iPhone、iPad 与 Apple TV
+# infin 0.2.4 · iPhone、iPad 与 Apple TV
 
 适用于 iOS、iPadOS 17 和 tvOS 17 及以上的原生 SwiftUI 源码。可在 Mac 上生成 Xcode 工程并自行签名。当前交付不含已签名的 IPA、Apple 证书或预编译 XCFramework。此版本尚未在 Apple SDK 下完成构建、授权或真机接管。
 
-## 0.2.2 更新
+## 0.2.4 更新
+
+- 在同一份文件中提供节点和策略，开启「同时导入策略组与分流规则」。可在节点或组中用 `underlying-proxy` 指定前置节点或策略组。组内引用会生成保留原节点参数的独立出口，连同原节点最多 64 个。连接需要前置代理的节点时请保持文件策略模式。测速需先连接当前隧道。
+- 文件策略支持在导入预览或「分流与更新」中单独确认使用 Smart 测速参数。未确认时保持默认值。支持 `[General]` 的 `proxy-test-url`、`test-timeout` 及节点的 `test-url`、`test-timeout`。节点参数逐项覆盖全局值。仅允许通过 HTTPS 访问 www.gstatic.com、connectivitycheck.gstatic.com、www.google.com 和 cp.cloudflare.com 的 `/generate_204`，超时为 0.1 至 10 秒。已允许的设置变化时，订阅刷新会暂停替换，需重新预览。
+- 系统报告切网时，Smart 会清除旧网络的评分并按已授权的定时设置安排复测。已连接隧道的完整下载测速结果只反馈给包含该节点的 Smart 组。上传、断开时的单独测速、取消和过期结果不会写入评分。
+- 在 Windows 上完成 Swift 6.2.3 的 iOS 与 tvOS 语法解析、Foundation 配置测试和 Go 桥接回环测试。模拟前置线路握手中断后，另一线路完成了 1 MiB 下载并更新 Smart 评分。Apple 设备安装与系统 VPN 授权仍需使用 Apple SDK 和真机验证。
 
 Smart 会在 TCP 建连迟滞时分批尝试最多三条线路，业务数据仅发给获选线路。UDP 自动排除仅支持 TCP 的节点。若多条线路访问同一站点都持续变慢，Smart 会减少轮换，并在恢复后重新比较。仅在允许定时检测的情况下，Smart 才会预热、切网复测并按五分钟周期检测。
 
@@ -29,7 +34,7 @@ Smart 会在 TCP 建连迟滞时分批尝试最多三条线路，业务数据仅
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
-ditto -x -k infin-apple-0.2.2-source.zip .
+ditto -x -k infin-apple-0.2.4-source.zip .
 cd apple
 ```
 

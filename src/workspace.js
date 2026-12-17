@@ -43,6 +43,7 @@ function selectionPlan(m=model){
  const priority=m.dynamic==='smart'&&InfinGroups.priority(m.priority)
  if(m.dynamic&&tags.length)entries.unshift({tag:'PROXY',type:m.dynamic,outbounds:tags,interval:m.interval,tolerance:m.tolerance,...(priority?{priority}:{}),...(m.dynamic==='smart'&&m.evaluateBeforeUse?{evaluateBeforeUse:true}:{})})
  if(entries.length>48||entries.some(x=>x.outbounds.length>1024))issue('最多使用 48 个动态组，每组最多 1024 个节点。可用筛选缩小范围。')
+ if(m.smartProbe!==undefined)attachSmartProbes(entries,m,tags)
  return entries
 }
 // A locked or replaced workspace must never inherit another profile's filter.
@@ -56,7 +57,7 @@ function configuredSmart(view){
  if(!model)return []
  // The regex filters can be more expensive than rendering the visible page.
  // Recompute membership only when the configuration or node names change.
- const key=JSON.stringify([model.dynamic,model.priority,model.groups,
+ const key=JSON.stringify([model.dynamic,model.priority,model.groups,model.smartProbe,
   model.profiles.map(p=>p.enabled?p.nodes.map(n=>n.tag):null)])
  if(view.key===key)return view.plans
  let plans
@@ -144,7 +145,7 @@ function smartMembers(group,j,live,key,state,avoided,period){
   const stats=live?['TCP　'+smartStat(n.tcp),'UDP　'+smartStat(n.udp),more,flag].filter(Boolean):[]
   const delay=delayLabel(tag),rate=rates.get(tag)
   const manual=[delay?'手测延迟 '+delay:'',rate?'手测下载 '+rate:''].filter(Boolean).join(' · ')
-  const title=[tag,...stats,manual,live?'点击调整固定或避开':'启动并应用此组后可调整'].filter(Boolean).join('\n')
+  const title=[tag,...stats,manual,live?'点击调整固定或避开。避开及取消避开会同步到含该节点的自动组':'启动并应用此组后可调整'].filter(Boolean).join('\n')
   const info=['TCP '+latency(n.tcp),'UDP '+latency(n.udp)]
   if(n.priority&&n.priority!==1)info.push('权重 ×'+n.priority)
   const control=live?'data-act="smart-control:'+j+':'+k+'" aria-pressed="'+pin+'"':'disabled'
@@ -483,7 +484,11 @@ function probeSmartGroup(tag,options=false){
  if(strategyUnavailable())issue('策略实况暂时无法读取，请稍后重试。')
  const group=configuredSmart(smartView()).find(g=>g.tag===tag)||selectionPlan().find(g=>g.tag===tag)
  if(!group?.outbounds.length||group.invalid)issue('策略组成员已变化，请检查当前配置。')
- const available=new Map(list().map(r=>[r.tag,r]))
+ const rows=list(),available=new Map(rows.map(r=>[r.tag,r]))
+ if(group.outbounds.some(name=>!available.has(name))){
+  const derived=InfinGroups.build(model.groups,[...available.keys()],rows.map(r=>r.node))
+  for(const node of derived)if(node.detour)available.set(node.tag,{tag:node.tag,node})
+ }
  const items=group.outbounds.map(name=>available.get(name))
  if(items.some(r=>!r))issue('有节点已失效，请检查组成员。')
  if(options)return transferMenu(null,items,tag)
@@ -565,18 +570,21 @@ function requestProbe(kind,items,batch=false,group='',direct=false){
  if(readIssues.status)issue('暂时无法确认运行状态，请稍后重试。')
  if(activeProbe)issue('正在测试节点，请稍后重试。')
  if(!items.length||!items[0])issue('当前列表没有可测节点。')
+ if(!stat.running&&items.some(r=>r.node?.detour))issue('包含前置代理的节点需要在内核运行时测速。请先启动并应用配置。')
  if(!direct&&stat.running&&dirty)issue('已启用的节点与当前运行配置可能不同，请先应用更改。')
  const transfer=kind==='bandwidth'||kind==='upload',options=transferOptions()
  const size=kind==='upload'?options.up:options.down
  if(transfer&&size*items.length>options.budget)issue('需要 '+(size*items.length)+' MiB，超出总预算 '+options.budget+' MiB。请缩小范围或修改测速设置。')
  const job={kind,items,group,direct,transfer,options,size,owner:model,version:probeRevision,running:stat.running,pid:stat.pid,network:stat.network,done:0,cancelled:false}
+ if(kind==='delay'&&group&&!direct&&stat.running&&job.network!==undefined&&model.smartProbe)
+  job.smartProbe=selectionPlan().find(p=>p.tag===group)?.smartProbe
  if(!batch&&!transfer&&!direct&&kind!=='udp')return runProbe(job)
  const title=transfer?'测试'+probeNames[kind]+'速度':batch?'批量测试'+probeNames[kind]:'测试'+probeNames[kind]
  const scope=direct?'直接使用系统网络访问测试站。':group?'将测试「'+group+'」内全部 '+items.length+' 个节点，不更改固定或避开设置。':'将测试当前列表中的 '+items.length+' 个节点。'
  const detail=transfer?(kind==='upload'?'向 speed.cloudflare.com 各上传 ':'依次从 speed.cloudflare.com 各下载 ')+size+' MiB，合计约 '+(items.length*size)+' MiB，'+options.streams+' 路并发共享传输量，另计协议开销。'+(kind==='upload'?'只上传随机测试数据。':''):
   kind==='udp'?'通过节点向 1.1.1.1:53 发送 example.com 查询，只认匹配的 UDP 应答。':
-  (direct?'访问 gstatic。':'通过节点访问 gstatic，每批最多同时测试 4 个节点。')
- const mode=direct?'不会自动回退到节点。':job.running?(['delay','bandwidth'].includes(kind)?'有效样本会反馈给 Smart。':''):'独立测试不会启动主代理、更改系统网络设置或计入 Smart 评分。'
+  (direct?'访问 gstatic。':job.smartProbe?'通过节点访问本组的测速地址，每批最多同时测试 4 个节点。\n'+smartProbeSummary(job.smartProbe)+'\n':'通过节点访问 gstatic，每批最多同时测试 4 个节点。')
+ const mode=direct?'不会自动回退到节点。':job.running?(['delay','bandwidth'].includes(kind)?'有效样本会反馈给测速设置匹配的 Smart 组。':''):'独立测试不会启动主代理、更改系统网络设置或计入 Smart 评分。'
  confirmAction(title,scope+detail+mode,()=>{
    runProbe(job).catch(e=>say(problem(e)))
  },'开始测试')
@@ -595,6 +603,7 @@ async function probeChunk(job,chunk){
  }
  const names=chunk.map(r=>r.tag)
  const req={kind:job.kind,names}
+ if(job.smartProbe)req.group=job.group
  if(job.direct)req.direct=true
  else if(job.running)req.pid=job.pid
  else req.nodes=chunk.map(r=>r.node)
@@ -811,12 +820,16 @@ function validateProfile(next){
   if(!dohAllowed(profile))setDoh(profile,false)
   profile.nodes=profile.nodes.map(node=>{
    ensure(node&&typeof node.tag==='string'&&typeof node.type==='string')
-   const parsed=parse(JSON.stringify({outbounds:[node]}))
+   // The standalone importer must still reject outbounds with dependencies.
+   // Only a workspace can restore a detour and validate its complete graph.
+   const {detour,...independent}=node
+   const parsed=parse(JSON.stringify({outbounds:[independent]}))
    ensure(parsed.outbounds.length===1&&!parsed.skipped)
-   return parsed.outbounds[0]
+   return detour===undefined?parsed.outbounds[0]:InfinProxyProfile.withDetour(parsed.outbounds[0],detour)
   })
  }
  next.dynamic??='';next.probe??=false;next.policy.ruleSets??=[]
+ if(next.smartProbe!==undefined)validateSmartProbe(next.smartProbe)
  if(next.evaluateBeforeUse===undefined)next.evaluateBeforeUse=false
  ensure(typeof next.evaluateBeforeUse==='boolean')
  next.priority=InfinGroups.priority(next.priority)
@@ -1084,6 +1097,12 @@ function importDialog(){
    strategyImport(definition,true,{profile:pending,done:()=>form.closest('dialog').close()})
    return false
   }
+  if(pending.nodes.some(n=>n.detour)){
+   const profiles=[...model.profiles,pending]
+   const names=new Set(list().map(r=>r.tag))
+   if(pending.nodes.some(n=>names.has(n.tag)))issue('包含前置代理的来源与本机节点重名，请先改名。')
+   currentModel({...model,profiles})
+  }
   model.profiles.push(pending)
   groupFilter=-1;filter='';tab=1
   markChanged('已导入 '+pending.nodes.length+' 个节点',true)
@@ -1143,6 +1162,7 @@ function editProfile(j){
 }
 function showShare(index,approved=false){
  const row=list()[index];if(!row)return
+ if(row.node.detour)issue('此节点依赖前置代理。请导出完整配置或加密备份。')
  if(!approved&&row.node.private_key){
   const held=JSON.stringify(row.node)
   return confirmAction('此节点包含私钥','二维码和链接包含完整私钥。请勿公开发送，其他设备宜生成独立密钥。',()=>{if(held!==JSON.stringify(list()[index]?.node))issue('节点发生变化，请重新操作。');showShare(index,true)},'查看私密内容')
@@ -1172,12 +1192,17 @@ function editNode(k){
  const row=k>=0?list()[k]:null
  const f=openDialog(row?'编辑节点':'手动添加节点',note('填写单个 sing-box 出站 JSON 或分享链接。手工修改保存在本机，优先于后续更新。可在订阅管理中还原来源。')+`<label class="w-field">节点配置<textarea name="entry" rows="11" required spellcheck="false"></textarea></label>`,d=>{
   const raw=d.get('entry').trim()
-  let value=raw
+  let value=raw,detour
   if(raw.startsWith('{')){
-   try{const parsed=JSON.parse(raw);if(parsed.type)value=JSON.stringify({outbounds:[parsed]})}catch{issue('JSON 格式错误。')}
+   try{
+    const parsed=JSON.parse(raw)
+    if(parsed.type){detour=parsed.detour;delete parsed.detour;value=JSON.stringify({outbounds:[parsed]})}
+   }catch{issue('JSON 格式错误。')}
   }
   const r=parse(value)
   if(r.outbounds.length!==1||r.skipped)issue('需要一个可完整解析的节点。'+(r.warnings[0]||''))
+  if(detour!==undefined)try{r.outbounds[0]=InfinProxyProfile.withDetour(r.outbounds[0],detour)}catch(e){issue(e.message)}
+  if(row?.node.detour&&!r.outbounds[0].detour&&!window.confirm('这将移除节点的前置代理。确认改为直接连接该节点吗？'))return false
   if(row){
    const p=model.profiles[row.j]
    const candidate=checkedSourceProfile(p,editSourceNode(p,row.k,r.outbounds[0]))
@@ -1186,6 +1211,7 @@ function editNode(k){
   }
   else{
    let p=model.profiles.find(p=>p.manual&&p.enabled)
+   if(r.outbounds[0].detour)currentModel({...model,profiles:[...model.profiles,{enabled:true,nodes:r.outbounds}]})
    if(!p){p={name:'手动添加',manual:true,nodes:[],enabled:true,format:'sing-box',url:'',period:0,at:Date.now()};model.profiles.push(p)}
    p.nodes.push(r.outbounds[0]);filter='';groupFilter=-1
   }
@@ -1220,7 +1246,7 @@ function nodeRows(){
  const rows=all.slice(nodePage*span,nodePage*span+span).map(({tag,node,source,index:n})=>{
   const rec=measured.get(tag)
   const recent=rec&&Math.max(...Object.values(rec).map(r=>r.measuredAt))
-  const info=[udpChecks.get(tag),rates.has(tag)?'↓ '+rates.get(tag):'',uploads.has(tag)?'↑ '+uploads.get(tag):'',recent?new Date(recent).toLocaleTimeString('zh-CN',{hour12:false}):''].filter(Boolean).join(' · ')
+  const info=[node.detour?'前置代理 · '+node.detour:'',udpChecks.get(tag),rates.has(tag)?'↓ '+rates.get(tag):'',uploads.has(tag)?'↑ '+uploads.get(tag):'',recent?new Date(recent).toLocaleTimeString('zh-CN',{hour12:false}):''].filter(Boolean).join(' · ')
   return `<div class="w-split node-row ${tag===model.picked&&!model.auto&&!model.dynamic?'chosen':''}"><button data-act="pick:${n}" class="node-pick">${i(tag===model.picked&&!model.auto&&!model.dynamic?'circle-check':'circle',18)}<span><b>${esc(tag)}</b><small>${esc(InfinCodec.protocolName(node))} · ${esc(source)}</small>${info?'<small>'+esc(info)+'</small>':''}</span></button><div class="w-actions">${mini('test:'+n,delayLabel(tag)||'测延迟')}${mini('measure:'+n,rec?'测速详情':'测速')}${mini('edit:'+n,'编辑')}${mini('share:'+n,'分享')}${mini('delete:'+n,'删除','','danger')}</div></div>`
  }).join('')
  return pager+rows+pager
@@ -1268,7 +1294,8 @@ function groupPage(){
  ${input('tolerance','切换容差（毫秒）',model.tolerance,'type="number" min="0" max="10000" required')}</div>
  <div id="smart-weight"></div>
  ${checked('probe','对其余动态组开启定时检测',model.probe)}
- ${note('此开关控制未单独设置检测方式的 Smart、故障转移和负载均衡组。每组的定时、按需、首次使用前检测及 URLTest 独立生效。检测会访问 gstatic。Smart 超过 12 个节点时分批复测。')}
+ ${note('此开关控制未单独设置检测方式的 Smart、故障转移和负载均衡组。每组的定时、按需、首次使用前检测及 URLTest 独立生效。默认访问 gstatic。Smart 超过 12 个节点时分批复测。')}
+ ${model.smartProbe?'<details><summary>Smart 测速地址与超时</summary>'+smartProbeDetails(model.smartProbe)+checked('resetSmartProbe','清除自定义测速设置，恢复 gstatic 和默认超时')+'</details>':''}
  <details class="w-smart-explain"><summary tabindex="0">Smart 如何选路</summary>
  ${note(probeTimingHelp)}
  ${note('Smart 分站点记录 TCP 和 UDP 的表现，优先保持出口稳定。同一服务的关联域名、命中本地 ASN 表的同网络 IP 会共享部分经验。TCP 建连缓慢时会尝试备用线路，已经发出的请求不会重放。')}
@@ -1428,7 +1455,10 @@ function render(){
  if(desktop)deskStorageStatus()
  const target=$('#w-policy')
  const groups=$('#w-groups')
- if(groups)groups.replaceChildren(InfinGroups.view(model.groups,list().map(r=>r.tag),saveEditedGroups,model.probe))
+ if(groups){
+  const rows=list()
+  groups.replaceChildren(InfinGroups.view(model.groups,rows.map(r=>r.tag),saveEditedGroups,model.probe,rows.map(r=>r.node)))
+ }
  if(target){
   target.replaceChildren(InfinPolicy.view(model.policy,['rules','dns','network'][tab-5],[...list(),...model.groups].map(r=>r.tag),next=>{
    if(model.modules?.length)layeredPolicy({...model,policy:next})
@@ -1460,6 +1490,7 @@ function render(){
     model.evaluateBeforeUse=weight.evaluate.checked
    }
    model.dynamic=Object.hasOwn(dynamicLabels,d.get('kind'))?d.get('kind'):'';model.probe=d.has('probe');model.auto=d.get('kind')==='auto';model.picked=d.get('picked')||''
+   if(d.has('resetSmartProbe'))delete model.smartProbe
    model.interval=+d.get('interval');model.tolerance=+d.get('tolerance');markChanged('策略已保存')
   }
  }
@@ -1611,8 +1642,9 @@ async function apply(kind){
  ${hasTun?checked('tun','确认配置含 TUN。运行时会修改系统路由，可能需要管理员权限。'):''}
  ${sys?checked('sys','确认配置含系统代理。运行时会更改系统代理，异常退出后请核对设置。'):''}
  ${start&&config.route.rule_set?.length?note('本次将下载远程规则集。请确认来源可信，更新频率按规则集设置执行。'):''}
- ${start&&plans.some(p=>p.evaluateBeforeUse)?note('Smart 首次选路前会通过节点访问 gstatic。若全部测速失败，该次连接将失败。'):''}
- ${start&&(model.auto||probe&&plans.length||plans.some(p=>p.scheduled||p.onDemand||p.evaluateBeforeUse)||model.groups.some(g=>g.type==='urltest'))?note('已启用的自动检测会通过节点访问 gstatic。部分组在启动时立即检测，详见策略组设置。'):''}`,async d=>{
+ ${start&&plans.some(p=>p.evaluateBeforeUse)?note('首次选路前会通过节点测速。若全部测速失败，该次连接将失败。'):''}
+ ${start&&(model.auto||probe&&plans.length||plans.some(p=>p.scheduled||p.onDemand||p.evaluateBeforeUse)||model.groups.some(g=>g.type==='urltest'))?note('自动检测默认通过节点访问 gstatic。部分组在启动时立即检测，详见策略组设置。'):''}
+ ${start&&plans.some(p=>p.smartProbe)?smartProbeDetails(model.smartProbe):''}`,async d=>{
   if((hasTun&&!d.has('tun'))||(sys&&!d.has('sys')))issue('请确认已了解所选网络设置的影响。')
   await execute()
  },start?'确认启动':'确认校验')

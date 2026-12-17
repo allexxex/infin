@@ -13,16 +13,16 @@ import (
 // reader mutates the map. Timers retire a single destination generation.
 // No old payload is stored, replayed, or transferred to a different exit.
 type datagramFlow struct {
-	trace          *flowRecord
-	control        net.Conn
-	data           *net.UDPConn
-	mu             sync.Mutex
-	closed         bool
-	waiting        *time.Timer
-	sent, reported time.Time
-	p              *pool
-	e              *engine
-	site, node     string
+	trace                    *flowRecord
+	control                  net.Conn
+	data                     *net.UDPConn
+	mu                       sync.Mutex
+	closed                   bool
+	waiting                  *time.Timer
+	sent, reported, activity time.Time
+	p                        *pool
+	e                        *engine
+	site, node               string
 }
 
 func (f *datagramFlow) close() {
@@ -30,9 +30,14 @@ func (f *datagramFlow) close() {
 	defer f.mu.Unlock()
 	f.retire(false)
 }
-func (f *datagramFlow) retired() bool {
+func (f *datagramFlow) reclaim(now time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	// Reclaim idle sessions under pressure, never a pending request or a
+	// one-way stream that is still receiving packets.
+	if !f.closed && f.waiting == nil && !f.activity.IsZero() && now.Sub(f.activity) >= 30*time.Second {
+		f.retire(false)
+	}
 	return f.closed
 }
 func (f *datagramFlow) retire(failed bool) {
@@ -60,8 +65,9 @@ func (f *datagramFlow) send(b []byte) bool {
 	if f.closed {
 		return false
 	}
+	f.activity = time.Now()
 	if f.waiting == nil {
-		f.sent = time.Now()
+		f.sent = f.activity
 		var timer *time.Timer
 		timer = time.AfterFunc(3*time.Second, func() {
 			f.mu.Lock()
@@ -96,6 +102,7 @@ func (f *datagramFlow) read(sock *net.UDPConn, client *net.UDPAddr) {
 			f.mu.Unlock()
 			return
 		}
+		f.activity = time.Now()
 		if f.waiting != nil {
 			f.waiting.Stop()
 			f.waiting = nil
@@ -162,8 +169,9 @@ func (p *pool) packetFlow(c net.Conn, e *engine, trace *flowRecord) {
 			delete(flows, k)
 		}
 		if len(flows) >= 128 {
+			now := time.Now()
 			for key, f := range flows {
-				if f.retired() {
+				if f.reclaim(now) {
 					delete(flows, key)
 				}
 			}

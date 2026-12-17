@@ -168,15 +168,56 @@ func upstream(l net.Listener, mark byte) {
 			}
 			c.Write([]byte{5, 0})
 			header, e := exact(c, 4)
-			if e != nil || header[0] != 5 || header[1] != 1 || skipAddress(c, header[3]) != nil {
+			if e != nil || header[0] != 5 || header[1] != 1 {
 				return
+			}
+			out := mark
+			switch header[3] {
+			case 1:
+				addr, err := exact(c, 6)
+				if err != nil {
+					return
+				}
+				if bytes.Equal(addr[:4], []byte{127, 0, 0, 1}) && binary.BigEndian.Uint16(addr[4:]) == 18083 {
+					// A nested SOCKS request must traverse this particular hop
+					// before reaching the synthetic exit. There is no real listener.
+					c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0})
+					hello, err := exact(c, 2)
+					if err != nil || hello[0] != 5 {
+						return
+					}
+					if _, err = exact(c, int(hello[1])); err != nil {
+						return
+					}
+					c.Write([]byte{5, 0})
+					dst, err := exact(c, 10)
+					if err != nil || !bytes.Equal(dst[:8], []byte{5, 1, 0, 1, 203, 0, 113, 17}) || binary.BigEndian.Uint16(dst[8:]) != 6443 {
+						return
+					}
+					out = mark + ('a' - 'A')
+				}
+			case 3:
+				length, err := exact(c, 1)
+				if err != nil {
+					return
+				}
+				raw, err := exact(c, int(length[0])+2)
+				if err == nil && mark == 'A' && string(raw[:len(raw)-2]) == "cp.cloudflare.com" && binary.BigEndian.Uint16(raw[len(raw)-2:]) == 443 {
+					check(os.WriteFile(here+"/probe-target", []byte("checked"), 0600))
+				}
+				// No certificate or answer is provided. This probe must fail.
+				return
+			default:
+				if skipAddress(c, header[3]) != nil {
+					return
+				}
 			}
 			c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0})
 			data, e := exact(c, 8)
 			if e != nil {
 				return
 			}
-			c.Write(append([]byte{mark}, data...))
+			c.Write(append([]byte{out}, data...))
 		}()
 	}
 }
@@ -458,6 +499,8 @@ func main() {
 		assertDNS(want)
 	case "subnet":
 		testRequest("127.0.0.1:2080", os.Args[2][0], 5443, false, false)
+	case "chain":
+		testRequest("127.0.0.1:2080", os.Args[2][0], 6443, false, false)
 	case "local":
 		testRequest("127.0.0.1:2080", os.Args[2][0], 443, false, false)
 	case "test":

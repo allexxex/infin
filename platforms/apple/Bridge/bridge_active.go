@@ -36,6 +36,7 @@ type providerMeasures struct {
 	mu                   sync.Mutex
 	wg                   sync.WaitGroup
 	key                  string
+	relay                *pool
 	edges                map[int]providerEdge
 	closed, online, busy bool
 	last                 int64
@@ -54,7 +55,7 @@ type providerBatch struct {
 // original is the configuration already validated by prepare, before any
 // private accounting detours were attached. The actual dialer always comes
 // from the running box, never from a reconstructed or default outbound.
-func bindMeasures(key, original string, manager adapter.OutboundManager) *providerMeasures {
+func bindMeasures(key, original string, manager adapter.OutboundManager, relay *pool) *providerMeasures {
 	var config struct {
 		Outbounds []map[string]any `json:"outbounds"`
 	}
@@ -62,17 +63,23 @@ func bindMeasures(key, original string, manager adapter.OutboundManager) *provid
 		json.Unmarshal([]byte(original), &config) != nil {
 		return nil
 	}
-	a := &providerMeasures{key: key, edges: map[int]providerEdge{}}
+	a := &providerMeasures{key: key, relay: relay, edges: map[int]providerEdge{}}
 	for i, node := range config.Outbounds {
 		tag := "edge-" + strconv.Itoa(i)
 		if i >= 64 || node["tag"] != tag {
 			break
 		}
-		if !appleNode(node, tag) || !measureSafe(node, 0) {
+		if !applePolicyNode(node, tag, true) {
 			continue
 		}
 		out, ok := manager.Outbound(tag)
-		if ok && out != nil && out.Tag() == tag && out.Type() == node["type"] {
+		kind := node["type"]
+		// A Smart front turns the final node into a private SOCKS ingress.
+		// Use that bound path, never dial the original node separately.
+		if relay != nil && relay.chains[tag] != nil {
+			kind = "socks"
+		}
+		if ok && out != nil && out.Tag() == tag && out.Type() == kind {
 			a.edges[i] = providerEdge{fixedMeasureDial(out), tcpOnlyPeer(node)}
 		}
 	}
@@ -213,6 +220,11 @@ func (a *providerMeasures) handle(message string, roots *x509.CertPool) string {
 	}
 	if a.closed || b.ctx.Err() != nil || a.batch != b {
 		return measureCanceled
+	}
+	// Only successful downloads on this provider's own running outbound
+	// can inform Smart. Offline previews and uploads have no scoring path.
+	if a.relay != nil && r.Action == "download" && sample["status"] == "ok" {
+		a.relay.recordProbeSpeed("edge-"+strconv.Itoa(index), sample, started)
 	}
 	return response
 }

@@ -50,28 +50,35 @@ func TestEmbeddedActiveMeasurements(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := box.New(box.Options{Context: ctx, Options: opts})
+	instance, err := box.New(box.Options{Context: ctx, Options: opts})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = engine.Start(); err != nil {
+	if err = instance.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer engine.Close()
-	selected := engine.Outbound().Default()
+	defer instance.Close()
+	selected := instance.Outbound().Default()
 	if selected.Tag() != "PROXY" || group.RealTag(selected, "tcp") != "edge-0" {
 		t.Fatal("expected initial edge-0")
 	}
-	active := bindMeasures(fixtureSession, config, engine.Outbound())
+	relay := newPool()
+	defer relay.cancel()
+	relay.engines = []*engine{
+		newEngine(groupPlan{Type: "smart", Outbounds: []string{"edge-0", "edge-1"}}),
+		newEngine(groupPlan{Type: "smart", Outbounds: []string{"edge-1"}}),
+		newEngine(groupPlan{Type: "fallback", Outbounds: []string{"edge-1"}}),
+	}
+	active := bindMeasures(fixtureSession, config, instance.Outbound(), relay)
 	if active == nil || len(active.edges) != 2 {
 		t.Fatal("active edge mapping")
 	}
 	defer active.close()
 	active.networkChanged(true)
-	if bindMeasures("broken-id", config, engine.Outbound()) != nil {
+	if bindMeasures("broken-id", config, instance.Outbound(), relay) != nil {
 		t.Fatal("invalid session")
 	}
-	invalid := bindMeasures(fixtureSession, `{"outbounds":[{"tag":"edge-0","type":"direct"},{"tag":"edge-1","type":"socks","detour":"direct"}]}`, engine.Outbound())
+	invalid := bindMeasures(fixtureSession, `{"outbounds":[{"tag":"edge-0","type":"direct"},{"tag":"edge-1","type":"socks","detour":"direct"}]}`, instance.Outbound(), relay)
 	if invalid == nil || len(invalid.edges) != 0 {
 		t.Fatal("non-node or detour accepted")
 	}
@@ -100,6 +107,14 @@ func TestEmbeddedActiveMeasurements(t *testing.T) {
 	}
 	if group.RealTag(selected, "tcp") != "edge-0" {
 		t.Fatal("normal traffic selection changed")
+	}
+	for i, e := range relay.engines {
+		if got := e.metric("tcp", "edge-1").Speed; (got > 0) != (i < 2) {
+			t.Fatalf("wrong download feedback for engine %d: %d", i, got)
+		}
+		if e.metric("tcp", "edge-0").Speed != 0 {
+			t.Fatal("upload leaked into Smart download scores")
+		}
 	}
 }
 

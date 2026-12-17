@@ -63,7 +63,20 @@ func observeNetwork() networkSample {
 // A -> B -> A handoff can finish before either periodic sample and still
 // invalidate in-flight measurements. Platforms without an event source
 // continue to use the normal network snapshot and mobile counter.
-var subscribeNetworkChanges = func(changed func()) func() { return nil }
+// Android and Apple already deliver network changes through their native
+// bridges. Wake the same watchers used by the desktop route monitors. The
+// previous subscription can retire after a new one is already installed.
+var mobileWake atomic.Pointer[func()]
+var subscribeNetworkChanges = func(changed func()) func() {
+	mobileWake.Store(&changed)
+	return func() { mobileWake.CompareAndSwap(&changed, nil) }
+}
+
+func signalMobileNetwork() {
+	if wake := mobileWake.Load(); wake != nil {
+		(*wake)()
+	}
+}
 
 var networkWatches networkWatchSet
 

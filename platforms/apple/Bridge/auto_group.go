@@ -29,6 +29,9 @@ type groupHealth struct {
 }
 
 func (g groupPlan) validTestParams() bool {
+	if g.SmartProbe != nil && (g.Type != "smart" || !g.SmartProbe.valid(g.Outbounds)) {
+		return false
+	}
 	if g.TimeoutMS < 0 || g.TimeoutMS > 600000 {
 		return false
 	}
@@ -158,15 +161,16 @@ func (e *engine) availableOrder(out []string, netw, host string, now time.Time) 
 	}
 	return out, regular
 }
-func (p *pool) automaticTest(ctx context.Context, n string) (time.Duration, bool) {
-	child, cancel := context.WithTimeout(ctx, 5*time.Second)
+func (p *pool) automaticTest(ctx context.Context, n string, plan groupPlan) (time.Duration, bool) {
+	target := plan.probeTarget(n)
+	child, cancel := context.WithTimeout(ctx, target.timeout(5*time.Second))
 	defer cancel()
 	if p.testCheck != nil {
 		start := time.Now()
 		ok := p.runCheck(child, n)
 		return time.Since(start), ok
 	}
-	first, d, ok := p.checkResponse(child, n, nil, true, nil)
+	first, d, ok := p.checkProbeTarget(child, n, nil, true, nil, target.URL)
 	if d.warm > 0 {
 		return time.Duration(d.warm) * time.Millisecond, ok
 	}
@@ -220,6 +224,7 @@ func (p *pool) automaticRound(e *engine, done chan struct{}, revision uint64) {
 	rows := make([]availability, len(names))
 	var wg sync.WaitGroup
 	for i, n := range names {
+		p.prepareChain(p.ctx, n)
 		select {
 		case p.probeSlots <- struct{}{}:
 		case <-p.ctx.Done():
@@ -229,7 +234,7 @@ func (p *pool) automaticRound(e *engine, done chan struct{}, revision uint64) {
 		wg.Add(1)
 		go func() {
 			defer func() { <-p.probeSlots; wg.Done() }()
-			elapsed, ok := p.automaticTest(p.ctx, n)
+			elapsed, ok := p.automaticTest(p.ctx, n, e.plan)
 			rows[i] = availability{time.Now(), max(1, int(elapsed.Milliseconds())), ok}
 		}()
 	}

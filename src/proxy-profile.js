@@ -117,7 +117,7 @@ const InfinProxyProfile=(()=>{
   const type=raw.toLowerCase()
   check(protocols.includes(type),'不支持的节点协议')
   if(type==='wireguard'){
-   const arg=params(parts,'section-name')
+   const arg=params(parts,'section-name test-url test-timeout')
    check(arg['section-name'],'请指定 WireGuard section-name')
    return [name,wg(name,arg['section-name'],blocks)]
   }
@@ -126,14 +126,16 @@ const InfinProxyProfile=(()=>{
   const n={type:type==='tuic-v5'?'tuic':type,name,server,port}
   const tls=' tls sni skip-cert-verify alpn server-cert-fingerprint-sha256 server-cert-verify-name'
   const transports=' ws ws-path ws-headers grpc grpc-service-name'
-  let allowed='udp-relay'
+  let allowed='udp-relay underlying-proxy test-url test-timeout'
   if(['http','https','h2-connect','masque','trust-tunnel','socks5','socks5-tls','socks4','socks4a','socks'].includes(type)){
    allowed+=' username password'+(['https','h2-connect','masque','trust-tunnel','socks5-tls'].includes(type)?tls:'')
    if(['http','https','h2-connect','trust-tunnel','masque'].includes(type))allowed+=' headers'
    if(['h2-connect','trust-tunnel'].includes(type))allowed+=' max-streams'
    if(type==='trust-tunnel')allowed+=' h3'
    if(parts.length&&(!parts[0].includes('=')||!parts[0])){
-    n.username=parts.shift();n.password=parts.shift()
+    n.username=parts.shift()
+    check(parts.length&&!/^(?:underlying-proxy|test-url|test-timeout)\s*=/i.test(parts[0]),'请完整指定用户名和密码')
+    n.password=parts.shift()
    }
   }else if(type==='ssh')allowed+=' username password private-key private-key-passphrase server-fingerprint host-key'
   else if(type==='snell')allowed+=' version psk reuse obfs obfs-host userkey mode'
@@ -148,7 +150,7 @@ const InfinProxyProfile=(()=>{
   }
   const args=params(parts,allowed)
   check(!Object.hasOwn(n,'username')||args.username===undefined&&args.password===undefined,'请勿重复指定登录信息')
-  for(const [k,value] of Object.entries(args))n[k]=value
+  for(const [k,value] of Object.entries(args))if(!['underlying-proxy','test-url','test-timeout'].includes(k))n[k]=value
   if(args.headers){
    const headers=Object.create(null)
    for(const part of args.headers.split(';')){
@@ -192,7 +194,16 @@ const InfinProxyProfile=(()=>{
   }else check(!args['ws-path']&&!args['ws-headers'],'使用 ws-path 或 ws-headers 时请指定 ws=true')
   if(useGRPC){n.network='grpc';n.serviceName=args['grpc-service-name']}
   else check(!args['grpc-service-name'],'使用 grpc-service-name 时请指定 grpc=true')
-  return [name,n]
+  return [name,n,args['underlying-proxy']]
+ }
+ // Dependency names are data, never addresses. Validate the full graph after
+ // forward references and the reserved PROXY alias have been resolved.
+ function withDetour(node,detour){
+  if(detour===undefined)return node
+  check(node.type!=='wireguard'&&typeof detour==='string'&&detour.length>0&&detour.length<=120&&detour.trim()===detour&&
+   !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]|:\/\//.test(detour)&&!['DIRECT','REJECT','AUTO','GLOBAL','MATCH','BLOCK'].includes(detour),'underlying-proxy 需要有效的前置节点或组名')
+  check(detour!==node.tag,'underlying-proxy 存在循环引用')
+  return {...node,detour}
  }
  function decode(text){
   const blocks=sections(text),rows=blocks.get('proxy')||(![...blocks.keys()].some(k=>k)?blocks.get(''):null)
@@ -200,17 +211,17 @@ const InfinProxyProfile=(()=>{
   const outbounds=[],names=new Set(),warnings=new Set()
   for(const {line,n} of rows){
    try{
-    const [name,data]=proxy(line,blocks)
+    const [name,data,detour]=proxy(line,blocks)
     const r=InfinCodec.parse(JSON.stringify(data))
     check(r.outbounds.length===1&&!r.skipped,'节点参数无效，请核对协议、端口、密钥和传输选项')
     const node=r.outbounds[0]
     check(node.tag===name&&!names.has(name),'节点名称重复或与内置策略冲突')
     names.add(name)
-    outbounds.push(node)
+    outbounds.push(withDetour(node,detour))
     for(const warn of r.warnings)warnings.add(warn)
    }catch(e){throw Error('第 '+n+' 行 · '+e.message)}
   }
   return {outbounds,warnings:[...warnings],format:'Surge 节点',skipped:0}
  }
- return {sections,decode,recognize,split,pair}
+ return {sections,decode,recognize,split,pair,withDetour}
 })()

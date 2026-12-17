@@ -107,6 +107,12 @@ func TestFilePolicyScopes(t *testing.T) {
 }
 func TestFilePolicySafety(t *testing.T) {
 	for i, change := range []func(map[string]any, map[string]any){
+		func(m, s map[string]any) { asMap(arr(m["outbounds"])[0])["detour"] = "group-0" },
+		func(m, s map[string]any) { asMap(arr(m["outbounds"])[0])["detour"] = "edge-6" },
+		func(m, s map[string]any) { asMap(arr(m["outbounds"])[0])["detour"] = "direct" },
+		func(m, s map[string]any) {
+			asMap(arr(s["plans"])[0])["smartProbe"] = map[string]any{"url": "https://untrusted.invalid/generate_204"}
+		},
 		func(m, s map[string]any) { asMap(arr(m["outbounds"])[4])["outbounds"] = []string{"group-0", "group-2"} },
 		func(m, s map[string]any) { asMap(arr(m["outbounds"])[4])["default"] = "edge-0" },
 		func(m, s map[string]any) { asMap(arr(m["outbounds"])[2])["outbounds"] = []string{"edge-1", "edge-0"} },
@@ -128,6 +134,33 @@ func TestFilePolicySafety(t *testing.T) {
 			}
 			t.Fatalf("malformed policy accepted %d", i)
 		}
+	}
+}
+
+func TestFileChainSwiftContract(t *testing.T) {
+	dir := os.Getenv("INFIN_APPLE_TEST_DIR")
+	if dir == "" {
+		t.Skip("run test.sh to generate Foundation fixtures")
+	}
+	read := func(kind string) string {
+		b, err := os.ReadFile(filepath.Join(dir, kind+"-chain.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	run, p, err := prepare(read("runtime"), "rules", read("settings"))
+	if err != nil || p == nil {
+		t.Fatal("chain rejected", err)
+	}
+	defer p.cancel()
+	checkAppleConfig(t, run)
+	if len(p.engines) != 2 || p.users["edge-3"] == "" || strings.Contains(run, "Relay") {
+		t.Fatal("wrong chain mapping")
+	}
+	target := p.engines[1].plan.probeTarget("edge-3")
+	if target.URL != "https://cp.cloudflare.com/generate_204" || target.TimeoutMS != 1250 {
+		t.Fatal("lost probe settings")
 	}
 }
 

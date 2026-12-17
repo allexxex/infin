@@ -15,7 +15,7 @@ const host = {
   }
 }
 vm.createContext(host)
-for (const name of ['environment.js', 'js-yaml.min.js', 'codec.js','proxy-profile.js','policy.js','groups.js','surge-rules.js','native-policy.js']) {
+for (const name of ['environment.js', 'js-yaml.min.js', 'codec.js','proxy-profile.js','policy.js','groups.js','surge-rules.js','smart-probe.js','native-policy.js']) {
   vm.runInContext(readFileSync(join(__dirname, '../App/Resources', name), 'utf8'), host)
 }
 const decode = vm.runInContext('InfinCodec.parse',host)
@@ -45,6 +45,41 @@ console.log('离线订阅解析脚本通过')
 
 
 const readProfile=vm.runInContext('InfinApplePolicy.parse',host)
+const chainedText=[
+ '[General]',
+ 'proxy-test-url=https://cp.cloudflare.com/generate_204',
+ 'test-timeout=2.5',
+ '[Proxy]',
+ 'Relay = socks5, 127.0.0.1, 8811',
+ 'Exit = socks5, 127.0.0.1, 8822, test-timeout=1.25',
+ 'Other = socks5, 127.0.0.1, 8833, underlying-proxy=Via',
+ '[Proxy Group]',
+ 'Via = smart, Relay',
+ 'Main = smart, Exit, underlying-proxy=Via',
+ '[Rule]',
+ 'DOMAIN-SUFFIX,example.org,Other',
+ 'FINAL,Main'
+].join('\n')
+const chained=readProfile(chainedText)
+assert.ok(chained.policy,chained.error)
+assert.equal(chained.outbounds.length,4)
+assert.equal(chained.outbounds[1].detour,undefined)
+assert.equal(chained.outbounds[2].detour,'group-0')
+assert.equal(chained.outbounds[3].detour,'group-0')
+assert.equal(chained.policy.groups[1].members.join(','),'edge-3')
+assert.equal(chained.policy.final,'group-1')
+assert.match(chained.policy.probeSummary,/cp\.cloudflare\.com/)
+assert.deepEqual(JSON.parse(chained.policy.plans)[1].smartProbe,{
+ url:'https://cp.cloudflare.com/generate_204',timeoutMS:2500,nodes:{'edge-3':{timeoutMS:1250}}
+})
+for(const bad of [
+ chainedText.replace('Via = smart, Relay','Via = smart, Other'),
+ chainedText.replace('Via = smart, Relay','Via = select, Relay, DIRECT'),
+ chainedText.replace('underlying-proxy=Via','underlying-proxy=Missing'),
+ chainedText.replace('cp.cloudflare.com','untrusted.invalid'),
+ chainedText.replace('test-timeout=1.25','test-timeout=11')
+])assert.ok(readProfile(bad).error)
+console.log('前置代理、派生节点、Smart 测速覆盖及非法链路检查通过')
 const profile=[
  '[Proxy]',
  'hy2 = socks5, 127.0.0.1, 8811',
@@ -219,7 +254,7 @@ if(process.argv[2]==='--fixture'&&process.argv[3]){
  fs.writeFileSync(path.join(path.dirname(process.argv[3]),'NetworkPath.swift'),
   stub.replace('    // REPORT_PATH',()=>provider.slice(from,to)))
  require('node:fs').writeFileSync(process.argv[3],JSON.stringify({...parsed,networkPolicy:reused.policy,
-  layer,layer2,layerText,extendedPolicy:mixed.policy})+'\n')
+  layer,layer2,layerText,extendedPolicy:mixed.policy,chained})+'\n')
 }
 
 assert.equal(readProfile(profile.replace('FINAL,Main','FINAL,REJECT')).policy.final,'reject')

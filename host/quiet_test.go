@@ -25,8 +25,8 @@ func TestQuietTCPScoped(t *testing.T) {
 		t.Fatal("unexpected wider cooldown")
 	}
 	m := e.metric("tcp", "A")
-	if m.Bad != 0 || m.Good != 0 || m.Streak != 0 || m.Silences != 1 {
-		t.Fatal("provisional event double counted")
+	if m.Bad != 1 || m.Good != 0 || m.Streak != 0 || m.Silences != 1 {
+		t.Fatal("timeout count")
 	}
 	e.observe("tcp", "one", "A", time.Millisecond*24, true, now.Add(time.Millisecond), early)
 	if e.noteQuietTCP("one", "A", early, early, now.Add(2*time.Millisecond)) {
@@ -76,7 +76,7 @@ func TestQuietConcurrent(t *testing.T) {
 		wg.Go(func() { w.finish(true, time.Now()) })
 	}
 	wg.Wait()
-	if m := e.metric("tcp", "A"); m.Good != 200 || m.Bad != 0 {
+	if m := e.metric("tcp", "A"); m.Good != 0 || m.Bad != 200 || m.Silences != 200 {
 		t.Fatal("lost or double recorded")
 	}
 }
@@ -158,7 +158,7 @@ func TestQuietLiveNoReplay(t *testing.T) {
 	e.mu.Lock()
 	ma, mb := *e.metric("tcp", "A"), *e.metric("tcp", "B")
 	e.mu.Unlock()
-	if ma.Bad != 0 || ma.Good != 1 || mb.Bad != 0 || mb.Good != 1 || ma.Silences != 1 {
+	if ma.Bad != 1 || ma.Good != 0 || mb.Bad != 0 || mb.Good != 1 || ma.Silences != 1 {
 		t.Fatalf("incorrect counts: %+v %+v", ma, mb)
 	}
 	book := &p.pool.flows

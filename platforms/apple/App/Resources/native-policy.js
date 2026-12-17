@@ -1,5 +1,5 @@
-// Called from the app's local JavaScriptCore context. No code, URLs, TUN
-// settings, DNS servers or listener settings are imported from a profile.
+// The local JavaScriptCore parser returns data only. Only approved probe
+// URLs can enter a Smart plan, subject to opt-in in the native preview.
 const InfinApplePolicy=(()=>{
  'use strict'
  const need=(ok,why)=>{if(!ok)throw Error(why)}
@@ -13,39 +13,61 @@ const InfinApplePolicy=(()=>{
    sections=InfinProxyProfile.sections(text)
   }
   need(sections.has('proxy')!==reuse,'请只选用一种节点来源。')
-  need(sections.has('rule')||sections.has('proxy group'),'未找到 [Proxy Group] 或 [Rule]。')
   need(!sections.has('proxy groups')&&!sections.has('rules'),'请使用 [Proxy Group] 和 [Rule]。')
   const parsed=reuse?{warnings:[],skipped:0}:InfinProxyProfile.decode(text)
   const nodes=parsed.outbounds||[],tags=reuse?currentNames:nodes.map(n=>n.tag)
+  need(sections.has('rule')||sections.has('proxy group')||nodes.some(n=>n.detour),'未找到策略或代理链。')
   need(Array.isArray(tags)&&tags.length&&tags.length<=64&&!parsed.skipped,'整份配置最多 64 个节点，请检查节点完整性。')
   const group=sections.has('proxy group')?
-    InfinGroups.parseBatch(text,tags,[],{allowDirect:true,scheduled:true,surgeSmart:true}):{merged:[],alias:''}
+    InfinGroups.parseBatch(text,tags,[],{allowDirect:true,scheduled:true,surgeSmart:true,
+      detourTargets:nodes.map(n=>n.detour).filter(Boolean)}):{merged:[],alias:''}
   const all=group.merged
   need(all.length<=24,'最多 24 个策略组。')
-  const built=InfinGroups.build(all,tags,nodes)
+  const base=nodes.map(n=>n.detour==='PROXY'&&group.alias?{...n,detour:group.alias}:n)
+  const built=InfinGroups.build(all,tags,base)
+  const extras=built.slice(all.length)
+  const edges=base.concat(extras)
+  need(edges.length<=64,'含前置代理的派生节点总数不能超过 64。')
   const refs=new Map([['DIRECT','direct'],['PROXY','edge-0']])
   for(const [i,t] of tags.entries())refs.set(t,'edge-'+i)
+  for(const [i,n] of extras.entries())refs.set(n.tag,'edge-'+(tags.length+i))
   for(const [i,g] of all.entries())refs.set(g.tag,'group-'+i)
   function ref(tag){
    if(tag==='REJECT')return 'reject'
    need(refs.has(tag),'配置里有无法识别的出口。')
    return refs.get(tag)
   }
-  const groups=built.map((g,i)=>({
+  // Preserve original display names in the app. Only opaque edge/group
+  // identifiers are allowed in the configuration crossing the VPN boundary.
+  if(!reuse)parsed.outbounds=edges.map(n=>n.detour?{...n,detour:ref(n.detour)}:n)
+  const groups=built.slice(0,all.length).map((g,i)=>({
     title:all[i].sourceTag||g.tag,tag:ref(g.tag),kind:all[i].type,
     nativeTest:g.type==='urltest',members:[...new Set(g.outbounds.map(ref))],
     ...(g.infin_subnet?{subnet:g.infin_subnet.map(r=>({test:r.test,target:ref(r.target)}))}:{}),
     selection:ref(g.default||g.outbounds[0]),interval:all[i].interval,tolerance:all[i].tolerance
   }))
-  const plans=InfinGroups.plan(all,tags).map(({default:ignored,...plan})=>({
-    ...plan,tag:ref(plan.tag),outbounds:plan.outbounds.map(ref)
-  }))
+  const probe=InfinAppleProbe.settings(sections)
+  const origins=InfinGroups.originTags(all,tags)
+  const plans=InfinGroups.plan(all,tags).map(({default:ignored,...plan})=>{
+    if(plan.type==='smart'&&probe){
+      const {nodes,...settings}=probe,selected={}
+      for(const tag of plan.outbounds){
+        const option=nodes?.[origins.get(tag)||tag]
+        if(option)selected[ref(tag)]=option
+      }
+      if(Object.keys(selected).length)settings.nodes=selected
+      if(Object.keys(settings).length)plan.smartProbe=settings
+    }
+    return {...plan,tag:ref(plan.tag),outbounds:plan.outbounds.map(ref)}
+  })
   const {table,sets}=parseRules(text,sections,group.alias,[...tags,...all.map(g=>g.tag)])
   const final=table.final||group.alias||all[0]?.tag||tags[0]
   const {config,early,rules}=compile(table,sets,refs,ref,final)
   const policy={groups,plans:JSON.stringify(plans),rules:JSON.stringify(rules),final:ref(final),count:table.rules.length,...(table.dnsFailed?{dnsFailed:true}:{}),...(config.route.infin_final_notice?{finalNotice:config.route.infin_final_notice}:{})}
+  if(plans.some(p=>p.smartProbe))policy.probeSummary=InfinAppleProbe.summary(probe)
   need(new TextEncoder().encode(JSON.stringify(policy)).length<=160*1024,'策略过大，请减少组或规则数量。')
   const warnings=[...parsed.warnings,...(group.notes||[]).slice(0,12)]
+  if(edges.some(n=>n.detour))warnings.push('已配置前置代理。请保持文件策略模式，链路测速需先连接当前隧道。')
   if([...table.rules,...sets.flatMap(s=>s.entries)].some(r=>InfinPolicy.flatConditions(r).some(c=>['url_regex','user_agent'].includes(c.type))))warnings.push('HTTP 规则按可见的明文首个请求匹配。不会解密 HTTPS。')
   if(table.finalNotice||table.rules.some(r=>r.notice))warnings.push('配置包含命中提醒。连接后到「命中提醒」查看最近 32 条记录。')
   if(final==='REJECT')warnings.push('未命中的连接会被拒绝。经默认出口解析的 DNS 也会被拒绝。')
@@ -87,6 +109,8 @@ const InfinApplePolicy=(()=>{
  function parse(text,currentNames){
   try{return decode(text,currentNames)}
   catch(e){
+   if(/underlying-proxy|前置代理|代理链|测速地址仅支持|test-timeout 须为/.test(e?.message||''))
+    return {error:'请核对前置代理的目标、循环引用与测速参数。使用前置代理时，请在同一文件提供 [Proxy] 和相关策略。'}
    if(currentNames!==undefined&&/^\s*\[\s*Proxy\s*\]/im.test(text))
     return {error:'文件中已有 [Proxy]。请关闭「使用当前配置的节点」，或移除文件中的节点段。'}
    const n=/^第 \d+ 行/.exec(e?.message||'')?.[0]

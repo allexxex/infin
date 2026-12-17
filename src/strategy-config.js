@@ -16,7 +16,7 @@ function selectedPath(m,tags){
   const g=names.get(name)
   if(g?.type!=='selector')break
   name=g.default||g.outbounds[0]
-  if(!name&&(g.filter||g.includes||g.externalId||g.includeAll)){
+  if(g.underlyingProxy||!name&&(g.filter||g.includes||g.externalId||g.includeAll)){
    try{name=InfinGroups.build(m.groups,tags,list(m).map(n=>n.node)).find(row=>row.tag===g.tag)?.default}
    catch{break}
   }
@@ -287,11 +287,98 @@ function groupBatch(text){
   return result
  }catch(e){issue(String(e.message||'请检查策略组和规则配置。').slice(0,200))}
 }
-function importModel(batch,choice='',keep=false,localFirst=false,skipSchedule=false,withDNS=false){
+// Probe options live outside node credentials and the exported core config.
+// The proxy resolves these hostnames remotely. Match the complete HTTPS URL
+// here and in the relay, never accept credentials, custom paths or redirects.
+const smartProbeURLs=['www.gstatic.com','connectivitycheck.gstatic.com','www.google.com','cp.cloudflare.com'].map(host=>'https://'+host+'/generate_204')
+function smartProbeSettings(sections){
+ const general={},nodes=Object.create(null)
+ function assign(out,key,value,n){
+  const label='第 '+n+' 行 · '
+  const field=key==='test-timeout'?'timeoutMS':'url'
+  if(Object.hasOwn(out,field))issue(label+'测速参数重复。')
+  if(field==='url'){
+   if(!smartProbeURLs.includes(value))issue(label+'测速地址仅支持 '+smartProbeURLs.join('、')+'。')
+   out.url=value
+  }else{
+   if(!/^(?:\d{1,2}(?:\.\d{1,3})?|\.\d{1,3})$/.test(value)||Number(value)<0.1||Number(value)>10)issue(label+'test-timeout 须为 0.1 至 10 秒，最多 3 位小数。')
+   out.timeoutMS=Math.round(Number(value)*1000)
+  }
+ }
+ for(const {line,n} of sections.get('general')||[]){
+  const match=/^(proxy-test-url|test-timeout)\s*=(.*)$/i.exec(line)
+  if(!match)continue
+  const values=InfinProxyProfile.split(match[2])
+  if(values.length!==1)issue('第 '+n+' 行 · 每行只能指定一个测速参数。')
+  assign(general,match[1].toLowerCase(),values[0],n)
+ }
+ for(const {line,n} of sections.get('proxy')||[]){
+  if(!/\btest-(?:url|timeout)\s*=/i.test(line))continue
+  const [tag,raw]=InfinProxyProfile.pair(line)
+  const parts=InfinProxyProfile.split(raw)
+  for(const part of parts.slice(parts[0].toLowerCase()==='wireguard'?1:3)){
+   const match=/^(test-url|test-timeout)\s*=(.*)$/i.exec(part)
+   if(match)assign(nodes[tag]??={},match[1].toLowerCase(),match[2].trim(),n)
+  }
+ }
+ if(Object.keys(nodes).length)general.nodes=nodes
+ if(Object.keys(general).length)return general
+}
+function validateSmartProbe(settings){
+ const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
+ const valid=(v,extra=[])=>object(v)&&Object.keys(v).length&&Object.keys(v).every(key=>['url','timeoutMS',...extra].includes(key))&&
+  (!Object.hasOwn(v,'url')||smartProbeURLs.includes(v.url))&&
+  (!Object.hasOwn(v,'timeoutMS')||Number.isInteger(v.timeoutMS)&&v.timeoutMS>=100&&v.timeoutMS<=10000)
+ if(!valid(settings,['nodes','source']))issue('Smart 测速设置无效。')
+ if(settings.nodes!==undefined){
+  if(!object(settings.nodes)||!Object.keys(settings.nodes).length||Object.keys(settings.nodes).length>5000||
+   !Object.entries(settings.nodes).every(([tag,v])=>tag.length&&tag.length<=120&&!/[\x00-\x1f]/.test(tag)&&valid(v))||
+   typeof settings.source!=='string'||!/^proxy-\d+x*$/.test(settings.source))issue('Smart 节点测速设置无效。')
+ }else if(settings.source!==undefined)issue('Smart 测速来源无效。')
+}
+function attachSmartProbes(entries,m,tags){
+ const settings=m.smartProbe
+ validateSmartProbe(settings)
+ const {nodes,source,...general}=settings
+ const options=new Map(),origins=nodes?InfinGroups.originTags(m.groups,tags):new Map()
+ if(nodes){
+  const profile=m.profiles.find(p=>p.enabled&&p.proxyScope===source)
+  const aliases=new Map((profile?.overrides||[]).map(o=>[o.node.tag,o.source]))
+  for(const {tag,j,k} of list(m)){
+   if(m.profiles[j]!==profile)continue
+   const name=profile.nodes[k].tag,original=aliases.get(name)||name
+   if(Object.hasOwn(nodes,original))options.set(tag,nodes[original])
+  }
+ }
+ for(const plan of entries){
+  if(plan.type!=='smart')continue
+  const selected=Object.create(null)
+  for(const tag of plan.outbounds){
+   const v=options.get(origins.get(tag)||tag)
+   if(v)selected[tag]=v
+  }
+  if(Object.keys(selected).length)plan.smartProbe={...general,nodes:selected}
+  else if(Object.keys(general).length)plan.smartProbe=general
+ }
+}
+function smartProbeSummary(settings){
+ const describe=v=>(v?.url||settings?.url||smartProbeURLs[0])+' · '+((v?.timeoutMS||settings?.timeoutMS)?(v?.timeoutMS||settings.timeoutMS)/1000+' 秒':'自动 5 秒，组内手测 6 秒')
+ const rows=['Smart 默认 · '+describe(settings)]
+ for(const [name,v] of Object.entries(settings?.nodes||{}))rows.push(name+' · '+describe(v))
+ return rows.join('\n')
+}
+function smartProbeDetails(settings){
+ return '<pre class="w-source">'+esc(smartProbeSummary(settings))+'</pre>'
+}
+function importModel(batch,choice='',keep=false,localFirst=false,skipSchedule=false,withDNS=false,withSmartProbe=false){
  const {added,merged,route}=batch
  if(choice&&!added.some(g=>g.tag===choice))issue('请选择有效的策略组。')
  const next={...model,groups:merged,...(batch.profiles?{profiles:batch.profiles}:{}),policy:{...model.policy,...(batch.sets?{ruleSets:batch.sets}:{})}}
  if(withDNS&&batch.dnsProfile?.text)next.policy.dnsProfile=batch.dnsProfile.text
+ if(withSmartProbe&&batch.smartProbe){
+  next.smartProbe={...batch.smartProbe}
+  if(batch.smartProbe.nodes)next.smartProbe.source=batch.updates.find(p=>p.proxyScope)?.proxyScope
+ }
  if(skipSchedule){
   const imported=new Set(added.filter(g=>g.type==='smart').map(g=>g.tag))
   next.groups=merged.map(g=>imported.has(g.tag)?{...g,scheduled:false}:g)
@@ -331,7 +418,7 @@ function importRuntime(next){
 async function applyProfile(batch,data,expectedPID){
  if(busy||switchingGroup||refreshing.size||desktop&&deskSaving)issue('正在保存或刷新，请稍后再确认。')
  if(desktop&&!deskReady())issue('本机存储暂不可用，已保留当前配置。')
- const next=importModel(batch,String(data.get('primary')||''),data.has('keep'),data.has('localFirst'),data.has('skipSchedule'),data.has('withDNS'))
+ const next=importModel(batch,String(data.get('primary')||''),data.has('keep'),data.has('localFirst'),data.has('skipSchedule'),data.has('withDNS'),data.has('withSmartProbe'))
  for(const set of batch.newSets||[])if(set.url)set.live=data.has('liveSources')
  if(typeof rememberVersion==='function')rememberVersion(model,next,'导入配置之前')
  return applyPrepared(next,data,expectedPID,batch)
@@ -410,11 +497,19 @@ function importPreview(batch){
  }
  if(batch.newSets?.some(s=>s.url))lines.push(checked('liveSources','刷新后自动应用兼容的规则更新。不会启动或重启内核，不修改系统代理或 TUN。',true))
  if(added.some(g=>g.scheduled)){
-  lines.push(note('Smart 在内核启动时检测，随后每 5 分钟复测。勾选首次使用前测速的组会先等待业务请求或首个周期。'))
+  lines.push(note('Smart 在内核启动时预热，随后每 5 分钟复测。勾选首次使用前测速的组会在首次选路前等待首轮检测完成。'))
   if(model.probe)lines.push(note('高级设置已为其他动态组开启定时检测。要完全停止定时检测，请先关闭该开关。'))
   else lines.push(checked('skipSchedule','关闭本次导入的 Smart 组定时检测',added.filter(g=>g.scheduled).some(g=>model.groups.some(old=>old.tag===g.tag&&old.type==='smart'&&!old.scheduled))))
  }
- if(added.some(g=>g.onDemand||g.scheduled||g.evaluateBeforeUse))lines.push(note('检测目标为 gstatic。按需检测与首次使用前测速独立生效，可在策略组编辑器调整。'))
+ if(batch.smartProbe){
+  lines.push('<div class="w-import-sub">Smart 测速地址与超时</div>'+smartProbeDetails(batch.smartProbe))
+  lines.push(note('勾选后替换所有 Smart 组的测速设置。节点单独指定的地址或超时优先，首次检测整轮最多 8 秒。仅通过节点发起 HTTPS HEAD，校验证书，要求返回 204，不跟随跳转。'))
+  lines.push(checked('withSmartProbe','同意使用以上 Smart 测速设置',false))
+ }
+ if(added.some(g=>g.onDemand||g.scheduled||g.evaluateBeforeUse)||batch.smartProbe){
+  lines.push(note('默认检测目标为 gstatic。按需检测与首次使用前测速独立生效。'+(batch.smartProbe?'不勾选则保留当前设置。':'')))
+  if(model.smartProbe)lines.push('<details><summary>当前 Smart 测速设置</summary>'+smartProbeDetails(model.smartProbe)+'</details>')
+ }
  if(route.present){
   const rows=route.rules.slice(0,80).map(r=>'<div><span>'+esc(InfinPolicy.describeRule(r))+'</span><b>→ '+esc(r.target)+'</b></div>').join('')
   lines.push('<div class="w-import-sub">路由规则 · '+route.rules.length+'</div><div class="w-import-list">'+rows+
@@ -431,7 +526,7 @@ function importPreview(batch){
   if(body.allowSystemProxy)lines.push(checked('sys','确认继续设置系统代理。'))
   if(body.config.route.rule_set?.length)lines.push(note('将加载本机已有的远程规则集。'))
   if(body.plans.some(p=>p.evaluateBeforeUse||p.scheduled||p.onDemand)||body.probe||model.auto||model.groups.some(g=>g.type==='urltest'))
-   lines.push(note('当前测速设置可能通过节点访问 gstatic。'))
+   lines.push(note('启用的测速会通过节点请求测速地址，未自定义时使用 gstatic。'))
  }else lines.push(note('内核已停止。确认后导入配置，下次启动时生效。'))
  return lines.join('')
 }
@@ -476,7 +571,7 @@ function strategyImport(text=list().length?smartExample():'',previewOnOpen=false
     const box=summary.querySelector('[data-diff]')
     if(!box)return
     if(form.elements.localFirst)form.elements.localFirst.disabled=!form.elements.keep?.checked
-    try{box.innerHTML=diffHTML(model,importModel(batch,form.elements.primary?.value||'',!!form.elements.keep?.checked,!!form.elements.localFirst?.checked,!!form.elements.skipSchedule?.checked,!!form.elements.withDNS?.checked))}
+    try{box.innerHTML=diffHTML(model,importModel(batch,form.elements.primary?.value||'',!!form.elements.keep?.checked,!!form.elements.localFirst?.checked,!!form.elements.skipSchedule?.checked,!!form.elements.withDNS?.checked,!!form.elements.withSmartProbe?.checked))}
     catch(e){box.textContent=problem(e)}
    }
    summary.onchange=compare

@@ -58,6 +58,7 @@ function fixture(raw=text){
   return {start:importDialog,get state(){return model},get writes(){return writes},
    get plan(){return selectionPlan()},get config(){return currentModel()},
    loadFile:text=>{model=importModel(completeProfile(text))},
+   undo:()=>{model=restoredVersion(model,0)},
    reload:(p,text)=>{model=refreshedProfile(p,parse(text))},
    override:(p,n)=>{model=checkedSourceProfile(p,editSourceNode(p,0,n))},
    restore:()=>{model=validateProfile(JSON.parse(JSON.stringify(model)))}
@@ -99,6 +100,71 @@ test('a complete HTTPS response still defaults to nodes only; canceling a full p
  assert.equal(app.state.groups.length,0)
  assert.deepEqual(calls,[url])
  assert.doesNotMatch(JSON.stringify(app.state),/script-path|ignore.example.org/)
+})
+
+const cloud='https://cp.cloudflare.com/generate_204'
+const google='https://www.google.com/generate_204'
+const probeProfile='[General]\nproxy-test-url = '+google+' ; check\ntest-timeout = 2.5\n'+text
+ .replace('8811','8811, test-url="'+cloud+'"')
+ .replace('8822','8822, test-timeout=.125')
+ .replace('SmartB = smart,two,one','SmartB = smart,two\nFallback = fallback,one,two')
+test('Smart probe consent is separate, scoped to the selected source and never copied into core JSON',async()=>{
+ const {app,preview,full,calls}=fixture(probeProfile)
+ const dialog=await full(await preview())
+ assert.equal(app.writes,0)
+ assert.match(dialog.summary.innerHTML,/name="withSmartProbe" >/)
+ assert.ok(dialog.summary.innerHTML.includes('one · '+cloud+' · 2.5 秒'))
+ assert.ok(dialog.summary.innerHTML.includes('two · '+google+' · 0.125 秒'))
+ assert.doesNotMatch(dialog.summary.innerHTML,/未导入此选项/)
+ await dialog.submit()
+ assert.equal(app.state.smartProbe,undefined)
+ assert.ok(app.plan.every(g=>!g.smartProbe))
+ const confirm=await full(await preview())
+ await confirm.submit(new Map([['withSmartProbe','on']]))
+ app.restore()
+ const expected={url:google,timeoutMS:2500,nodes:{one:{url:cloud},two:{timeoutMS:125}}}
+ assert.deepEqual(structuredClone(app.plan[0].smartProbe),expected)
+ assert.deepEqual(structuredClone(app.plan[1].smartProbe),{...expected,nodes:{two:{timeoutMS:125}}})
+ assert.equal(app.plan[2].smartProbe,undefined)
+ assert.doesNotMatch(JSON.stringify(app.config),/test-url|test-timeout|smartProbe|cloudflare\.com|google\.com/)
+ app.reload(app.state.profiles[0],probeProfile.replace(cloud,google).replace('2.5','5').replace('.125','.2'))
+ assert.deepEqual(structuredClone(app.plan[0].smartProbe),expected)
+ assert.deepEqual(calls,[url,url])
+ app.undo()
+ assert.equal(app.state.smartProbe,undefined)
+ assert.ok(app.plan.every(g=>!g.smartProbe))
+})
+
+test('Smart node-only settings do not spill into other groups, or into ordinary imports',async()=>{
+ const body=probeProfile.slice(probeProfile.indexOf('[Proxy]')).replace(', test-timeout=.125','')
+ const {app,preview,full}=fixture(body)
+ await (await full(await preview())).submit(new Map([['withSmartProbe','on']]))
+ assert.deepEqual(structuredClone(app.plan[0].smartProbe),{nodes:{one:{url:cloud}}})
+ assert.equal(app.plan[1].smartProbe,undefined)
+ app.loadFile(local)
+ assert.deepEqual(structuredClone(app.plan[0].smartProbe),{nodes:{one:{url:cloud}}})
+ app.state.smartProbe.nodes.one.url='https://127.0.0.1/'
+ assert.throws(app.restore,/Smart/)
+})
+
+test('Smart probe previews refuse unsafe URLs and invalid budgets without reflecting values',async()=>{
+ const {app}=fixture()
+ const invalid=[
+  'http://www.google.com/generate_204','https://127.0.0.1/','https://[::1]/',
+  'https://user:secret@www.google.com/generate_204',cloud+'?key=secret',cloud+'#fragment',
+  'https://cp.cloudflare.com:8080/generate_204','https://www.google.com.invalid/generate_204',
+  'https://www.google.com/%2e/generate_204'
+ ]
+ for(const raw of invalid){
+  for(const replaced of [google,cloud]){
+   assert.throws(()=>app.loadFile(probeProfile.replace(replaced,raw)),e=>/测速地址/.test(e.message)&&!e.message.includes('secret'))
+  }
+ }
+ for(const timeout of ['.01','1.0001','100','-2','NaN','Infinity','9e0','10.01']){
+  assert.throws(()=>app.loadFile(probeProfile.replace('.125',timeout)),/test-timeout/)
+ }
+ assert.throws(()=>app.loadFile(probeProfile.replace('2.5','2.5\ntest-timeout = 1')),/重复/)
+ assert.equal(app.state.profiles.length,0)
 })
 
 test('full import preserves the local file, origin permission, period, group rules and node overrides',async()=>{

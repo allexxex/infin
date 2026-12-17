@@ -11,7 +11,7 @@ import (
 )
 
 // This value identifies the console application. A core update must not change it.
-const appVersion = "0.2.2"
+const appVersion = "0.2.4"
 
 var previewVersion = regexp.MustCompile(`^(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})$`)
 

@@ -56,12 +56,15 @@ function checkedSourceProfile(p,next){
 }
 function refreshedProfile(p,decoded,reset=false){
  const notes=[]
+ if(p.externalPrefix||p.externalRelay||p.proxyAlias)decoded=sourceOptions(decoded,p)
  let nodes=decoded.outbounds
  if(p.sourceID){
   const occupied=new Set(list().filter(v=>model.profiles[v.j]!==p).map(v=>v.tag))
   nodes=scopedNodes(decoded,occupied,notes,true)
  }
  const next={...p,format:decoded.format,nodes:reset?nodes:overridesFor(p,nodes,notes)}
+ const previous=new Map(p.nodes.filter(n=>n.detour).map(n=>[n.tag,n.detour]))
+ if(!reset&&next.nodes.some(n=>previous.has(n.tag)&&n.detour!==previous.get(n.tag)))issue('来源变更了节点的前置代理。请重新预览完整配置。')
  if(reset)delete next.overrides
  resourcesChangedAt(next,p,Date.now(),nodes)
  return checkedSourceProfile(p,next)

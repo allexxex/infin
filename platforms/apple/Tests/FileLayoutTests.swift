@@ -4,6 +4,30 @@ import Foundation
 // This executable needs Foundation only and also runs on non-Apple hosts.
 @main
 enum FileLayoutTests {
+    static func checkChain(_ fixture: [String: Any], directory: URL) throws {
+        let nodes = try (fixture["outbounds"] as! [[String: Any]]).map { try Endpoint($0) }
+        var profile = Profile(label: "Chain", nodes: nodes, source: nil, selected: "Other")
+        let data = try JSONSerialization.data(withJSONObject: fixture["policy"]!)
+        profile.layout = try JSONDecoder().decode(FileLayout.self, from: data)
+        precondition((try? profile.runtimeConfig()) == nil)
+        let disconnected = TestPlan(kind: .delay, mib: 4, streams: 1, compare: false, labels: ["edge-3"])
+        precondition((try? disconnected.request("edge-3", nodes: nodes)) == nil)
+        profile.chosenMode = .rules
+        let defaultSettings = try profile.smartSettings()
+        precondition(!String(decoding: defaultSettings, as: UTF8.self).contains("smartProbe"))
+        profile.fileProbeSettings = true
+        let settings = try profile.smartSettings()
+        precondition(String(decoding: settings, as: UTF8.self).contains("cp.cloudflare.com"))
+        let runtime = try profile.runtimeConfig()
+        let config = try JSONSerialization.jsonObject(with: runtime) as! [String: Any]
+        let outbounds = config["outbounds"] as! [[String: Any]]
+        precondition(outbounds[3]["detour"] as? String == "group-0")
+        precondition(!String(decoding: runtime, as: UTF8.self).contains("Relay"))
+        try settings.write(to: directory.appendingPathComponent("settings-chain.json"))
+        try runtime.write(to: directory.appendingPathComponent("runtime-chain.json"))
+        print("Proxy chains and opt-in Smart probe settings passed")
+    }
+
     static func checkTunnelMeasurements(_ nodes: [Endpoint]) throws {
         let revision = UUID()
         var profile = Profile(label: "Test", nodes: nodes, source: "https://test.invalid/secret", selected: nodes[1].tag)
@@ -32,6 +56,7 @@ enum FileLayoutTests {
         let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let bytes = try Data(contentsOf: directory.appendingPathComponent("apple-file.json"))
         let fixture = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+        try checkChain(fixture["chained"] as! [String: Any], directory: directory)
         let nodes = try (fixture["outbounds"] as! [[String: Any]]).map { try Endpoint($0) }
         try checkTunnelMeasurements(nodes)
         try checkLocalModules(fixture, nodes: nodes, directory: directory)

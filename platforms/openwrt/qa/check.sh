@@ -82,7 +82,7 @@ if [ ! -e /bin/sing-box ]; then ln -s "$base/sing-box" /bin/sing-box; fi
 
 # An optional pinned 0.2.0-1 IPK exercises opkg's own conffile migration.
 # It operates on a synthetic standard profile, before any managed leases,
-# connection authorizations or 0.2.1-only settings have been created.
+# connection authorizations or new settings have been created.
 migration_check() {
   opkg status infin-router | grep -q "^Version: $1$"
   same "$base/local-uci" /etc/config/infin
@@ -109,9 +109,9 @@ if [ -f "$base/previous.ipk" ]; then
 fi
 step=upgrade-install
 opkg install "$base/router.ipk"
-opkg status infin-router | grep -q '^Version: 0\.2\.1-1$'
+opkg status infin-router | grep -q '^Version: 0\.2\.4-1$'
 if [ -f "$base/previous.ipk" ]; then
-  migration_check '0\.2\.1-1'
+  migration_check '0\.2\.4-1'
   cp -p /usr/bin/infin-router "$base/new-wrapper"
   grep -q 'smart|gateway' /usr/bin/infin-router
   checkpoint
@@ -122,7 +122,7 @@ if [ -f "$base/previous.ipk" ]; then
   checkpoint
   step=upgrade-reinstall
   opkg install "$base/router.ipk"
-  migration_check '0\.2\.1-1'
+  migration_check '0\.2\.4-1'
   same "$base/new-wrapper" /usr/bin/infin-router
   cp -p "$base/stock-uci" /etc/config/infin
   [ "$(uci get infin.main.port)" = 2080 ]
@@ -139,6 +139,15 @@ ir check
 reject ir import "$base/runtime.json"
 same "$base/profile.json" /etc/infin-router/config.json
 ln -s "$base/router" /usr/bin/infin-router-core
+step=smart-probe-import
+ir import "$base/chain.json"
+ir check
+for bad in bad-chain bad-detour bad-timeout bad-url bad-node bad-policy; do
+ reject ir import "$base/$bad.json"
+ same "$base/chain.json" /etc/infin-router/config.json
+done
+checkpoint
+step=imports
 ir import "$base/runtime.json"
 ir check
 for bad in bad-group bad-subnet bad-probe bad-launch; do
@@ -297,12 +306,33 @@ wait_smart() {
 phase smart
 ir start
 wait_smart
+step=smart-probe-settings
+[ "$(jsonfilter -i "$base/smart.status" -e '@.members[0].probeURL')" = 'https://cp.cloudflare.com/generate_204' ]
+[ "$(jsonfilter -i "$base/smart.status" -e '@.members[0].probeTimeoutMS')" = 1250 ]
+[ "$(jsonfilter -i "$base/smart.status" -e '@.members[1].probeURL')" = 'https://www.google.com/generate_204' ]
+[ "$(jsonfilter -i "$base/smart.status" -e '@.members[1].probeTimeoutMS')" = 500 ]
+checkpoint
+step=smart-probe-target
+[ ! -e "$base/probe-target" ]
+ir smart test 0 0 >"$base/probe.status"
+[ -n "$(jsonfilter -i "$base/probe.status" -e '@.notice')" ]
+[ "$(cat "$base/probe-target")" = checked ]
+checkpoint
+step=smart
 ir smart pin 0 0 900
 fixture local A
 fixture subnet B
+step=smart-chain-A
+fixture chain a
+checkpoint
+step=smart
 ir smart pin 0 1 900
 fixture local B
 fixture subnet B
+step=smart-chain-B
+fixture chain b
+checkpoint
+step=smart
 reject ir smart pin 0 999 900
 ir smart reset 0
 ir status

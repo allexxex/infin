@@ -17,7 +17,7 @@ enum DecoderService {
             return nodes.elementsEqual(current.nodes) { $0.tag == $1.tag && $0.payload == $1.payload }
         }
 
-        func makeProfile(label: String, source: String?, scheduled: Bool, current: Profile?) throws -> Profile {
+        func makeProfile(label: String, source: String?, scheduled: Bool, current: Profile?, useProbeSettings: Bool = false) throws -> Profile {
             guard matches(current) else { throw Problem("所用节点已变化，请重新预览配置。") }
             guard let first = nodes.first else { throw Problem("未找到节点。") }
             // A rules-only document cannot refresh the copied nodes. Keep
@@ -26,6 +26,7 @@ enum DecoderService {
             if let policy {
                 profile.layout = policy
                 profile.fileSchedule = scheduled
+                profile.fileProbeSettings = useProbeSettings && policy.probeSummary != nil
                 profile.chosenMode = .rules
                 _ = try profile.runtimeConfig()
                 _ = try profile.smartSettings()
@@ -78,7 +79,7 @@ enum DecoderService {
             return String(decoding: json, as: UTF8.self)
         }
         context.setObject(url, forKeyedSubscript: "nativeURL" as NSString)
-        for name in ["environment", "js-yaml.min", "codec", "proxy-profile", "policy", "groups", "surge-rules", "native-policy"] {
+        for name in ["environment", "js-yaml.min", "codec", "proxy-profile", "policy", "groups", "surge-rules", "smart-probe", "native-policy"] {
             guard let resource = resources?.appendingPathComponent(name + ".js") ??
                     Bundle.main.url(forResource: name, withExtension: "js") else {
                 throw Problem("离线解析组件缺失。")
@@ -109,11 +110,17 @@ enum DecoderService {
         var skipped = result["skipped"] as? Int ?? 0
         if full && skipped > 0 { throw Problem("配置包含未识别的节点。请修正后重新预览，策略组和规则保持不变。") }
         if let current {
+            for node in current.nodes where try node.unpack()["detour"] != nil {
+                throw Problem("前置代理依赖原配置的节点顺序和策略组。请在同一文件提供节点及策略。")
+            }
             nodes = current.nodes
         } else {
             guard let raw = result["outbounds"] as? [[String: Any]], !raw.isEmpty else {
                 if let issue = notes.first(where: { $0.hasPrefix("第 ") }) { throw Problem(issue) }
                 throw Problem("未发现可用的节点。支持 sing-box JSON、Clash YAML、分享链接及 Base64。")
+            }
+            guard full || !raw.contains(where: { $0["detour"] != nil }) else {
+                throw Problem("配置含前置代理。请开启「同时导入策略组与分流规则」后重新预览。")
             }
             for (i, item) in raw.enumerated() {
                 do {

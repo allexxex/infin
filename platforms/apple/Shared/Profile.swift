@@ -59,6 +59,7 @@ struct FileLayout: Codable {
     }
     var finalNotice: NoticeSpec? = nil
     var dnsFailed: Bool? = nil
+    var probeSummary: String? = nil
     struct NetworkCondition: Codable {
         let test: String
         let target: String
@@ -131,10 +132,13 @@ struct FileLayout: Codable {
         return result
     }
 
-    func settings(nodes: [Endpoint], scheduled: Bool, dnsDetour: String? = nil) throws -> Data {
+    func settings(nodes: [Endpoint], scheduled: Bool, dnsDetour: String? = nil, useProbeSettings: Bool = false) throws -> Data {
         guard groups.count <= 24, nodes.count <= 64,
               var specs = try JSONSerialization.jsonObject(with: Data(plans.utf8)) as? [[String: Any]],
               specs.count <= groups.count else { throw Problem("策略组设置无效。") }
+        if !useProbeSettings || probeSummary == nil {
+            for i in specs.indices { specs[i].removeValue(forKey: "smartProbe") }
+        }
         if !scheduled {
             for i in specs.indices where specs[i]["type"] as? String == "smart" {
                 specs[i]["scheduled"] = false
@@ -329,6 +333,7 @@ struct Profile: Identifiable, Codable {
         return copy
     }
     var fileSchedule: Bool?
+    var fileProbeSettings: Bool?
     var mode: ExitMode { chosenMode ?? (automatic ? .urltest : .manual) }
     var bypassLAN = true
     var directDomains = ""
@@ -349,7 +354,8 @@ struct Profile: Identifiable, Codable {
     func smartSettings() throws -> Data {
         if mode == .rules {
             guard let layout else { throw Problem("未找到文件策略。") }
-            return try layout.settings(nodes: nodes, scheduled: fileSchedule ?? true, dnsDetour: fileDNSDetour())
+            return try layout.settings(nodes: nodes, scheduled: fileSchedule ?? true, dnsDetour: fileDNSDetour(),
+                                       useProbeSettings: fileProbeSettings == true)
         }
         guard mode == .smart else { return Data() }
         let priority = (smartPriority ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -400,6 +406,9 @@ struct Profile: Identifiable, Codable {
         let included = mode == .manual ? [chosen] : nodes
         var outs = try included.enumerated().map { index, value -> [String: Any] in
             var item = try value.unpack()
+            if mode != .rules && item["detour"] != nil {
+                throw Problem("此节点需要前置代理。请使用文件策略模式，以保留完整链路。")
+            }
             item["tag"] = "edge-\(index)"
             return item
         }

@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -43,6 +44,20 @@ func (o transferSpec) normalize() (transferSpec, error) {
 
 var errTransfer = errors.New("测速传输未完成")
 var errThrottled = errors.New("测速站限流，请稍后重试")
+
+// Publish speed only after the response passes the same checks as the UI.
+// A result from an isolated preview must not affect the running pool.
+func (p *pool) recordProbeSpeed(node string, metrics result, started time.Time) {
+	speed, ok := metrics["bps"].(int64)
+	if !ok || speed <= 0 {
+		return
+	}
+	for _, e := range p.engines {
+		if e.plan.Type == "smart" && slices.Contains(e.plan.Outbounds, node) {
+			e.recordSpeedSince(node, speed, started)
+		}
+	}
+}
 
 // Track bytes handed to the transport separately from its write completion.
 // A successful server can respond after reading the last byte while the

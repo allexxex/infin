@@ -24,6 +24,7 @@ var (
 
 type probeRequest struct {
 	Kind        string
+	Group       string
 	ID, Network string
 	PID         int
 	Direct      bool

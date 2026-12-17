@@ -29,6 +29,7 @@ type GroupPlan struct {
 	EvaluateBeforeUse            bool
 	Strategy                     string
 	TimeoutMS                    int
+	SmartProbe                   *smartProbeConfig `json:"smartProbe,omitempty"`
 	OnDemand, Scheduled, NoAlert bool
 }
 
@@ -89,7 +90,7 @@ type measure struct {
 	Ms                         float64
 	Silences                   uint64
 	Good, Bad, Streak          int
-	Last, Blocked              time.Time
+	Last, FailedAt, Blocked    time.Time
 	LossRatio                  float64
 	LossAt                     time.Time
 	FirstMiB                   time.Duration
@@ -283,7 +284,10 @@ func (m *measure) delayScore(now time.Time) float64 {
 	if m.Ms > 0 {
 		baseline += (m.Ms - 350) * weight
 	}
-	return baseline + weight*math.Min(2400, 650*float64(m.Streak))
+	if m.Streak == 0 {
+		return baseline
+	}
+	return baseline + math.Exp(-now.Sub(m.FailedAt).Seconds()/240)*math.Min(2400, 650*float64(m.Streak))
 }
 
 func (e *engine) score(netw, node string, now time.Time) float64 {
@@ -306,7 +310,7 @@ func (e *engine) siteRank(netw, node string, now time.Time, local *siteSample, m
 		t := e.readMetric("tcp", node)
 		hint := t.Good > 0 && now.Sub(t.Last) < time.Hour && t.Streak == 0
 		r.known = r.known || hint
-		if (m.Last.IsZero() || now.Sub(m.Last) >= time.Hour) && t.Ms > 0 && hint {
+		if now.Sub(m.FailedAt) >= time.Hour && t.Ms > 0 && hint {
 			r.tcpHint = true
 			ms = t.delayScore(now)
 		}
@@ -469,11 +473,17 @@ func (e *engine) networkFor(netw, site string, now time.Time, create bool) *netw
 	return v
 }
 func (e *engine) recordLoss(node string, ratio float64) {
+	e.recordLossSince(node, ratio, time.Now())
+}
+func (e *engine) recordLossSince(node string, ratio float64, started time.Time) {
 	if e.plan.Type != "smart" || math.IsNaN(ratio) || ratio < 0 || ratio > 1 {
 		return
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if started.Before(e.networkChanged) {
+		return
+	}
 	m := e.metric("tcp", node)
 	m.LossRatio, m.LossAt = ratio, time.Now()
 }
@@ -505,14 +515,7 @@ func (a *affinity) supersede(node string, now time.Time) {
 }
 
 func (a *affinity) suspend(node, reason string, until time.Time) {
-	if len(a.Failed) >= 32 {
-		for k := range a.Failed {
-			if k != node {
-				delete(a.Failed, k)
-				break
-			}
-		}
-	}
+	// observe validates membership. Keep every member for the all-failed check.
 	a.Failed[node] = until
 	a.release(node)
 	if a.Member == node {
@@ -521,9 +524,8 @@ func (a *affinity) suspend(node, reason string, until time.Time) {
 	}
 }
 
-// A 3s silence is provisional. A second, active request on this site
-// that is already healthy outweighs one long-poll or streaming upload.
-// Neither probes nor other destinations inherit this penalty.
+// Count a 3s first-response timeout exactly once. A concurrent healthy
+// request for the same destination suppresses a stale timeout.
 func (e *engine) noteQuietTCP(site, node string, started, sent, now time.Time) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -543,6 +545,7 @@ func (e *engine) noteQuietTCP(site, node string, started, sent, now time.Time) b
 	}
 	s.quietUntil = now.Add(30 * time.Second)
 	e.metric("tcp", node).Silences++
+	e.observeLocked("tcp", site, node, 0, false, now, started)
 	return true
 }
 
@@ -691,6 +694,10 @@ func (e *engine) record(netw, site, node string, elapsed time.Duration, ok bool)
 func (e *engine) observe(netw, site, node string, elapsed time.Duration, ok bool, now, started time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.observeLocked(netw, site, node, elapsed, ok, now, started)
+}
+
+func (e *engine) observeLocked(netw, site, node string, elapsed time.Duration, ok bool, now, started time.Time) {
 	if _, known := e.priority[node]; !known {
 		return
 	}
@@ -765,7 +772,7 @@ func (e *engine) observe(netw, site, node string, elapsed time.Duration, ok bool
 		}
 		s.Streak++
 		s.Blocked = now.Add(time.Duration(4<<min(s.Streak, 5)) * time.Second)
-		s.Last = now
+		s.FailedAt = now
 		return
 	}
 
@@ -777,6 +784,7 @@ func (e *engine) observe(netw, site, node string, elapsed time.Duration, ok bool
 	ms := max(1., float64(elapsed.Microseconds())/1000)
 	s.Good++
 	s.Streak = 0
+	s.FailedAt = time.Time{}
 	s.LastFault = ""
 	s.Blocked = time.Time{}
 	if smart && ms >= 3000 && !(a != nil && a.SettledUntil.After(now)) {
@@ -1098,12 +1106,12 @@ func (e *engine) smartRanks(netw, site string, now time.Time, a *affinity, as *n
 			r.level, r.why = 2, "持续高延迟"
 		case a.AllFailedUntil.After(now) && !m.Blocked.After(now):
 			r.level, r.why = 2, "该目标所有线路均无响应"
+		case netw == "tcp" && local != nil && local.quietUntil.After(now):
+			r.level, r.why = 2, "请求发出后 3 秒未应答"
 		case m.Blocked.After(now) || a.Failed[tag].After(now):
 			r.level, r.why = 2, "连接失败"
 		case as != nil && as.failed[tag].After(now):
 			r.level, r.why = 2, "同网络多个地址失败"
-		case netw == "tcp" && local != nil && local.quietUntil.After(now):
-			r.level, r.why = 1, "请求发出后 3 秒未应答"
 		case netw == "tcp" && a.LateUntil.After(now) && local != nil && now.Sub(local.superseded) < 30*time.Second:
 			r.level, r.why = 1, "建立连接慢"
 		case netw == "tcp" && h != nil && h.avoid == tag && h.avoidUntil.After(now):

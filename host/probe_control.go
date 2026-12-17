@@ -31,6 +31,9 @@ func (pc *probeControl) stop(id string) bool {
 }
 
 func (r probeRequest) validate() error {
+	if r.Group != "" && (r.Kind != "delay" || r.Direct || r.PID <= 0) {
+		return errProbeNodes
+	}
 	if r.ID != "" && !connectionID.MatchString(r.ID) {
 		return errProbeNodes
 	}
@@ -116,18 +119,24 @@ func (s *probeScope) stale(w http.ResponseWriter, c *console, p *process) bool {
 	return false
 }
 
-// Publish speed only after the response passes the same checks as the UI.
-// A result from an isolated preview must not affect the running pool.
-func (p *pool) recordProbeSpeed(node string, metrics result, started time.Time) {
-	speed, ok := metrics["bps"].(int64)
-	if !ok || speed <= 0 {
-		return
+// A live group can select its already approved settings. Probe requests
+// cannot supply their own test destinations or modify a running plan.
+func (p *pool) probeGroup(group string, names []string) (GroupPlan, bool) {
+	if group == "" {
+		return GroupPlan{}, true
 	}
 	for _, e := range p.engines {
-		if e.plan.Type == "smart" && slices.Contains(e.plan.Outbounds, node) {
-			e.recordSpeedSince(node, speed, started)
+		if e.plan.Tag != group || e.plan.Type != "smart" {
+			continue
 		}
+		for _, name := range names {
+			if !slices.Contains(e.plan.Outbounds, name) {
+				return GroupPlan{}, false
+			}
+		}
+		return e.plan, true
 	}
+	return GroupPlan{}, false
 }
 
 func (s *server) serveProbe(w http.ResponseWriter, r *http.Request) {
@@ -182,6 +191,10 @@ func (s *server) serveProbe(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if _, ok := active.pool.probeGroup(req.Group, req.Names); !ok {
+			fail(w, 400, errProbeNodes.Error())
+			return
+		}
 		measure(ctx, active.pool)
 	default:
 		nodes, e := s.probeInputs(req)
@@ -231,6 +244,10 @@ func (p *pool) probeBatch(ctx context.Context, kind string, names []string) []re
 	return p.probeRows(ctx, probeRequest{Kind: kind, Names: names})
 }
 func (p *pool) probeRows(ctx context.Context, req probeRequest) []result {
+	plan, valid := p.probeGroup(req.Group, req.Names)
+	if !valid {
+		return nil
+	}
 	rows := make([]result, len(req.Names))
 	var wg sync.WaitGroup
 	for i, name := range req.Names {
@@ -257,7 +274,7 @@ func (p *pool) probeRows(ctx context.Context, req probeRequest) []result {
 						err = errProbe
 					}
 				} else {
-					d, err = p.measureNode(ctx, name)
+					d, err = p.measureGroupNode(ctx, name, nil, plan)
 				}
 				if err == nil {
 					d.writeTo(row)

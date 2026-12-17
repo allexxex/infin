@@ -297,6 +297,9 @@ final class Workspace: ObservableObject {
                 throw Problem("更新存在异常、证书验证关闭或所选节点消失。已保留原订阅，请重新导入并预览。")
             }
             if var layout = preview.policy {
+                if item.fileProbeSettings == true && item.layout?.probeSummary != layout.probeSummary {
+                    throw Problem("订阅中的 Smart 测速参数已改变。请重新导入并确认，原订阅已保留。")
+                }
                 try layout.keepSelections(from: item, nodes: preview.nodes)
                 item.layout = layout
             }

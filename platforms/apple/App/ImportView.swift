@@ -14,6 +14,7 @@ struct ImportView: View {
     @State private var full = false
     @State private var reuse = false
     @State private var scheduled = true
+    @State private var useProbeSettings = false
     @State private var draft: DecoderService.Preview?
     @State private var processing = false
     @State private var message = ""
@@ -26,6 +27,7 @@ struct ImportView: View {
         processing = true
         message = ""
         draft = nil
+        useProbeSettings = false
         defer { processing = false }
         do {
             let original = text
@@ -108,7 +110,11 @@ struct ImportView: View {
                         if policy.groups.contains(where: { $0.kind == "smart" }) {
                             Toggle("Smart 定时测延迟", isOn: $scheduled)
                         }
-                        Text("自动策略可能通过节点访问 www.gstatic.com。关闭定时测速不会关闭按需检测。").font(.footnote)
+                        if let summary = policy.probeSummary {
+                            Toggle("使用文件中的 Smart 测速地址和超时", isOn: $useProbeSettings)
+                            Text(summary).font(.footnote)
+                        }
+                        Text("测速默认通过节点访问 www.gstatic.com。关闭定时测速不会关闭按需检测。").font(.footnote)
                     }
                     if draft.skipped > 0 {
                         Text("已跳过 \(draft.skipped) 项。确认后只保存下方可用节点，原配置保留。")
@@ -125,7 +131,7 @@ struct ImportView: View {
                             let profile = try draft.makeProfile(
                                 label: label.isEmpty ? "配置 \(store.library.profiles.count + 1)" : label,
                                 source: remote ? text.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
-                                scheduled: scheduled, current: store.profile)
+                                scheduled: scheduled, current: store.profile, useProbeSettings: useProbeSettings)
                             try store.save(profile)
                             text = ""
                             dismiss()

@@ -43,18 +43,21 @@ func chooseListener(cfg map[string]any, open func(int) (net.Listener, error)) (n
 }
 
 type pool struct {
-	quicUsers   map[string][]*engine
-	flows       flowBook
-	dispatchTag string
-	testCheck   func(context.Context, string) bool // private test fixture only
-	ctx         context.Context
-	cancel      context.CancelFunc
-	engines     []*engine
-	dispatch    string
-	pass        string
-	users       map[string]string
-	noUDP       map[string]bool
-	probeSlots  chan struct{}
+	quicAliases  map[string]string
+	chains       map[string]*chainPath
+	chainIngress map[string]*engine
+	quicUsers    map[string][]*engine
+	flows        flowBook
+	dispatchTag  string
+	testCheck    func(context.Context, string) bool // private test fixture only
+	ctx          context.Context
+	cancel       context.CancelFunc
+	engines      []*engine
+	dispatch     string
+	pass         string
+	users        map[string]string
+	noUDP        map[string]bool
+	probeSlots   chan struct{}
 }
 
 // UDP carriage and the underlying transport are distinct: H2 can carry
@@ -88,6 +91,9 @@ func newPool() *pool {
 func asMap(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func arr(v any) []any            { a, _ := v.([]any); return a }
 func (p *pool) configure(m map[string]any, plans []groupPlan) error {
+	if err := p.expandChains(m, plans); err != nil {
+		return err
+	}
 	list := arr(m["outbounds"])
 	nodes := map[string]int{}
 	selectors := map[string]map[string]bool{}
@@ -96,7 +102,7 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 		name, _ := v["tag"].(string)
 		switch v["type"] {
 		case "socks", "http", "shadowsocks", "trojan", "vless", "vmess", "hysteria2", "tuic", "snell", "ssh", "anytls":
-			if name != "" && v["detour"] == nil {
+			if name != "" {
 				nodes[name] = i
 				p.noUDP[name] = tcpOnlyPeer(v)
 			}
@@ -201,7 +207,10 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 			}
 		}
 	}
-	return p.configureTelemetry(m, nodes, tag)
+	if err := p.configureTelemetry(m, nodes, tag); err != nil {
+		return err
+	}
+	return p.bindChains(m, nodes)
 }
 
 var badSOCKS = errors.New("本机策略通道握手未通过")
@@ -262,7 +271,7 @@ func encodeDest(address string) ([]byte, error) {
 	}
 	return binary.BigEndian.AppendUint16(b, uint16(port)), nil
 }
-func (p *pool) dial(ctx context.Context, node string, cmd byte, dst []byte) (net.Conn, []byte, error) {
+func (p *pool) dialSingle(ctx context.Context, node string, cmd byte, dst []byte) (net.Conn, []byte, error) {
 	user := p.users[node]
 	if user == "" {
 		return nil, nil, badPlan
@@ -359,6 +368,13 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 		return
 	}
 	pw, err := field(c)
+	if e == nil {
+		user, e = p.chainUser(u)
+		if e == nil {
+			c.Write([]byte{1, 1})
+			return
+		}
+	}
 	id, auth := authenticateFlow(u, pw, user, pass)
 	if err != nil || !auth {
 		c.Write([]byte{1, 1})
@@ -423,12 +439,13 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 }
 
 // A pending request may influence *new* connections to that same site. It
-// never interrupts this stream or retries bytes, and it is not a hard node
-// failure. Only start the silence clock after application bytes are written.
+// never interrupts this stream or retries bytes. Count at most one failure
+// after application bytes are written, even if the peer later disconnects.
 // Do not penalize idle browser preconnects or a continuously active upload.
 const smartResponseWait = 3 * time.Second
 
 type firstResponseWatch struct {
+	timedOut                                   bool
 	mu                                         sync.Mutex
 	done                                       atomic.Bool
 	ctx                                        context.Context
@@ -473,7 +490,8 @@ func (w *firstResponseWatch) quiet() {
 		w.timer.Reset(left)
 		return
 	}
-	if w.e.noteQuietTCP(w.site, w.node, w.started, w.first, now) {
+	if !w.timedOut && w.e.noteQuietTCP(w.site, w.node, w.started, w.lastSent, now) {
+		w.timedOut = true
 		w.flow.silence(now.Sub(w.first), false)
 	}
 }
@@ -490,6 +508,12 @@ func (w *firstResponseWatch) finish(answered bool, now time.Time) {
 		w.timer.Stop()
 	}
 	first := w.first
+	// Deadline and response may race on a busy or waking device.
+	if !w.timedOut && w.ctx.Err() == nil && !w.lastSent.IsZero() && now.Sub(w.lastSent) >= smartResponseWait && w.e.noteQuietTCP(w.site, w.node, w.started, w.lastSent, now) {
+		w.timedOut = true
+		w.flow.silence(now.Sub(first), false)
+	}
+	expired := w.timedOut
 	// Exclude the interval spent feeding a multi-chunk request. A large
 	// upload or a pause in the client is not a slow first response.
 	var uploading time.Duration
@@ -509,7 +533,9 @@ func (w *firstResponseWatch) finish(answered bool, now time.Time) {
 			w.flow.silence(now.Sub(first), true)
 		}
 	}
-	w.e.observe("tcp", w.site, w.node, max(delay, time.Microsecond), answered, now, w.started)
+	if !expired {
+		w.e.observe("tcp", w.site, w.node, max(delay, time.Microsecond), answered, now, w.started)
+	}
 }
 
 func (w *firstResponseWatch) upload(upstream, c net.Conn) {

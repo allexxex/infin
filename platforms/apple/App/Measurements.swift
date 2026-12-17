@@ -53,7 +53,11 @@ struct TestPlan {
             guard key.hasPrefix("edge-"), let index = Int(key.dropFirst(5)), nodes.indices.contains(index) else {
                 throw Problem("节点已变更。")
             }
-            fields["node"] = try nodes[index].unpack()
+            let node = try nodes[index].unpack()
+            guard node["detour"] == nil else {
+                throw Problem("前置代理需要完整链路，请连接当前隧道后再测试。")
+            }
+            fields["node"] = node
         }
         if kind.isTransfer {
             fields["mib"] = mib

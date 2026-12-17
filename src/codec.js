@@ -461,7 +461,7 @@ const InfinCodec=(()=>{
    guard(object(o))
    guard(!native||(!o.transport||object(o.transport)&&typeof o.transport.type==='string')&&(!o.tls||object(o.tls)))
    const proto=str(o.type,20).toLowerCase(),type=aliases.get(proto)||proto
-   guard(types.includes(type)&&!o.detour&&!o['dialer-proxy'])
+   guard(types.includes(type)&&!o.detour&&!o['dialer-proxy']&&!Object.hasOwn(o,'underlying-proxy'))
    // Apply the same checks to structured imports and URI imports. A misspelled
    // or misplaced pin must not turn into an unpinned or plaintext connection.
    const identity=identityOf(o,warn)

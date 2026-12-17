@@ -332,7 +332,13 @@ struct SmartView: View {
                 Text("近两分钟的会话统计，多个应用和网站可能共用同一会话。").font(.footnote)
             }
             Button("测试该节点并更新评分") { Task { await send("test") } }
-            Text("测试通过该节点访问 www.gstatic.com，消耗少量流量。").font(.footnote)
+            if let profile = store.profile, profile.mode == .rules,
+               profile.fileProbeSettings == true, let summary = profile.layout?.probeSummary {
+                Text("通过该节点访问已确认的测速地址，消耗少量流量。").font(.footnote)
+                Text(summary).font(.footnote)
+            } else {
+                Text("测试通过该节点访问 www.gstatic.com，消耗少量流量。").font(.footnote)
+            }
             Picker("临时控制时长", selection: $duration) {
                 Text("15 分钟").tag(900)
                 Text("1 小时").tag(3600)

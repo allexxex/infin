@@ -151,6 +151,7 @@ func main() {
 			androidLinks.update(msg.NetworkChange, msg.MobileLink)
 			if msg.NetworkChange > mobileNetwork.Load() {
 				mobileNetwork.Store(msg.NetworkChange)
+				signalMobileNetwork()
 			}
 			continue
 		}
@@ -167,21 +168,20 @@ func main() {
 			}
 			continue
 		}
+		// Keep reading network notifications even during DNS, legacy delay
+		// and bandwidth requests. finish serializes all solicited responses.
 		if msg.Path == "probe" && msg.Method == "POST" {
 			var request struct{ ID string }
 			if json.Unmarshal(msg.Data, &request) == nil && connectionID.MatchString(request.ID) {
-				child, stop := context.WithCancel(ctx)
-				wait := make(chan struct{})
-				job, done, interrupt = request.ID, wait, stop
-				go func() {
-					defer close(wait)
-					_ = out.Encode(dispatchAndroid(child, s, msg))
-				}()
-				continue
+				job = request.ID
 			}
 		}
-		if out.Encode(dispatchAndroid(ctx, s, msg)) != nil {
-			return
-		}
+		child, stop := context.WithCancel(ctx)
+		wait := make(chan struct{})
+		done, interrupt = wait, stop
+		go func() {
+			defer close(wait)
+			_ = out.Encode(dispatchAndroid(child, s, msg))
+		}()
 	}
 }

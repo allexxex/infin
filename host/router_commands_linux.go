@@ -70,7 +70,7 @@ func runSmartClient(args []string) error {
 		return errors.New("请先启动含 Smart 组的运行方案")
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	conn.SetDeadline(time.Now().Add(12 * time.Second))
 	if err = json.NewEncoder(conn).Encode(req); err != nil {
 		return err
 	}
@@ -196,7 +196,7 @@ func (p *pool) routerResponse(req routerRequest, generation string) result {
 		if req.Action == "reset" {
 			node = ""
 		}
-		ctx, cancel := context.WithTimeout(p.ctx, 8*time.Second)
+		ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
 		defer cancel()
 		if err := p.smartControl(ctx, e.plan.Tag, req.Action, node, req.Seconds); err != nil {
 			if req.Action != "test" {
@@ -221,7 +221,9 @@ func (p *pool) routerResponse(req routerRequest, generation string) result {
 	for i := start; i < min(start+routerPage, len(list)); i++ {
 		m := list[i]
 		tag := e.plan.Outbounds[i]
-		rows = append(rows, result{"index": i, "name": routerLabel(tag), "tcp": m["tcp"], "pin": tag == pinned, "avoid": avoided[tag]})
+		target := e.plan.probeTarget(tag)
+		rows = append(rows, result{"index": i, "name": routerLabel(tag), "tcp": m["tcp"], "pin": tag == pinned, "avoid": avoided[tag],
+			"probeURL": target.URL, "probeTimeoutMS": target.timeout(6 * time.Second).Milliseconds()})
 	}
 	history, _ := snap["decisions"].([]result)
 	decisions := []result{}

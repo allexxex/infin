@@ -227,7 +227,7 @@ func TestExplainRescue(t *testing.T) {
 			t.Fatalf("%s: rescue %v, want %v", network, got["rescue"], want)
 		}
 	}
-	check("tcp", "parallel", "B", 800, 0)
+	check("tcp", "parallel", "B", 400, 0)
 	for _, row := range []struct{ ms, want int64 }{{1, 120}, {160, 240}, {5000, 2500}} {
 		e.handshake = nil
 		e.rememberDial("A", time.Duration(row.ms)*time.Millisecond)

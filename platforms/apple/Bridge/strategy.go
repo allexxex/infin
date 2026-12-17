@@ -185,6 +185,7 @@ func prepare(config, mode, smartSettings string) (string, *pool, error) {
 		plan.Priority = options.Priority
 		plan.EvaluateBeforeUse = options.EvaluateBeforeUse
 		if options.Probe {
+			plan.Scheduled = true
 			plan.Interval = 300
 		}
 	}

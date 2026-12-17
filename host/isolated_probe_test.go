@@ -120,6 +120,10 @@ func probeFixture(t *testing.T) (int, *x509.CertPool, *atomic.Int32) {
 }
 
 func probeFixtureTLS(t *testing.T, serve204 func(net.Conn, *bufio.Reader)) (int, *x509.CertPool, *atomic.Int32) {
+	return probeFixtureTLSHost(t, "www.gstatic.com", serve204)
+}
+
+func probeFixtureTLSHost(t *testing.T, target string, serve204 func(net.Conn, *bufio.Reader)) (int, *x509.CertPool, *atomic.Int32) {
 	t.Helper()
 	config, roots := localTestCertificate(t)
 	ln, err := localListener(0)
@@ -170,7 +174,7 @@ func probeFixtureTLS(t *testing.T, serve204 func(net.Conn, *bufio.Reader)) (int,
 					return
 				}
 				addr, host, err := readDest(c)
-				if err != nil || binary.BigEndian.Uint16(addr[len(addr)-2:]) != 443 || (host != "www.gstatic.com" && host != "speed.cloudflare.com") {
+				if err != nil || binary.BigEndian.Uint16(addr[len(addr)-2:]) != 443 || (host != target && host != "speed.cloudflare.com") {
 					return
 				}
 				c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 1, 187})
@@ -182,7 +186,7 @@ func probeFixtureTLS(t *testing.T, serve204 func(net.Conn, *bufio.Reader)) (int,
 					return
 				}
 				defer r.Body.Close()
-				if host == "www.gstatic.com" && r.Method == "HEAD" && r.URL.RequestURI() == "/generate_204" {
+				if host == target && r.Method == "HEAD" && r.URL.RequestURI() == "/generate_204" && len(r.Header.Values("Authorization")) == 0 && len(r.Header.Values("Cookie")) == 0 && len(r.Header.Values("Proxy-Authorization")) == 0 {
 					count.Add(1)
 					if serve204 != nil {
 						serve204(secure, reader)
@@ -299,7 +303,7 @@ func localTestCertificate(t *testing.T) (*tls.Config, *x509.CertPool) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	cert := &x509.Certificate{SerialNumber: big.NewInt(7), NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), DNSNames: []string{"www.gstatic.com", "speed.cloudflare.com"}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature}
+	cert := &x509.Certificate{SerialNumber: big.NewInt(7), NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), DNSNames: []string{"www.gstatic.com", "speed.cloudflare.com", "cp.cloudflare.com"}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature}
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, pub, key)
 	if err != nil {
 		t.Fatal(err)

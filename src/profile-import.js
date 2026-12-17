@@ -15,6 +15,7 @@ function profileReferences(text){
   const known=requests.get(entry.url)
   if(known&&known.kind!==entry.kind)issue('同一地址不能同时作为不同类型的资源。')
   if(known&&known.seconds!==entry.seconds)issue('同一地址的刷新间隔不一致，请统一后导入。')
+  if(known&&(known.externalPrefix!==entry.externalPrefix||known.externalRelay!==entry.externalRelay))issue('同一外部地址使用了不同的前缀或改写参数，请统一后导入。')
   requests.set(entry.url,{...entry,host:new URL(url).host})
   if(requests.size>24)issue('单份配置最多引用 24 个外部来源。')
  }
@@ -26,7 +27,9 @@ function profileReferences(text){
   const url=find('policy-path'),s=find('update-interval')
   if(!url)continue
   if(s!=null&&(!/^-?\d+$/.test(s)||+s>=0&&(+s<60||+s>2592000)))issue('第 '+n+' 行 · 刷新间隔为 60 至 2592000 秒，负数关闭。')
-  add({kind:'policy-path',url,n,seconds:s==null?86400:Math.max(0,+s)})
+  let options
+  try{options=InfinGroups.externalOptions(fields.slice(1))}catch(e){issue('第 '+n+' 行 · '+e.message)}
+  add({kind:'policy-path',url,n,seconds:s==null?86400:Math.max(0,+s),...options})
  }
  try{for(const ref of InfinSurgeRules.sourceList(text))add(ref)}
  catch(e){if(e.safe)throw e;issue(e.message)}
@@ -75,26 +78,47 @@ function resourcesChangedAt(item,old,updated,values){
 function sourceMembers(profiles,groups){
  const totals=list({profiles}),sources=new Map()
  for(const [j,p] of profiles.entries()){
-  if(!p.sourceID||!p.enabled)continue
+  if(!(p.sourceID||p.proxyScope)||!p.enabled)continue
   const tags=totals.filter(v=>v.j===j).map(v=>v.tag)
   if(!tags.length)issue('外部节点列表没有可用成员。')
-  sources.set(p.sourceID,tags)
+  sources.set(p.sourceID||p.proxyScope,tags)
  }
  return groups.map(g=>{
+  if(g.proxyScope){
+   const proxyTags=sources.get(g.proxyScope)
+   if(!proxyTags)issue('请先移除引用该 [Proxy] 来源的策略组，或重新启用这个来源。')
+   if(g.type==='selector'&&g.proxyTags?.includes(g.default)&&!proxyTags.includes(g.default))g={...g,default:g.outbounds[0]||''}
+   g={...g,proxyTags}
+  }
   if(!g.externalId)return g
   const externalTags=sources.get(g.externalId)
   if(!externalTags)issue('请先移除引用该来源的策略组，或重新启用这个来源。')
   const next={...g,externalTags}
   if(g.type==='selector'&&g.externalTags?.includes(g.default)&&!externalTags.includes(g.default))
-   next.default=g.outbounds[0]||externalTags[0]
+   next.default=g.outbounds[0]||''
   return next
  })
 }
+// Apply the same validated source transformations on import and refresh.
+// A prefix must follow the source's internal references, not an unrelated
+// local relay with the same text after renaming.
+function sourceOptions(decoded,p){
+ const {externalPrefix:prefix='',externalRelay:relay,proxyAlias}=p
+ const names=new Set(decoded.outbounds.map(n=>n.tag))
+ return {...decoded,outbounds:decoded.outbounds.map(n=>{
+  const tag=prefix+n.tag
+  if(tag.length>120||/^(?:__proto__|constructor|prototype|direct|block|reject|proxy|auto|global|selector|dns)$/i.test(tag))issue('外部节点添加前缀后名称无效或过长。')
+  let detour=relay||(prefix&&names.has(n.detour)?prefix+n.detour:n.detour)
+  if(detour==='PROXY'&&proxyAlias)detour=proxyAlias
+  return InfinProxyProfile.withDetour({...n,tag},detour)
+ })}
+}
 function scopedNodes(result,occupied,notes,source){
  const nodes=[]
+ const relays=new Set(result.outbounds.map(n=>n.detour).filter(Boolean))
  for(const n of result.outbounds){
   if(occupied.has(n.tag)){
-   if(source) {notes.push('外部列表重名，沿用先前的「'+n.tag+'」。');continue}
+   if(source&&!n.detour&&!relays.has(n.tag)) {notes.push('外部列表重名，沿用先前的「'+n.tag+'」。');continue}
    issue('节点「'+n.tag+'」与其他本机来源重名。请改名，防止路由指向错误节点。')
   }
   occupied.add(n.tag);nodes.push(n)
@@ -110,7 +134,9 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
   if(['general','host','ssid setting'].some(key=>sections.has(key))){
    for(const key of ['general','host','ssid setting'])used.add(key)
    try{
-    dnsProfile=InfinPolicy.profileDNS(sections)
+    const dnsSections=new Map(sections)
+    if(sections.has('general'))dnsSections.set('general',sections.get('general').filter(({line})=>!/^\s*(?:proxy-test-url|test-timeout)\s*=/i.test(line)))
+    dnsProfile=InfinPolicy.profileDNS(dnsSections)
     notes.push(...dnsProfile.ignored.slice(0,8))
     if(dnsProfile.ignored.length>8)notes.push('另外 '+(dnsProfile.ignored.length-8)+' 行不支持，已忽略。')
    }catch(e){notes.push('未导入 DNS 设置。'+e.message)}
@@ -133,12 +159,17 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
   const replaced=new Set(requests.filter(r=>r.kind==='policy-path').map(existing).filter(Boolean))
   profiles=profiles.filter(p=>!replaced.has(p))
   const occupied=new Set(list({profiles}).map(r=>r.tag))
+  let proxySource
   if(hasProxy){
    const decoded=InfinProxyProfile.decode(text)
    const nodes=overridesFor(replacement,scopedNodes(decoded,occupied,notes,false),notes)
    const origin=subscription?{...(replacement||subscription)}:{name:'Surge 配置节点',period:0,url:'',importedLocal:true}
    if(subscription)setDoh(origin,dohAllowed(origin)||dohAllowed(subscription))
    const fresh=resourcesChangedAt({...origin,enabled:true,...(replacement?.overrides?{overrides:replacement.overrides}:{}),nodes,format:decoded.format},replacement,now,nodes)
+   let id=replacement?.proxyScope||'proxy-'+(profiles.length+1)
+   while(profiles.some(p=>p.proxyScope===id))id+='x'
+   fresh.proxyScope=id
+   proxySource={id,tags:nodes.map(n=>n.tag)}
    if(same.length)profiles.splice(model.profiles.indexOf(replacement),0,fresh)
    else profiles.push(fresh)
    updates.push(fresh);notes.push(...decoded.warnings)
@@ -153,13 +184,16 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
     const old=existing(ref)
     const result=parse(raw)
     if(unsafeRefresh(result))issue('第 '+ref.n+' 行 · 外部节点为空、缺少安全参数或格式不完整。')
-    const nodes=overridesFor(old,scopedNodes(result,occupied,notes,true),notes)
+    const transforms={}
+    if(ref.externalPrefix)transforms.externalPrefix=ref.externalPrefix
+    if(ref.externalRelay)transforms.externalRelay=ref.externalRelay
+    const nodes=overridesFor(old,scopedNodes(sourceOptions(result,transforms),occupied,notes,true),notes)
     let id=old?.sourceID||'external-'+(profiles.length+1)
     while(sourceIds.has(id))id+='x'
     sourceIds.add(id)
-    const fresh=resourcesChangedAt({name:'策略来源 · '+ref.host,sourceID:id,...(old?.overrides?{overrides:old.overrides}:{}),format:result.format,enabled:true,nodes,url:ref.url,period:Math.ceil(ref.seconds/60),seconds:ref.seconds},old,now,nodes)
+    const fresh=resourcesChangedAt({name:'策略来源 · '+ref.host,sourceID:id,...transforms,...(old?.overrides?{overrides:old.overrides}:{}),format:result.format,enabled:true,nodes,url:ref.url,period:Math.ceil(ref.seconds/60),seconds:ref.seconds},old,now,nodes)
     profiles.push(fresh);updates.push(fresh)
-    sources.set(ref.url,{id,tags:nodes.map(n=>n.tag)})
+    sources.set(ref.url,{id,tags:nodes.map(n=>n.tag),...transforms})
    }
   }
   const totalTags=list({profiles}).map(r=>r.tag)
@@ -167,7 +201,18 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
   if(totalTags.length>5000)issue('启用的节点总数不能超过 5000。')
   let groups=sourceMembers(profiles,model.groups)
   const clean=hasGroups||hasRules?profileSections(text):''
-  const batch=hasGroups?InfinGroups.parseBatch(clean,totalTags,groups,{replaceExisting:true,allowDirect:true,scheduled:true,surgeSmart:true,sources}):{added:[],merged:groups,alias:''}
+  const detourTargets=updates.flatMap(p=>p.nodes.map(n=>n.detour).filter(Boolean))
+  const batch=hasGroups?InfinGroups.parseBatch(clean,totalTags,groups,{replaceExisting:true,allowDirect:true,scheduled:true,surgeSmart:true,sources,proxySource,detourTargets}):{added:[],merged:groups,alias:''}
+  if(batch.alias)for(const p of updates){
+   p.proxyAlias=batch.alias
+   if(p.nodes.some(n=>n.detour==='PROXY')){
+    p.nodes=p.nodes.map(n=>n.detour==='PROXY'?{...n,detour:batch.alias}:n)
+    resourcesChangedAt(p,null,now,p.nodes)
+   }
+  }
+  const chained=batch.added.filter(g=>g.underlyingProxy)
+  if(chained.length)notes.push(chained.length+' 个组使用前置代理。组内节点按「节点 (via 前置)」独立测速，覆盖节点自身的前置设置。嵌套组和直连成员保持原路径。')
+  if(detourTargets.length)notes.push(detourTargets.length+' 个节点使用前置代理，需在内核运行时测试。')
   if(batch.notes)notes.push(...batch.notes)
   function resolveSet(kind,value,seconds){
    if(definedSets.has(value))return definedSets.get(value)
@@ -198,7 +243,7 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
   const built=InfinGroups.build(batch.merged,totalTags,list({profiles}).map(r=>r.node))
   if(route.rules.some(r=>InfinPolicy.flatConditions(r).some(c=>c.type==='protocol'))||newSets.some(s=>InfinPolicy.compileSet(s.entries).sniff))notes.push('协议条件会启用内核首包识别，部分协议无法识别。')
   if(profiles.some(p=>p.nodes.some(n=>n.infin_dns)))notes.push('WireGuard 专用 DNS 通过指定隧道查询，需要 infin 增强内核。')
-  const result={...batch,profiles,sets,updates,newSets,ignored,notes,route,dnsProfile,
+  const result={...batch,profiles,sets,updates,newSets,ignored,notes,route,dnsProfile,smartProbe:smartProbeSettings(sections),
    replaced:batch.added.filter(g=>model.groups.some(old=>old.tag===g.tag)).map(g=>g.tag),
    resolved:batch.added.map(g=>built.find(r=>r.tag===g.tag))}
   importModel(result)
@@ -236,6 +281,7 @@ function diffHTML(previous,next){
  // Compare sources by name and entries. Never put endpoint credentials,
  // private keys or the original URL into a change summary.
  const eq=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b)
+ if(!eq(previous.smartProbe,next.smartProbe))changes.push('Smart 测速设置已变更')
  function compare(items,updated,key,visit){
   const before=new Map(items.map(v=>[key(v),v]))
   for(const item of updated){const tag=key(item);visit(before.get(tag),item,tag);before.delete(tag)}
@@ -274,9 +320,9 @@ function diffHTML(previous,next){
   '<pre class="w-source">'+esc(changes.slice(0,100).join('\n'))+'</pre>'+(changes.length>100?note('仅列出前 100 项。'):'')+'</details>'
 }
 function versionScope(state){
- const {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode}=state
+ const {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe}=state
  const {rules,ruleSets,final,finalNotice,dnsFailed}=state.policy
- return {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,rules,ruleSets,final,...(finalNotice?{finalNotice}:{}),...(dnsFailed!==undefined?{dnsFailed}:{}),...(state.modules?{modules:state.modules}:{}),dnsProfile:state.policy.dnsProfile??null}
+ return {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe,rules,ruleSets,final,...(finalNotice?{finalNotice}:{}),...(dnsFailed!==undefined?{dnsFailed}:{}),...(state.modules?{modules:state.modules}:{}),dnsProfile:state.policy.dnsProfile??null}
 }
 function rememberVersion(state,next,reason){
  const text=JSON.stringify(versionScope(state))
@@ -305,6 +351,8 @@ function restoredVersion(state,index){
  if(old.dnsFailed===undefined)delete next.policy.dnsFailed
  else next.policy.dnsFailed=old.dnsFailed
  if(old.modules||state.modules)next.modules=old.modules||[]
+ if(old.smartProbe===undefined)delete next.smartProbe
+ else next.smartProbe=old.smartProbe
  if(old.dnsProfile===null)delete next.policy.dnsProfile
  else if(typeof old.dnsProfile==='string')next.policy.dnsProfile=old.dnsProfile
  for(const k of ['profiles','groups','picked','auto','dynamic','evaluateBeforeUse','priority','mode'])if(Object.hasOwn(old,k))next[k]=old[k]
@@ -332,8 +380,11 @@ function showVersions(){
     let currentDNS
     try{currentDNS=(model.modules?.length?layeredPolicy(model):model.policy).dnsProfile||''}catch{currentDNS=null}
     const dnsChange=restoreDNS!==currentDNS
-    openDialog('恢复此版本',info+(next.modules?.length?moduleSummary(next).text:'')+(dnsChange?'<pre class="w-source">'+esc(restoreDNS||'恢复本机 DNS 设置')+'</pre>'+checked('dns','同意恢复上方 DNS 服务器与域名映射'):''),async data=>{
+    const probeChange=JSON.stringify(next.smartProbe)!==JSON.stringify(model.smartProbe)
+    const restoreProbe=probeChange?smartProbeDetails(next.smartProbe)+checked('probe','同意恢复以上 Smart 测速设置'):''
+    openDialog('恢复此版本',info+restoreProbe+(next.modules?.length?moduleSummary(next).text:'')+(dnsChange?'<pre class="w-source">'+esc(restoreDNS||'恢复本机 DNS 设置')+'</pre>'+checked('dns','同意恢复上方 DNS 服务器与域名映射'):''),async data=>{
      changed()
+     if(probeChange&&!data.has('probe'))issue('请先核对 Smart 测速设置。')
      if(dnsChange&&!data.has('dns'))issue('请先核对 DNS 覆盖设置。')
      rememberVersion(model,next,'恢复之前')
      model=next;form.closest('dialog').close();filter='';groupFilter=-1;lastFetch.clear()

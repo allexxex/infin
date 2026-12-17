@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -79,6 +80,24 @@ func appleNode(n map[string]any, tag string) bool {
 	}
 	return false
 }
+
+// A complete policy can depend on another validated edge or group. Only
+// the top-level detour is removed for single-node safety checks. Offline
+// measurements keep using appleNode directly and cannot bypass the chain.
+var appleHop = regexp.MustCompile("^(edge|group)-(0|[1-9][0-9]?)$")
+
+func applePolicyNode(node map[string]any, tag string, measurement bool) bool {
+	if raw, present := node["detour"]; present {
+		hop, ok := raw.(string)
+		if !ok || hop == tag || !appleHop.MatchString(hop) || node["type"] == "wireguard" {
+			return false
+		}
+		node = maps.Clone(node)
+		delete(node, "detour")
+	}
+	return appleNode(node, tag) && (!measurement || measureSafe(node, 0))
+}
+
 func appleDNS(dns map[string]any, final string) bool {
 	rows := arr(dns["servers"])
 	if len(dns) != 2 || len(rows) < 1 || len(rows) > 2 {
@@ -390,7 +409,7 @@ func prepareRules(m map[string]any, settings string) (string, *pool, error) {
 	}
 	for i, label := range data.Names {
 		tag := fmt.Sprintf("edge-%d", i)
-		if strings.TrimSpace(label) == "" || len(label) > 640 || !appleNode(asMap(outs[i]), tag) {
+		if strings.TrimSpace(label) == "" || len(label) > 1024 || !applePolicyNode(asMap(outs[i]), tag, false) {
 			return "", nil, badPlan
 		}
 		labels[tag] = label
@@ -489,7 +508,7 @@ func prepareRules(m map[string]any, settings string) (string, *pool, error) {
 			return "", nil, badPlan
 		}
 	}
-	if len(plans) > 0 || !appleRoute(m, known, data.DNSDetour) {
+	if len(plans) > 0 || !appleRoute(m, known, data.DNSDetour) || validateChains(physicalRows(m)) != nil {
 		return "", nil, badPlan
 	}
 	applePreMatch(m)

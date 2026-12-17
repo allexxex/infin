@@ -687,7 +687,10 @@ const InfinPolicy = (() => {
       tun.addEventListener('change',show)
       const gateway=button('设备与网关',()=>{});gateway.dataset.act='gateway'
       const lab=button('HTTP 调试',()=>{});lab.dataset.act='lab'
-      root.append(panel(head('本机代理',gateway,lab),field('混合端口',port,'HTTP 和 SOCKS 共用，仅监听 127.0.0.1。'),sniffRow),
+      const mesh=button('跨网互联',()=>{});mesh.dataset.act='mesh'
+      const tls=button('HTTPS 调试',()=>{});tls.dataset.act='https-debug'
+      root.append(panel(head('本机代理',gateway,mesh),field('混合端口',port,'HTTP 和 SOCKS 共用，仅监听 127.0.0.1。'),sniffRow),
+        panel(head('调试工具',lab,tls),help('仅在授权测试时开启。HTTPS 调试需单独配置测试客户端，结束时销毁临时证书私钥。')),
         panel(head('虚拟网卡'),tunRow,section),
         warn,el('div','ip-actions',help('此处只保存配置。下一次启动内核时应用。'),saveButton(()=>{
           const next={...current,port:num(port.value.trim(),1,65535,'本机端口'),tun:tun.checked,mtu:tun.checked?num(mtu.value,1280,9000,'MTU'):current.mtu,

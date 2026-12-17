@@ -33,6 +33,20 @@ func appleWireBox(t *testing.T, node map[string]any, mode string) *box.Box {
 	if pool != nil {
 		t.Cleanup(pool.cancel)
 	}
+	instance := startLoopbackBox(t, output)
+	measurements := bindMeasures(fixtureSession, raw, instance.Outbound(), pool)
+	if measurements == nil || len(measurements.edges) != 1 || measurements.edges[0].tcpOnly {
+		t.Fatal("live endpoint binding")
+	}
+	t.Cleanup(measurements.close)
+	if _, err := measurements.edges[0].dial(t.Context(), "tcp", "127.0.0.1:80"); err != badPlan {
+		t.Fatal("arbitrary measurement target accepted")
+	}
+	return instance
+}
+
+func startLoopbackBox(t *testing.T, output string) *box.Box {
+	t.Helper()
 	var config map[string]any
 	if json.Unmarshal([]byte(output), &config) != nil {
 		t.Fatal("configured node")
@@ -56,20 +70,12 @@ func appleWireBox(t *testing.T, node map[string]any, mode string) *box.Box {
 	}
 	instance, err := box.New(box.Options{Context: ctx, Options: opts})
 	if err != nil {
-		t.Fatal("create embedded WireGuard client")
+		t.Fatal("create embedded client", err)
 	}
 	if err = instance.Start(); err != nil {
-		t.Fatal("start embedded WireGuard client")
+		t.Fatal("start embedded client", err)
 	}
 	t.Cleanup(func() { instance.Close() })
-	measurements := bindMeasures(fixtureSession, raw, instance.Outbound())
-	if measurements == nil || len(measurements.edges) != 1 || measurements.edges[0].tcpOnly {
-		t.Fatal("live endpoint binding")
-	}
-	t.Cleanup(measurements.close)
-	if _, err := measurements.edges[0].dial(ctx, "tcp", "127.0.0.1:80"); err != badPlan {
-		t.Fatal("arbitrary measurement target accepted")
-	}
 	return instance
 }
 

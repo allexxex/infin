@@ -81,7 +81,7 @@ func Start(folder, config, mode, smartSettings, session string) int32 {
 	command = svc
 	activePool = relay
 	if instance := svc.StartedService.Instance(); instance != nil && instance.Box() != nil {
-		if tests := bindMeasures(session, original, instance.Box().Outbound()); tests != nil {
+		if tests := bindMeasures(session, original, instance.Box().Outbound(), relay); tests != nil {
 			monitor.Lock()
 			tests.online = monitor.name != "" && monitor.index > 0
 			activeMeasures.Store(tests)
@@ -157,6 +157,7 @@ func Network(name string, index int32, kind, gateways string, expensive, constra
 	monitor.Lock()
 	if monitor.applePath != path || monitor.expensive != expensive || monitor.constrained != constrained {
 		mobileNetwork.Add(1)
+		signalMobileNetwork()
 		if tests := activeMeasures.Load(); tests != nil {
 			tests.networkChanged(path.index > 0)
 		}

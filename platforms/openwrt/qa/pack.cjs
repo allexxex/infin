@@ -46,7 +46,12 @@ function routerFromArchive(filename) {
 if(fs.existsSync('router.tar.gz'))fs.writeFileSync('router',routerFromArchive('router.tar.gz'),{flag:'wx'})
 const peers=['A','B']
 const outbounds=peers.map((tag,i)=>({type:'socks',version:'5',tag,server:'127.0.0.1',server_port:18081+i}))
-const plans=[{type:'smart',tag:'Smart',outbounds:peers,interval:180,tolerance:50}]
+const smartProbe={url:'https://www.google.com/generate_204',timeoutMS:1250,nodes:{A:{url:'https://cp.cloudflare.com/generate_204'},B:{timeoutMS:500}}}
+const plans=[{type:'smart',tag:'Smart',outbounds:peers,interval:180,tolerance:50,smartProbe}]
+const back={type:'selector',tag:'Back',outbounds:['Exit'],default:'Exit'}
+// Only the inner test responder recognizes the unbound endpoint on 18083.
+const exit={type:'socks',tag:'Exit',version:'5',server:'127.0.0.1',server_port:18083,detour:'Smart'}
+const chained={type:'smart',tag:'Back',outbounds:['Exit'],interval:180,tolerance:50}
 const config={inbounds:[{type:'tun',auto_route:true}],outbounds:[{type:'selector',tag:'Smart',outbounds:peers,default:'A'},...outbounds,{type:'direct',tag:'DIRECT'}],route:{rules:[],final:'Smart'}}
 const dns={
   disable_cache:true,
@@ -58,17 +63,31 @@ const subnet={type:'selector',tag:'ByNetwork',default:'A',outbounds:peers,infin_
   {test:'interface:dummy1',target:'A'},
 ]}
 const profile={
-  format:'infin-runtime-v1',plans,probe:false,
-  config:{...config,dns,outbounds:[...config.outbounds,subnet],route:{rules:[
+  format:'infin-runtime-v1',plans:[...plans,chained],probe:false,
+  config:{...config,dns,outbounds:[...config.outbounds,subnet,back,exit],route:{rules:[
     {network:'udp',port:[53],action:'hijack-dns'},
     {network:'tcp',port:[5443],action:'route',outbound:'ByNetwork'},
+    {network:'tcp',port:[6443],action:'route',outbound:'Back'},
   ],final:'Smart',default_domain_resolver:'two'}},
+}
+function detour(target){
+ return {...profile,config:{...profile.config,outbounds:profile.config.outbounds.map(o=>o.tag==='A'?{...o,detour:target}:o)}}
+}
+function testPlan(options){
+ return {...profile,plans:[{...plans[0],...options},chained]}
 }
 const samples={
  'profile.json':config,
  'runtime.json':profile,
- 'bad-group.json':{...profile,plans:[{...plans[0],outbounds:['A','missing']}]},
- 'bad-subnet.json':{...profile,config:{...profile.config,outbounds:[...config.outbounds,{...subnet,infin_subnet:[{test:'gateway:192.168.43.1',target:'missing'}]}]}},
+ 'chain.json':detour('B'),
+ 'bad-chain.json':detour('Smart'),
+ 'bad-detour.json':detour('missing'),
+ 'bad-timeout.json':testPlan({smartProbe:{timeoutMS:99}}),
+ 'bad-url.json':testPlan({smartProbe:{nodes:{A:{url:'https://127.0.0.1/generate_204'}}}}),
+ 'bad-node.json':testPlan({smartProbe:{nodes:{missing:{timeoutMS:500}}}}),
+ 'bad-policy.json':testPlan({type:'fallback'}),
+ 'bad-group.json':testPlan({outbounds:['A','missing']}),
+ 'bad-subnet.json':{...profile,config:{...profile.config,outbounds:[...config.outbounds,{...subnet,infin_subnet:[{test:'gateway:192.168.43.1',target:'missing'}]},back,exit]}},
  'bad-probe.json':{...profile,probe:'false'},
  'bad-launch.json':{...config,experimental:{clash_api:{external_controller:'0.0.0.0:9090'}}},
 }
