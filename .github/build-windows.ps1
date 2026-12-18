@@ -15,6 +15,14 @@ $dist = Join-Path $work 'dist'
 $build = Join-Path $work 'build'
 if ((Test-Path $dist) -or (Test-Path $build)) { throw 'Use a new build directory' }
 [void](New-Item -ItemType Directory -Path $dist -Force)
+# The hosted runner's default TEMP can use a DOS short name. Path checks
+# compare the executable with its full path from GetFinalPathNameByHandle.
+$testDir = [IO.Directory]::CreateDirectory((Join-Path $work 'test-tmp')).FullName
+$env:TMP = $testDir
+$env:TEMP = $testDir
+$env:GOTMPDIR = $testDir
+go -C platforms/desktop/windows/tunservice test -count=1 ./...
+if ($LASTEXITCODE) { throw 'TUN service tests failed' }
 $version = [regex]::Match((Get-Content -Raw host/versions.go), '(?m)^const appVersion = "(\d+\.\d+\.\d+)"').Groups[1].Value
 if (!$version -or !(Test-Path "docs/$version.md")) { throw 'Missing version or release notes' }
 $archive = "sing-box-1.14.9-source.tar.gz"
@@ -51,8 +59,6 @@ node check.cjs
 if ($LASTEXITCODE) { throw 'Workspace validation failed' }
 node --test src/*.test.cjs
 if ($LASTEXITCODE) { throw 'Frontend tests failed' }
-go -C platforms/desktop/windows/tunservice test -count=1 ./...
-if ($LASTEXITCODE) { throw 'TUN service tests failed' }
 $env:INFIN_TEST_APP_MSI = [IO.Path]::GetFullPath("$dist/$msi")
 $env:INFIN_TEST_PORTABLE_ZIP = [IO.Path]::GetFullPath("$dist/$zip")
 $env:INFIN_TEST_MSI_VERSION = $version
