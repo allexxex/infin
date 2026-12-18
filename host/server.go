@@ -633,6 +633,9 @@ func openConsole(address string) error {
 }
 
 func runHost() error {
+	if runtime.GOOS == "windows" && len(os.Args) == 2 && os.Args[1] == "--finish-app-update" {
+		return finishAppUpdate()
+	}
 	core := flag.String("core", "sing-box", "sing-box 可执行程序的路径")
 	managed := flag.Bool("managed-core", false, "使用已安装的受管内核，不联网")
 	update := flag.Bool("auto-update", false, "启动控制台时检查并安装官方稳定版 sing-box 1.14.x，使用受管目录")
@@ -737,6 +740,7 @@ func runHost() error {
 	}
 	if *desktop {
 		s.desktop = true
+		s.startAppUpdater(ctx)
 		go desktopPipe(os.Stdin, os.Stdout, c, "http://"+s.host+"/?desktop=1#token="+s.token, stop)
 		fmt.Println("infin-ready")
 	} else {

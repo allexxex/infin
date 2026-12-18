@@ -1,4 +1,4 @@
-infin 0.3.5　Windows x64 免安装试用版
+infin 0.3.6　Windows x64 免安装试用版
 
 开始使用
 
@@ -59,7 +59,41 @@ TUN 服务
   网络和代理异常通知可在托盘中设置。关闭窗口会保留托盘，彻底退出请选择「停止并退出」。
   Ctrl+1 到 Ctrl+5 对应顶部导航，Ctrl+O 打开订阅，Ctrl+Q 退出。
 
+更新 infin
+
+  在「设置 → 应用更新」查看客户端版本。默认在启动后自动检查 GitHub 稳定版，检查成功后每 24 小时再查。可关闭自动检查或随时手动检查。
+  自动检查只查询版本和校验信息。选择「一键更新」并确认后才会下载。请留在更新页等待重启，切换页面后可回来手动重启。下载期间可取消。
+  免安装版下载 Windows x64 ZIP，安装版下载 MSI。程序会核对 GitHub 提供的 SHA-256 和版本清单。关闭前会备份本机配置，重启会断开现有连接。
+  配置、订阅、策略文件和偏好保存在当前 Windows 账户中。更新不会替换这些文件。最近一次更新前的加密备份位于 %LOCALAPPDATA%\infin\updates\before-update.bin。
+  普通权限运行时才可更新。共享、网关或调试等任务需要先停止。应用更新与下方的 sing-box 内核更新分别控制。
+
 本地存档与回退
 
   默认用 Windows DPAPI 保护存档。设置密码后需要解锁才能使用保存的配置。
-  「设置 → 内核管理」可恢复到保留的上一版试用快捷方式，下一次启动时生效。应用回退不会自动回退配置。
+  「设置 → 应用更新」可恢复到保留的上一版试用快捷方式，下一次启动时生效。应用回退不会自动回退配置。
+
+许可
+
+  除另有标注外，infin 的原创代码采用 MIT 许可证。含 GPL 代码的组件、修改版 sing-box 和第三方依赖保留各自的许可。详见 notices/THIRD-PARTY.md 和源码中的许可声明。
+
+MIT License
+
+Copyright (c) 2026 allexxex
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

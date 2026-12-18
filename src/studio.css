@@ -22,6 +22,9 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-right{margin-left:auto;color:var(--sub);gap:5px}
 .studio .st-right button{min-height:37px;min-width:37px;border-radius:10px}
 .studio .st-right #desk-save{padding:0 8px}
+.studio .st-right .st-update-link[hidden]{display:none}
+.studio .st-right .st-update-link{padding:0 11px;color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--paper));font-size:12px;white-space:nowrap}
+@media(max-width:1050px){.studio .st-right .st-update-link span{display:none}}
 .studio .st-hero{margin:0 calc(var(--gut) * .52);border-radius:16px;isolation:isolate;position:relative;overflow:hidden;display:flex;align-items:center;padding:0 calc(var(--gut) * .95);height:clamp(156px,18vw,218px);transition:height .36s cubic-bezier(.21,.78,.25,1)}
 .studio .st-hero.st-tall{height:clamp(272px,29vw,380px);padding:0 calc(var(--gut) * 1.22)}
 .studio .st-land{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden;
@@ -109,6 +112,20 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-tun-actions .st-tun-refresh:hover:enabled{background:var(--paper);color:var(--accent)}
 .studio .st-settings button{font-size:13px;min-height:38px;border-radius:10px;padding:0 clamp(8px,1.45vw,20px);color:var(--sub)}
 .studio .st-settings button[aria-pressed=true],.studio .st-settings button:hover{color:var(--accent);background:var(--pale)}
+.studio .st-update{background:var(--pale);border-radius:14px;padding:17px 21px;display:grid;gap:9px}
+.studio .st-update :is(.st-update-head,.st-update-head>div,.st-update-foot,.st-update-progress){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.studio .st-update :is(.st-update-head,.st-update-foot){justify-content:space-between}
+.studio .st-update h2{font-size:16px;font-weight:600;letter-spacing:-.1px}
+.studio .st-update :is(strong,[role=status]:is(span)){color:var(--accent);font-size:13px;font-weight:550}
+.studio .st-update :is(small,p,.st-update-progress){font-size:12px;line-height:1.65;color:var(--sub);overflow-wrap:anywhere}
+.studio .st-update .st-update-foot>div{flex:1 1 280px}
+.studio .st-update .st-switch{font-size:13px;min-height:35px;gap:10px;padding:0 7px 0 13px}
+.studio .st-update p.st-update-error{color:light-dark(#aa302f,#ffaca7)}
+.studio .st-update-progress{font-variant-numeric:tabular-nums}
+.studio .st-update-progress progress{flex:auto;min-width:0;height:6px;overflow:hidden;border:0;border-radius:6px}
+.studio .st-update-progress progress::-webkit-progress-bar{background:var(--off)}
+.studio .st-update-progress progress::-webkit-progress-value{background:var(--accent);transition:width .2s}
+@media(prefers-reduced-motion:reduce){.studio .st-update-progress progress::-webkit-progress-value{transition:none}}
 .studio .w-main .w-block,.studio .ipol .ip-pane{box-shadow:none;background:var(--paper);border:1px solid var(--line);border-radius:14px}
 .studio .desk.inline article[data-st="4"]>.w-block,.studio .desk.inline article[data-st="5"] .ipol>.ip-pane:first-child{border:0;padding:18px 0 0}
 .studio .w-dialog{border-radius:18px;box-shadow:0 12px 68px #10142d24;animation:st-dialog .23s cubic-bezier(.21,.76,.28,1)}

@@ -720,6 +720,10 @@ func (s *server) nativeAppliedPID(ctx context.Context, rec *nativeRecord) int {
 func (s *server) studioSharing() bool { return s.native.share.running(s.core) }
 
 func (s *server) serveNative(w http.ResponseWriter, r *http.Request, action string) {
+	if action == "GET /api/desktop/app-update" || action == "POST /api/desktop/app-update" {
+		s.serveAppUpdate(w, r)
+		return
+	}
 	if action == "GET /api/desktop/tun-service" || action == "POST /api/desktop/tun-service" {
 		s.serveTunService(w, r)
 		return

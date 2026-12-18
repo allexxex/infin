@@ -29,6 +29,7 @@ func (b nativeBinding) matches(rec *nativeRecord, p *process) bool {
 }
 
 type nativeDesktop struct {
+	updates   *appUpdater
 	share     studioShare
 	mu        operationGate
 	file      os.FileInfo

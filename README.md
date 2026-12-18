@@ -2,15 +2,19 @@
 
 基于 sing-box 的跨平台代理客户端。导入订阅后，可在同一份配置中定义多个策略组和分流规则。Smart 根据实际连接表现为站点选择出口。
 
-> **最新版 v0.3.5 仅提供 Windows x64 版。** 由于维护精力有限，现阶段优先开发 Windows 版。其他平台暂时保留 [v0.2.4](https://github.com/allexxex/infin/releases/tag/v0.2.4)，本次未更新。
+> **最新版 v0.3.6 仅提供 Windows x64 版。** 由于维护精力有限，现阶段优先开发 Windows 版。其他平台暂时保留 [v0.2.4](https://github.com/allexxex/infin/releases/tag/v0.2.4)，本次未更新。
 
-**[下载 Windows 免安装版](https://github.com/allexxex/infin/releases/download/v0.3.5/infin-0.3.5-windows-x64-portable.zip)** · [Windows 安装版](https://github.com/allexxex/infin/releases/download/v0.3.5/infin-0.3.5-windows-x64.msi) · [v0.3.5 发布说明](https://github.com/allexxex/infin/releases/tag/v0.3.5) · [使用指南](docs/0.3.5.md) · [SHA-256](https://github.com/allexxex/infin/releases/download/v0.3.5/SHA256SUMS.txt)
+**[下载 Windows 免安装版](https://github.com/allexxex/infin/releases/download/v0.3.6/infin-0.3.6-windows-x64-portable.zip)** · [Windows 安装版](https://github.com/allexxex/infin/releases/download/v0.3.6/infin-0.3.6-windows-x64.msi) · [v0.3.6 发布说明](https://github.com/allexxex/infin/releases/tag/v0.3.6) · [使用指南](docs/0.3.6.md) · [SHA-256](https://github.com/allexxex/infin/releases/download/v0.3.6/SHA256SUMS.txt)
+
+从 v0.3.6 起，在 **设置 → 应用更新** 可以自动检查 GitHub 稳定版，确认后下载并重启。已保存的订阅、策略和设置会保留。v0.3.5 及更早版本需要先手动升级一次。
+
+[Windows 公开构建记录](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) · [构建说明](BUILD-zh-CN.md) · [MIT 许可证](LICENSE)
 
 ## 选哪个文件
 
 | 平台 | 下载 | 说明 |
 | --- | --- | --- |
-| Windows x64 | [v0.3.5 免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.5/infin-0.3.5-windows-x64-portable.zip) · [MSI](https://github.com/allexxex/infin/releases/download/v0.3.5/infin-0.3.5-windows-x64.msi) | 两种方式任选其一，含增强内核、桌面客户端和可选 TUN 服务，未签名 |
+| Windows x64 | [v0.3.6 免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.6/infin-0.3.6-windows-x64-portable.zip) · [MSI](https://github.com/allexxex/infin/releases/download/v0.3.6/infin-0.3.6-windows-x64.msi) | 两种方式任选其一，含增强内核、桌面客户端和可选 TUN 服务，未签名 |
 | Android 10+ 手机、平板、电视 | [通用 APK](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-android-arm64-v8a-preview.apk) | 预览签名，应用显示 0.2.4-local，尚未用此版真机验收 VPN |
 | Linux 桌面 | [x64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-amd64.tar.gz) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-arm64.tar.gz) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-armv7.tar.gz) | 含控制台与增强内核，详见[桌面指南](platforms/desktop/README.md) |
 | Linux 无桌面 | [CLI 与控制台](docs/Linux-0.2.4.md) | 同时下载对应架构的增强内核 |
@@ -53,7 +57,7 @@
 
 ## 从源文件构建
 
-[Windows 构建步骤](BUILD-zh-CN.md) · [完整源码](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-0.2.4-source.zip) · [sing-box 上游源码](https://github.com/allexxex/infin/releases/download/v0.2.4/sing-box-1.14.9-source.tar.gz) · [第三方许可](https://github.com/allexxex/infin/releases/download/v0.2.4/THIRD-PARTY.zip)
+[Windows 构建步骤](BUILD-zh-CN.md) · [完整源码](https://github.com/allexxex/infin/releases/download/v0.3.6/infin-0.3.6-source.zip) · [sing-box 上游源码](https://github.com/allexxex/infin/releases/download/v0.3.6/sing-box-1.14.9-source.tar.gz) · [第三方许可](third-party/THIRD-PARTY.md)
 
 在根目录运行 `node check.cjs` 可离线复查解析、策略组、路由和默认监听设置。运行 `node --test src/smart.test.cjs` 检查首轮测速选项、权重表达式和导出规则。建议使用 Node.js 20 或更高版本。
 
@@ -65,4 +69,6 @@
 - 全部平台完成打包后运行 `node src/download.cjs` 核对各平台的 SHA-256 清单并生成本地下载页和汇总校验文件。
 - 随附的 Manrope、Lucide、js-yaml、jsQR 和二维码生成库许可位于 assets。
 
-第三方组件的许可见 [第三方说明](third-party/THIRD-PARTY.md) 和各端目录。此仓库没有为原有第三方项目变更许可。
+## 许可
+
+除另有标注外，infin 的原创代码采用 [MIT 许可证](LICENSE)。已有其他许可声明的文件沿用原许可。修改版 sing-box 内核、core-extensions/ 与 platforms/apple/Bridge/ 中对 sing-box 的派生部分沿用 GPL-3.0-or-later。第三方依赖及资源保留各自许可，详见[第三方声明](third-party/THIRD-PARTY.md)。

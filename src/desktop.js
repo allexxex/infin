@@ -220,6 +220,13 @@ function deskLeave(reason){
 async function deskAction(code){
  if(pane.leaving)return
  const studio=typeof studioEnabled==='function'&&studioEnabled()
+ if(studio&&typeof studioAppUpdateAction==='function'){
+  if(appUpdates.command==='install')return
+  if(code.startsWith('app-update:')){
+   try{await studioAppUpdateAction(code.slice(11))}catch(e){say(problem(e))}
+   return
+  }
+ }
  if(studio&&studioIsNetworkAction(code)){
   try{await studioNetworkAction(code)}catch(e){say(problem(e))}
   return
@@ -265,6 +272,7 @@ function deskBridge(){
  }
  window.infinVisible=visible=>{
   pane.visible=visible===true
+  if(!pane.visible&&typeof appUpdates!=='undefined')appUpdates.restart=null
   if(pane.ready&&pane.visible)poll()
  }
  window.infinTray=action=>{
@@ -403,7 +411,7 @@ function releasePanels(){
   return label+' '+items.length+' 个'+(valid.length?' · 最近成功 '+when(Math.max(...valid.map(p=>p.at))):items.length?' · 尚无成功记录':'')+(bad?' · '+bad+' 个刷新失败，保留旧内容':'')
  }
  const tools=inlineWindows&&info.previous&&!previousStaged?mini('preview-restore',recoveryPending?'正在校验…':'下次启用 '+info.previous,'rotate-ccw'):''
- const app=snippet('应用'+(info.app?' · infin '+info.app:''),note(info.verifiedAt?'本地试用版 · 最近校验 '+when(info.verifiedAt):'应用由独立安装包更新。更新内核和刷新订阅都不会替换应用。')+
+ const app=inlineWindows&&!tools&&!previousStaged?'':snippet(inlineWindows?'本地版本回退':'应用'+(info.app?' · infin '+info.app:''),note(info.verifiedAt?'本地试用版 · 最近校验 '+when(info.verifiedAt):'应用由独立安装包更新。更新内核和刷新订阅都不会替换应用。')+
   (previousStaged?note('快捷方式已恢复到 '+info.previous+'，退出后从桌面打开即可。'):tools?note('恢复只更改桌面快捷方式，不改动当前连接或本机配置。旧版可能不认识新增配置，建议先导出备份。'):''),
   tools+mini('goto:10','备份','shield-check'))
  const sources=snippet('订阅与规则',protectedState?note('解锁后可查看更新时间和还原点。'):
@@ -430,7 +438,8 @@ function deskKernel(){
    (v.managedPrevious?mini('core-rollback','回退到 '+v.managedPrevious,'rotate-ccw'):''):''
  const detail=menu?'切换会停止当前连接，须在本机确认。标准内核从 GitHub 下载并校验，随附内核仅本次生效。':inlineWindows?'切换会停止当前连接。标准内核从 GitHub 下载，校验发布摘要和可执行版本。启动时检查可在托盘设置。':
   '打开托盘或菜单栏，选择「安装或更新受管内核」。客户端会核对官方 sing-box 1.14.x 稳定版的摘要。切换将中断当前连接。'
- return '<div class="w-stack">'+snippet('当前内核','<p>'+esc(title)+'</p>'+
+ const updates=typeof studioEnabled==='function'&&studioEnabled()?'<section class="st-update" aria-label="infin 应用更新"></section>':''
+ return '<div class="w-stack">'+updates+snippet('当前内核','<p>'+esc(title)+'</p>'+
   (v.coreReadyAt?note('启动校验 '+when(v.coreReadyAt)):'')+featureNotice()+
   (stat.updateInfo?note(stat.updateInfo):'')+(latestStatus?note(latestStatus):''),mini('check-version',queryingRelease?'检查中…':'检查官方内核','refresh-cw'))+
   snippet('内核切换',note(detail)+(v.managedVersion?note('最近切换到受管版本 '+v.managedVersion+' · '+when(v.managedAt)):'')+

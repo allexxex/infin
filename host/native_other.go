@@ -2,7 +2,13 @@
 
 package main
 
-import "net/http"
+import (
+	"context"
+	"net/http"
+)
+
+func (s *server) startAppUpdater(context.Context) {}
+func finishAppUpdate() error                      { return http.ErrNotSupported }
 
 type nativeDesktop struct{}
 

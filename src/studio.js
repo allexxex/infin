@@ -106,7 +106,7 @@ function studioHead(){
  if(tab===2)return {eye:'订阅管理',title:all.length+' 份订阅',detail:all.reduce((n,p)=>n+p.nodes.length,0)+' 条线路　·　'+all.filter(deskScheduled).length+' 份自动更新'}
  if(tab===4)return {eye:['规则模式','全局策略组','直连模式'][model.mode],title:stat.running?liveRows().length+' 条连接':'暂无连接',detail:stat.running?'↓ '+fmt(historyDown.at(-1))+'/s　　↑ '+fmt(historyUp.at(-1))+'/s':'启动代理后可查看连接和分流结果'}
  if(tab===5)return {eye:'路由规则　·　'+studioProfileName(),title:(model.policy.rules.filter(x=>x.enabled).length+1)+' 条规则',detail:model.mode===0?'未匹配时使用 '+model.policy.final:'切换到规则模式后生效'}
- const desc={7:'系统代理、端口与设备接入',6:'解析器、域名映射与分流',8:'本机事件与调试记录',10:'保护本机数据与迁移配置',11:'内核版本与本地更新',9:'模块、调试与运行方案'}
+ const desc={7:'系统代理、端口与设备接入',6:'解析器、域名映射与分流',8:'本机事件与调试记录',10:'保护本机数据与迁移配置',11:'infin Windows 客户端与 sing-box 内核',9:'模块、调试与运行方案'}
  return {eye:'设置',title:studioLabel(tab),detail:desc[tab]||''}
 }
 function studioClock(){
@@ -149,7 +149,8 @@ function studioSettings(){
 }
 function studioTop(){
  const brand='<button class="st-logo" data-act="goto:0" aria-label="infin 概览"><svg viewBox="0 0 46 28" width="36" height="24" aria-hidden="true">        <path d="M23 14C28 8 31 4 35 4c11 0 11 20 0 20C26 24 20 4 11 4C0 4 0 24 11 24c5 0 8-5 12-10" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>        <path d="M28 8C34 1 41 4 42.6 11" stroke="var(--wash)" stroke-width="5.5" fill="none" stroke-linecap="round"/>      </svg>infin</button>'
- return '<header class="st-top">'+brand+'<nav aria-label="主导航">'+studioNav.map(n=>'<button data-act="goto:'+n+'">'+studioLabel(n)+'</button>').join('')+'<span class="st-indicator"></span></nav><div class="st-right"><button id="desk-save" class="st-saved" data-act="goto:10" title="安全与备份"></button><button class="w-theme" data-act="theme" title="切换明暗主题" aria-label="切换明暗主题">'+i(isNight()?'sun':'moon',18)+'</button><button class="st-gear" data-act="goto:7" title="设置" aria-label="设置">'+i('sliders-horizontal',18)+'</button></div></header>'
+ const update='<button class="st-update-link" data-act="goto:11" aria-label="应用更新" hidden>'+i('download',16)+'<span></span></button>'
+ return '<header class="st-top">'+brand+'<nav aria-label="主导航">'+studioNav.map(n=>'<button data-act="goto:'+n+'">'+studioLabel(n)+'</button>').join('')+'<span class="st-indicator"></span></nav><div class="st-right">'+update+'<button id="desk-save" class="st-saved" data-act="goto:10" title="安全与备份"></button><button class="w-theme" data-act="theme" title="切换明暗主题" aria-label="切换明暗主题">'+i(isNight()?'sun':'moon',18)+'</button><button class="st-gear" data-act="goto:7" title="设置" aria-label="设置">'+i('sliders-horizontal',18)+'</button></div></header>'
 }
 function studioUpdate(selector,html){
  const el=$(selector)
@@ -205,6 +206,7 @@ function studioReady(){
 }
 function studioSync(){
  if(!$('.st-copy'))return
+ if(typeof studioAppUpdateSync==='function')studioAppUpdateSync()
  studioUpdate('.st-info',studioHero())
  if($('.st-copy time'))$('.st-copy time').textContent=studioClock()
  studioNetworkSync()

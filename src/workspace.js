@@ -9,8 +9,8 @@ const inlineWindows=nativeWindows&&window.infinInline===true
 const backgroundRefresh=inlineWindows&&window.infinInitialTab===-1
 let token=''
 const vaultKey='infin.workspace.v1',uiKey=desktop?'infin.desktop.appearance':'infin.appearance'
-const names=['概览','代理节点','订阅管理','策略组','连接','路由规则','DNS','网络设置','运行日志','配置文件','安全与备份','内核管理']
-const symbols=['layout-dashboard','globe','layers','waypoints','activity','route','server','network','scroll-text','file-text','lock-keyhole','cpu']
+const names=['概览','代理节点','订阅管理','策略组','连接','路由规则','DNS','网络设置','运行日志','配置文件','安全与备份',inlineWindows?'应用更新':'内核管理']
+const symbols=['layout-dashboard','globe','layers','waypoints','activity','route','server','network','scroll-text','file-text','lock-keyhole',inlineWindows?'download':'cpu']
 const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 const mini=(act,label,icon='',cls='')=>`<button type="button" data-act="${esc(act)}" class="work-btn ${cls}">${icon?i(icon,16):''}${esc(label)}</button>`
 const input=(key,title,value='',attrs='')=>`<label class="w-field"><span>${esc(title)}</span><input name="${key}" value="${esc(value)}" ${attrs}></label>`

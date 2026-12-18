@@ -1414,6 +1414,9 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-right{margin-left:auto;color:var(--sub);gap:5px}
 .studio .st-right button{min-height:37px;min-width:37px;border-radius:10px}
 .studio .st-right #desk-save{padding:0 8px}
+.studio .st-right .st-update-link[hidden]{display:none}
+.studio .st-right .st-update-link{padding:0 11px;color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--paper));font-size:12px;white-space:nowrap}
+@media(max-width:1050px){.studio .st-right .st-update-link span{display:none}}
 .studio .st-hero{margin:0 calc(var(--gut) * .52);border-radius:16px;isolation:isolate;position:relative;overflow:hidden;display:flex;align-items:center;padding:0 calc(var(--gut) * .95);height:clamp(156px,18vw,218px);transition:height .36s cubic-bezier(.21,.78,.25,1)}
 .studio .st-hero.st-tall{height:clamp(272px,29vw,380px);padding:0 calc(var(--gut) * 1.22)}
 .studio .st-land{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden;
@@ -1501,6 +1504,20 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-tun-actions .st-tun-refresh:hover:enabled{background:var(--paper);color:var(--accent)}
 .studio .st-settings button{font-size:13px;min-height:38px;border-radius:10px;padding:0 clamp(8px,1.45vw,20px);color:var(--sub)}
 .studio .st-settings button[aria-pressed=true],.studio .st-settings button:hover{color:var(--accent);background:var(--pale)}
+.studio .st-update{background:var(--pale);border-radius:14px;padding:17px 21px;display:grid;gap:9px}
+.studio .st-update :is(.st-update-head,.st-update-head>div,.st-update-foot,.st-update-progress){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.studio .st-update :is(.st-update-head,.st-update-foot){justify-content:space-between}
+.studio .st-update h2{font-size:16px;font-weight:600;letter-spacing:-.1px}
+.studio .st-update :is(strong,[role=status]:is(span)){color:var(--accent);font-size:13px;font-weight:550}
+.studio .st-update :is(small,p,.st-update-progress){font-size:12px;line-height:1.65;color:var(--sub);overflow-wrap:anywhere}
+.studio .st-update .st-update-foot>div{flex:1 1 280px}
+.studio .st-update .st-switch{font-size:13px;min-height:35px;gap:10px;padding:0 7px 0 13px}
+.studio .st-update p.st-update-error{color:light-dark(#aa302f,#ffaca7)}
+.studio .st-update-progress{font-variant-numeric:tabular-nums}
+.studio .st-update-progress progress{flex:auto;min-width:0;height:6px;overflow:hidden;border:0;border-radius:6px}
+.studio .st-update-progress progress::-webkit-progress-bar{background:var(--off)}
+.studio .st-update-progress progress::-webkit-progress-value{background:var(--accent);transition:width .2s}
+@media(prefers-reduced-motion:reduce){.studio .st-update-progress progress::-webkit-progress-value{transition:none}}
 .studio .w-main .w-block,.studio .ipol .ip-pane{box-shadow:none;background:var(--paper);border:1px solid var(--line);border-radius:14px}
 .studio .desk.inline article[data-st="4"]>.w-block,.studio .desk.inline article[data-st="5"] .ipol>.ip-pane:first-child{border:0;padding:18px 0 0}
 .studio .w-dialog{border-radius:18px;box-shadow:0 12px 68px #10142d24;animation:st-dialog .23s cubic-bezier(.21,.76,.28,1)}
@@ -19288,6 +19305,13 @@ function deskLeave(reason){
 async function deskAction(code){
  if(pane.leaving)return
  const studio=typeof studioEnabled==='function'&&studioEnabled()
+ if(studio&&typeof studioAppUpdateAction==='function'){
+  if(appUpdates.command==='install')return
+  if(code.startsWith('app-update:')){
+   try{await studioAppUpdateAction(code.slice(11))}catch(e){say(problem(e))}
+   return
+  }
+ }
  if(studio&&studioIsNetworkAction(code)){
   try{await studioNetworkAction(code)}catch(e){say(problem(e))}
   return
@@ -19333,6 +19357,7 @@ function deskBridge(){
  }
  window.infinVisible=visible=>{
   pane.visible=visible===true
+  if(!pane.visible&&typeof appUpdates!=='undefined')appUpdates.restart=null
   if(pane.ready&&pane.visible)poll()
  }
  window.infinTray=action=>{
@@ -19471,7 +19496,7 @@ function releasePanels(){
   return label+' '+items.length+' 个'+(valid.length?' · 最近成功 '+when(Math.max(...valid.map(p=>p.at))):items.length?' · 尚无成功记录':'')+(bad?' · '+bad+' 个刷新失败，保留旧内容':'')
  }
  const tools=inlineWindows&&info.previous&&!previousStaged?mini('preview-restore',recoveryPending?'正在校验…':'下次启用 '+info.previous,'rotate-ccw'):''
- const app=snippet('应用'+(info.app?' · infin '+info.app:''),note(info.verifiedAt?'本地试用版 · 最近校验 '+when(info.verifiedAt):'应用由独立安装包更新。更新内核和刷新订阅都不会替换应用。')+
+ const app=inlineWindows&&!tools&&!previousStaged?'':snippet(inlineWindows?'本地版本回退':'应用'+(info.app?' · infin '+info.app:''),note(info.verifiedAt?'本地试用版 · 最近校验 '+when(info.verifiedAt):'应用由独立安装包更新。更新内核和刷新订阅都不会替换应用。')+
   (previousStaged?note('快捷方式已恢复到 '+info.previous+'，退出后从桌面打开即可。'):tools?note('恢复只更改桌面快捷方式，不改动当前连接或本机配置。旧版可能不认识新增配置，建议先导出备份。'):''),
   tools+mini('goto:10','备份','shield-check'))
  const sources=snippet('订阅与规则',protectedState?note('解锁后可查看更新时间和还原点。'):
@@ -19498,7 +19523,8 @@ function deskKernel(){
    (v.managedPrevious?mini('core-rollback','回退到 '+v.managedPrevious,'rotate-ccw'):''):''
  const detail=menu?'切换会停止当前连接，须在本机确认。标准内核从 GitHub 下载并校验，随附内核仅本次生效。':inlineWindows?'切换会停止当前连接。标准内核从 GitHub 下载，校验发布摘要和可执行版本。启动时检查可在托盘设置。':
   '打开托盘或菜单栏，选择「安装或更新受管内核」。客户端会核对官方 sing-box 1.14.x 稳定版的摘要。切换将中断当前连接。'
- return '<div class="w-stack">'+snippet('当前内核','<p>'+esc(title)+'</p>'+
+ const updates=typeof studioEnabled==='function'&&studioEnabled()?'<section class="st-update" aria-label="infin 应用更新"></section>':''
+ return '<div class="w-stack">'+updates+snippet('当前内核','<p>'+esc(title)+'</p>'+
   (v.coreReadyAt?note('启动校验 '+when(v.coreReadyAt)):'')+featureNotice()+
   (stat.updateInfo?note(stat.updateInfo):'')+(latestStatus?note(latestStatus):''),mini('check-version',queryingRelease?'检查中…':'检查官方内核','refresh-cw'))+
   snippet('内核切换',note(detail)+(v.managedVersion?note('最近切换到受管版本 '+v.managedVersion+' · '+when(v.managedAt)):'')+
@@ -22971,7 +22997,7 @@ function studioHead(){
  if(tab===2)return {eye:'订阅管理',title:all.length+' 份订阅',detail:all.reduce((n,p)=>n+p.nodes.length,0)+' 条线路　·　'+all.filter(deskScheduled).length+' 份自动更新'}
  if(tab===4)return {eye:['规则模式','全局策略组','直连模式'][model.mode],title:stat.running?liveRows().length+' 条连接':'暂无连接',detail:stat.running?'↓ '+fmt(historyDown.at(-1))+'/s　　↑ '+fmt(historyUp.at(-1))+'/s':'启动代理后可查看连接和分流结果'}
  if(tab===5)return {eye:'路由规则　·　'+studioProfileName(),title:(model.policy.rules.filter(x=>x.enabled).length+1)+' 条规则',detail:model.mode===0?'未匹配时使用 '+model.policy.final:'切换到规则模式后生效'}
- const desc={7:'系统代理、端口与设备接入',6:'解析器、域名映射与分流',8:'本机事件与调试记录',10:'保护本机数据与迁移配置',11:'内核版本与本地更新',9:'模块、调试与运行方案'}
+ const desc={7:'系统代理、端口与设备接入',6:'解析器、域名映射与分流',8:'本机事件与调试记录',10:'保护本机数据与迁移配置',11:'infin Windows 客户端与 sing-box 内核',9:'模块、调试与运行方案'}
  return {eye:'设置',title:studioLabel(tab),detail:desc[tab]||''}
 }
 function studioClock(){
@@ -23014,7 +23040,8 @@ function studioSettings(){
 }
 function studioTop(){
  const brand='<button class="st-logo" data-act="goto:0" aria-label="infin 概览"><svg viewBox="0 0 46 28" width="36" height="24" aria-hidden="true">        <path d="M23 14C28 8 31 4 35 4c11 0 11 20 0 20C26 24 20 4 11 4C0 4 0 24 11 24c5 0 8-5 12-10" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>        <path d="M28 8C34 1 41 4 42.6 11" stroke="var(--wash)" stroke-width="5.5" fill="none" stroke-linecap="round"/>      </svg>infin</button>'
- return '<header class="st-top">'+brand+'<nav aria-label="主导航">'+studioNav.map(n=>'<button data-act="goto:'+n+'">'+studioLabel(n)+'</button>').join('')+'<span class="st-indicator"></span></nav><div class="st-right"><button id="desk-save" class="st-saved" data-act="goto:10" title="安全与备份"></button><button class="w-theme" data-act="theme" title="切换明暗主题" aria-label="切换明暗主题">'+i(isNight()?'sun':'moon',18)+'</button><button class="st-gear" data-act="goto:7" title="设置" aria-label="设置">'+i('sliders-horizontal',18)+'</button></div></header>'
+ const update='<button class="st-update-link" data-act="goto:11" aria-label="应用更新" hidden>'+i('download',16)+'<span></span></button>'
+ return '<header class="st-top">'+brand+'<nav aria-label="主导航">'+studioNav.map(n=>'<button data-act="goto:'+n+'">'+studioLabel(n)+'</button>').join('')+'<span class="st-indicator"></span></nav><div class="st-right">'+update+'<button id="desk-save" class="st-saved" data-act="goto:10" title="安全与备份"></button><button class="w-theme" data-act="theme" title="切换明暗主题" aria-label="切换明暗主题">'+i(isNight()?'sun':'moon',18)+'</button><button class="st-gear" data-act="goto:7" title="设置" aria-label="设置">'+i('sliders-horizontal',18)+'</button></div></header>'
 }
 function studioUpdate(selector,html){
  const el=$(selector)
@@ -23070,6 +23097,7 @@ function studioReady(){
 }
 function studioSync(){
  if(!$('.st-copy'))return
+ if(typeof studioAppUpdateSync==='function')studioAppUpdateSync()
  studioUpdate('.st-info',studioHero())
  if($('.st-copy time'))$('.st-copy time').textContent=studioClock()
  studioNetworkSync()
@@ -24882,6 +24910,166 @@ async function studioGroupAction(code){
 }
 
 ;
+// GitHub requests, release verification and the 24-hour schedule belong to
+// the Windows host. The WebView only reads local status and sends fixed actions.
+const appUpdates={info:null,command:'',error:'',restart:null,sequence:0,nextRead:0,tab:-1}
+const appUpdateVersion=/^(?:0|[1-9]\d{0,6})(?:\.(?:0|[1-9]\d{0,6})){2}$/
+function studioAppStatus(value){
+ if(!['idle','checking','available','current','downloading','ready','installing','error'].includes(value?.phase)||
+    !appUpdateVersion.test(value.current)||typeof value.automatic!=='boolean'||
+    (value.version||['available','downloading','ready','installing'].includes(value.phase))&&!appUpdateVersion.test(value.version))
+  issue('无法确认应用版本，请重试。')
+ return value
+}
+function studioAppPanel(){
+ const {info,command,error,restart}=appUpdates
+ const phase=info?.phase||'idle',current=info?.current||stat.versions?.app
+ const version=info?.version
+ const installing=command==='install'||phase==='installing'
+ const downloading=phase==='downloading'||command==='download'
+ const checking=command==='check'||phase==='checking'
+ const pending=checking||downloading||installing
+ const status=installing?'正在准备重启…':downloading?'正在下载并校验…':checking?'正在检查更新…':
+  phase==='ready'?'已就绪':phase==='available'?'有新版本':phase==='current'?'已是最新版':phase==='error'?'更新未完成':''
+ const message=error||(!command&&info?.message)||''
+ const checked=info?.checkedAt?'上次检查 '+when(info.checkedAt):info?'尚未检查':'正在读取更新状态…'
+ const showVersion=version&&['available','ready','downloading','installing'].includes(phase)
+ const summary=showVersion?'v'+version+' · '+(info.msi?'安装版':'免安装版')+(info.total>0?' · '+fmt(info.total):''):''
+ const button=(cmd,label,icon,primary=false)=>'<button type="button" data-act="app-update:'+cmd+'" class="work-btn'+(primary?' primary':'')+'"'+(command?' disabled':'')+'>'+i(icon,15)+esc(label)+'</button>'
+ let tools=''
+ if(downloading&&!installing)tools=button('cancel',command==='cancel'?'正在取消…':'取消下载','x')
+ else if(!pending){
+  if(phase==='available')tools=button('download','一键更新','download',true)
+  else if(phase==='ready')tools=button('install','重启更新','refresh-cw',true)
+  tools+=button('check',error||phase==='error'?'重新检查':'检查更新','refresh-cw')
+ }
+ const auto=info?'<button class="st-switch" role="switch" type="button" data-act="app-update:auto" aria-checked="'+info.automatic+'"'+(command||pending?' disabled':'')+'>自动检查更新<b aria-hidden="true"></b></button>':''
+ const detail=downloading?(restart?'校验通过后自动重启，离开此页将改为手动重启。':'下载完成后请回到此处重启更新。'):
+  '从 GitHub 获取 Windows 版。自动检查每天一次，仅在确认后下载。'
+ return '<div class="st-update-head"><div><h2>infin'+(current?' · v'+esc(current):'')+'</h2>'+
+  '<span role="status">'+esc(status)+'</span></div><div class="w-actions">'+tools+'</div></div>'+
+  (summary?'<strong>'+esc(summary)+'</strong>':'')+
+  (downloading&&!installing?'<div class="st-update-progress"><progress aria-label="下载进度"></progress><span></span></div>':'')+
+  (message?'<p class="'+(error||phase==='error'?'st-update-error':'')+'" role="status">'+esc(message)+'</p>':'')+
+  '<div class="st-update-foot"><div><small>'+esc(checked)+'</small><p>'+detail+'</p></div>'+auto+'</div>'
+}
+function studioAppPaint(){
+ const {info}=appUpdates
+ const link=$('.st-update-link')
+ if(link){
+  const label=({available:'有新版本',downloading:'下载中',ready:'重启更新'})[info?.phase]
+  link.hidden=tab===11||!label
+  if(!link.hidden){
+   link.title=label+' · infin v'+info.version
+   link.setAttribute('aria-label',link.title)
+   link.querySelector('span').textContent=label
+  }
+ }
+ if(tab!==11||!$('.st-update'))return
+ studioUpdate('.st-update',studioAppPanel())
+ // Keep the button focused and clickable across progress samples.
+ const bar=$('.st-update-progress progress')
+ if(bar){
+  const total=Math.max(0,Number(info?.total)||0)
+  const received=Math.max(0,Number(info?.received)||0)
+  if(total){bar.max=total;bar.value=Math.min(total,received)}
+  bar.nextElementSibling.textContent=total&&received>=total?'正在校验':total?Math.floor(100*received/total)+'%':fmt(received)
+ }
+}
+const studioAppPID=()=>stat.running?stat.pid:0
+function studioAppBlock(grant){
+ if(!pane.visible||tab!==11||pane.leaving)return '请在应用更新页继续。'
+ if(!connected||readIssues.status||!deskReady())return '请先恢复本机服务和配置存储。'
+ if(grant&&(model!==grant.owner||rev!==grant.rev||studioAppPID()!==grant.pid||appUpdates.info?.version!==grant.version))
+  return '配置、连接或版本已变化，请重新确认。'
+ if(!deskCanClose()||deskDraft())return '请先保存当前编辑，确认本机保存成功。'
+ if(deskEditing()||pane.pending||studioJob||switchingGroup||activeProbe||refreshing.size||scheduleActive||recoveryPending||previousStaged)
+  return '请先完成正在进行的操作。'
+ if(stat.lab||stat.gateway||stat.mesh||stat.httpsDebug||stat.share)return '请先关闭共享、网关、跨网互联或调试服务。'
+ return ''
+}
+async function studioAppRequest(action='',details={}){
+ const state=appUpdates
+ if(!studioEnabled()||pane.leaving||state.command)return
+ const sequence=++state.sequence
+ state.nextRead=Infinity
+ if(action){state.command=action;state.error='';studioAppPaint()}
+ const install=action==='install'
+ if(install)pane.pending++
+ try{
+  const info=studioAppStatus(await api('desktop/app-update',action?{action,...details}:undefined))
+  if(sequence!==state.sequence)return
+  state.info=info
+  state.error=''
+  if(install){
+   if(info.phase!=='installing'||info.version!==details.version)issue(info.message||'更新尚未就绪，请重试。')
+   pane.leaving=true
+   deskPost('allow:quit')
+  }
+  // Existing visible-window polling drives local reads. No new timer or
+  // traffic is needed while the pane is in the tray or has gone away.
+  state.nextRead=Date.now()+(['checking','downloading'].includes(info.phase)?0:
+   info.automatic?(info.checkedAt?60000:18000):300000)
+ }catch(e){
+  if(sequence!==state.sequence)return
+  state.error=problem(e)
+  state.restart=null
+  state.nextRead=Date.now()+15000
+ }finally{
+  if(install)pane.pending--
+  if(sequence===state.sequence){state.command='';studioAppPaint()}
+ }
+ if(!state.restart)return
+ if(state.info?.phase==='ready')await studioAppRestart(state.restart)
+ else if(state.info?.phase!=='downloading')state.restart=null
+}
+async function studioAppRestart(grant){
+ await deskWriteTail
+ if(grant!==appUpdates.restart)return
+ appUpdates.restart=null
+ const reason=studioAppBlock(grant)
+ if(reason){appUpdates.error=reason;studioAppPaint();return}
+ if(appUpdates.info.phase==='ready')await studioAppRequest('install',{version:grant.version,expectedPID:grant.pid})
+}
+function studioAppUpdateSync(){
+ if(!studioEnabled()||pane.leaving)return
+ const state=appUpdates
+ if(state.restart&&studioAppBlock(state.restart))state.restart=null
+ const opened=tab===11&&state.tab!==tab
+ state.tab=tab
+ studioAppPaint()
+ if(!pane.visible||!token||!connected||state.command||state.nextRead===Infinity)return
+ if(opened||Date.now()>=state.nextRead)void studioAppRequest()
+}
+async function studioAppUpdateAction(action){
+ const {info,command}=appUpdates
+ if(!studioEnabled()||tab!==11||!pane.visible||command||$('dialog[open]'))return
+ if(action==='cancel'&&info?.phase==='downloading'){
+  appUpdates.restart=null
+  return studioAppRequest('cancel')
+ }
+ if(info&&['checking','downloading','installing'].includes(info.phase))return
+ if(action==='check')return studioAppRequest(action)
+ if(action==='auto'&&info)return studioAppRequest(action,{enabled:!info.automatic})
+ if(!info||!(action==='download'&&info.phase==='available'||action==='install'&&info.phase==='ready'))return
+ const reason=studioAppBlock()
+ if(reason)issue(reason)
+ const grant={owner:model,rev,pid:studioAppPID(),version:info.version}
+ const download=action==='download'
+ const message=(download?'从 GitHub 下载并校验 Windows 更新包。下载时可继续使用当前连接，停留在此页会在校验后自动重启。':'将重启 infin 完成更新。')+
+  '重启会断开当前连接，保留已保存的配置和订阅。'
+ confirmAction('更新到 infin v'+info.version,message,(_,form)=>{
+  form.closest('dialog').addEventListener('close',()=>{
+   const blocked=studioAppBlock(grant)
+   if(blocked){say(blocked);return}
+   appUpdates.restart=grant
+   if(download)void studioAppRequest('download',{version:grant.version})
+   else void studioAppRestart(grant)
+  },{once:true})
+ },download?'下载并重启':'重启更新')
+}
+
+;
 // Enclosed in InfinConsole at build time. The preview has a separate data model.
 const query=new URLSearchParams(location.search)
 const hosted=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&(
@@ -24893,8 +25081,8 @@ const inlineWindows=nativeWindows&&window.infinInline===true
 const backgroundRefresh=inlineWindows&&window.infinInitialTab===-1
 let token=''
 const vaultKey='infin.workspace.v1',uiKey=desktop?'infin.desktop.appearance':'infin.appearance'
-const names=['概览','代理节点','订阅管理','策略组','连接','路由规则','DNS','网络设置','运行日志','配置文件','安全与备份','内核管理']
-const symbols=['layout-dashboard','globe','layers','waypoints','activity','route','server','network','scroll-text','file-text','lock-keyhole','cpu']
+const names=['概览','代理节点','订阅管理','策略组','连接','路由规则','DNS','网络设置','运行日志','配置文件','安全与备份',inlineWindows?'应用更新':'内核管理']
+const symbols=['layout-dashboard','globe','layers','waypoints','activity','route','server','network','scroll-text','file-text','lock-keyhole',inlineWindows?'download':'cpu']
 const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 const mini=(act,label,icon='',cls='')=>`<button type="button" data-act="${esc(act)}" class="work-btn ${cls}">${icon?i(icon,16):''}${esc(label)}</button>`
 const input=(key,title,value='',attrs='')=>`<label class="w-field"><span>${esc(title)}</span><input name="${key}" value="${esc(value)}" ${attrs}></label>`

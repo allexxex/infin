@@ -20,7 +20,7 @@ for(const design of designs){
 fs.writeFileSync('index.html',read('src/gallery.html').replace('<!--LOGO-->',()=>mark()).replace('<!--BRAND-->',()=>brand))
 const symbols=Object.fromEntries(designs.map(name=>[name,[mark('infinID',false,name),mark('infinID',true,name),asIcon(atSize(16,false,name)),asIcon(atSize(16,true,name))]]))
 const libraries=['js-yaml.min','jsQR','qrcode'].map(f=>read('assets/'+f+'.js')).join('\n;\n')
-const consoleScript='const InfinConsole=(()=>{\n'+sources(['desktop.js','module-editor.js','profile-import.js','resource-sync.js','gateway.js','services.js','lab-archive.js','lab.js','strategy-config.js','route-trace.js','playback-view.js','rule-notices.js','flow-view.js','studio.js','studio-network.js','studio-profiles.js','studio-subs.js','studio-groups.js','workspace.js'])+'\n})()'
+const consoleScript='const InfinConsole=(()=>{\n'+sources(['desktop.js','module-editor.js','profile-import.js','resource-sync.js','gateway.js','services.js','lab-archive.js','lab.js','strategy-config.js','route-trace.js','playback-view.js','rule-notices.js','flow-view.js','studio.js','studio-network.js','studio-profiles.js','studio-subs.js','studio-groups.js','studio-update.js','workspace.js'])+'\n})()'
 const scripts = libraries+'\n;\n'+sources(['infin.js','devices.js','panels.js','graph.js','terminal.js','router.js','tv.js','policy.js','codec.js','proxy-profile.js','groups.js','surge-rules.js','modules.js','playback.js'])
   .replace("/*LOGO*/''",()=>JSON.stringify(symbols))
   .replace("/*HUB*/''",()=>`brandMark('gateway').replace('<svg ','<svg width="120" height="72" ')`)

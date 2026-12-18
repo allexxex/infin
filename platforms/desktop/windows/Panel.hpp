@@ -457,7 +457,7 @@ struct View {
 };
 enum ActionId { Run=40,Refresh,Proxy,Edit,Import,Manage,SmartReset,Backup,Select,Net,Mode,Help,Roll,Update,Quit,Hide,TestAll,StopTests,StopQueue,SortNodes,CollapseRow,Bundled,ScopeNodes,BatchOptions,FinalRoute,ProxyRoute,Pick=10000,Test=10000000,Download=20000000,Udp=23000000,Upload=26000000,ConnectionRow=30000000 };
 constexpr int navWidth=180;
-inline constexpr const wchar_t* titles[]={L"概览",L"代理节点",L"订阅管理",L"策略组",L"连接",L"路由规则",L"DNS",L"网络设置",L"运行日志",L"配置文件",L"安全与备份",L"内核管理"};
+inline constexpr const wchar_t* titles[]={L"概览",L"代理节点",L"订阅管理",L"策略组",L"连接",L"路由规则",L"DNS",L"网络设置",L"运行日志",L"配置文件",L"安全与备份",L"应用更新"};
 inline int drawConnectionDetails(Canvas& c,const View& v,const Json& row,int L,int R){
     using namespace connection_detail;
     vector<std::pair<wstring,wstring>> details;
@@ -518,7 +518,7 @@ inline void drawPanel(Canvas& c,View& v, HICON logo){
         c.target(item,11,pos,158,row-4);pos+=row;
     }
     if(c.hot(11)||v.page==11)c.rect(11,H-60,158,50,v.page==11?blue:0x263955,8);
-    c.symbol(11,31,H-36,0xc2cfe1);c.text(L"内核管理",54,H-58,120,24,14,white);
+    c.symbol(11,31,H-36,0xc2cfe1);c.text(L"应用更新",54,H-58,120,24,14,white);
     c.text(v.version.empty()?L"sing-box":L"sing-box  "+v.version,54,H-36,126,21,12,v.page==11?0xe2ecff:0x9cb4da,false,0,true);
     c.target(11,11,H-60,158,50);
     if(v.editing){

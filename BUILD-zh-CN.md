@@ -1,6 +1,12 @@
-# infin 0.3.5 Windows 可构建源码
+# infin 0.3.6 Windows 可构建源码
 
-这份快照对应 Windows v0.3.5，包含 C++ 窗口、本机控制器、可选 TUN 服务、配置界面、测试及对 sing-box 1.14.9 的修改。可从 [Release 页面](https://github.com/allexxex/infin/releases/tag/v0.3.5)下载 infin 源码 ZIP 和上游归档。
+这份快照对应 Windows v0.3.6，包含 C++ 窗口、本机控制器、可选 TUN 服务、配置界面、测试及对 sing-box 1.14.9 的修改。可从 [Release 页面](https://github.com/allexxex/infin/releases/tag/v0.3.6)下载 infin 源码 ZIP 和上游归档。
+
+## GitHub Actions 公开构建
+
+[Windows x64 构建记录](https://github.com/allexxex/infin/actions/workflows/windows-release.yml)会显示源码提交、测试结果和文件摘要。在 Actions 中手动运行 Windows x64 工作流即可构建。默认只生成构建产物。维护者可以在 main 上勾选创建发布草稿，验收通过后再公开发布。
+
+工作流在干净的 Windows 环境使用固定版本的工具链，校验依赖，编译增强内核、控制器、TUN 服务和窗口，运行测试并验证 ZIP 与 MSI。源码 ZIP 来自同一提交，另附原始 sing-box 源码归档。二进制文件未签名。
 
 ## 重新构建
 
