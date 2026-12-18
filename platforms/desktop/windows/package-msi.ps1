@@ -12,7 +12,7 @@ if ([IO.Path]::GetExtension($target) -ne '.msi') { throw 'OutputFile must be an 
 if ($target.StartsWith(($source + '\'), [StringComparison]::OrdinalIgnoreCase)) {
     throw 'OutputFile must be outside the portable source directory.'
 }
-$required = @('infin.exe', 'app\infin-console.exe', 'app\sing-box.exe',
+$required = @('infin.exe', 'app\infin-console.exe', 'app\infin-tun-service.exe', 'app\sing-box.exe',
     'app\WebView2Loader.dll')
 foreach ($name in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $name) -PathType Leaf)) { throw "Missing file $name" }
@@ -35,6 +35,11 @@ foreach ($entry in Get-ChildItem -LiteralPath $source -Recurse -Force | Sort-Obj
     if ($name -match '\$\(|!\(') { throw "Unsupported filename $name" }
     $id = if ($name -like 'app\*') { 'APPDIR' } elseif ($name -like 'notices\*') { 'NOTICESDIR' } else { 'INSTALLFOLDER' }
     $files[$id] += $name
+}
+
+$pin = [regex]::Match((Get-Content -Raw -LiteralPath "$PSScriptRoot/../../../host/tunservice_windows.go"),'(?m)^\s*tunServiceHash\s*=\s*"([a-fA-F0-9]{64})"')
+if (!$pin.Success -or (Get-FileHash -LiteralPath "$source\app\infin-tun-service.exe" -Algorithm SHA256).Hash -ne $pin.Groups[1].Value) {
+    throw 'TUN service checksum mismatch'
 }
 
 $dest = Split-Path -Parent $target

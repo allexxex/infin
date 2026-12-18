@@ -606,7 +606,7 @@ const InfinPolicy = (() => {
   return {defaults,apply,view,match,profileDNS,dnsPlan,compileSet,canPreMatch,routeOrder,flatConditions,publicURL,ruleIdentity,describeRule}
 
   // All dynamic strings, including labels supplied by subscriptions, are text nodes.
-  function view(settings,tab,names,onSave){
+  function view(settings,tab,names,onSave,liveSwitches=false,regexContext){
     const current={...defaults(),...settings}
     const options=[...defaultTargets]
     for(const name of new Set(names||[])){
@@ -679,10 +679,11 @@ const InfinPolicy = (() => {
       const [tunRow,tun]=check('启用 TUN','tun','启动时创建虚拟网卡并接管系统路由，通常需要管理员权限。')
       const [ipv6Row,ipv6]=check('接管 IPv6','tunIPv6','增加 IPv6 虚拟地址和路由。')
       const [dnsRow,dns]=check('接管系统 DNS','tunDNS','使用内核 DNS，启用系统 DNS 设置与 53 端口接管。')
-      const [strictRow,strict]=check('严格路由','strictRoute','可能影响局域网访问与其他 VPN。')
+      const [strictRow,strict]=check('严格路由','strictRoute',(liveSwitches?'启用后仍需以管理员身份运行 infin。':'')+'可能影响局域网访问与其他 VPN。')
+      if(liveSwitches)strict.id='st-strict-route'
       const [sniffRow,sniff]=check('识别连接域名','sniff','根据协议中的主机名匹配域名规则，部分加密流量无法识别。')
       const section=el('div','ip-nested',ipv6Row,dnsRow,strictRow,field('MTU',mtu,'可设为 1280 至 9000'))
-      const show=()=>{section.hidden=!tun.checked}
+      const show=()=>{section.hidden=!liveSwitches&&!tun.checked}
       show()
       tun.addEventListener('change',show)
       const gateway=button('设备与网关',()=>{});gateway.dataset.act='gateway'
@@ -691,9 +692,9 @@ const InfinPolicy = (() => {
       const tls=button('HTTPS 调试',()=>{});tls.dataset.act='https-debug'
       root.append(panel(head('本机代理',gateway,mesh),field('混合端口',port,'HTTP 和 SOCKS 共用，仅监听 127.0.0.1。'),sniffRow),
         panel(head('调试工具',lab,tls),help('仅在授权测试时开启。HTTPS 调试需单独配置测试客户端，结束时销毁临时证书私钥。')),
-        panel(head('虚拟网卡'),tunRow,section),
+        panel(head('虚拟网卡'),liveSwitches?help('从概览或托盘开启 TUN 模式，通过虚拟网卡接管系统路由。'):tunRow,section),
         warn,el('div','ip-actions',help('此处只保存配置。下一次启动内核时应用。'),saveButton(()=>{
-          const next={...current,port:num(port.value.trim(),1,65535,'本机端口'),tun:tun.checked,mtu:tun.checked?num(mtu.value,1280,9000,'MTU'):current.mtu,
+          const next={...current,port:num(port.value.trim(),1,65535,'本机端口'),tun:tun.checked,mtu:tun.checked||liveSwitches?num(mtu.value,1280,9000,'MTU'):current.mtu,
             sniff:sniff.checked,strictRoute:strict.checked,tunDNS:dns.checked,tunIPv6:ipv6.checked}
           inboundPlan(next)
           return next
@@ -775,8 +776,38 @@ const InfinPolicy = (() => {
     const rules=Array.isArray(current.rules)?[...current.rules]:[]
     const destination=value=>{
       const opts=options.slice()
+      if(regexContext)opts.splice(defaultTargets.length,0,['\x01regex','按节点名正则匹配…'])
       if(!opts.some(([key])=>key===value))opts.unshift(['','请选择有效出口'])
       return pick(opts,opts.some(([key])=>key===value)?value:'')
+    }
+    function regexPicker(select,saved,onSubmit){
+      const box=el('div','ip-regex')
+      box.hidden=true
+      const active=()=>select.value==='\x01regex'
+      if(!regexContext)return {box,active,read:()=>select.value}
+      const current=regexContext.groups.find(g=>g.tag===saved&&g.ruleRegex&&g.type==='smart')
+      const pattern=input(current?.filter,'日本|新加坡|🇯🇵|🇸🇬|^(JP|SG)[- _]')
+      pattern.maxLength=128
+      const result=help('')
+      result.setAttribute('aria-live','polite')
+      const read=()=>{
+        if(!active())return select.value
+        const raw=pattern.value.trim()
+        const members=InfinGroups.regexMembers(raw,regexContext.tags)
+        result.textContent='匹配 '+members.length+' 个节点 · '+members.slice(0,4).join('、')+(members.length>4?'…':'')
+        return 'REGEX('+raw+')'
+      }
+      const preview=()=>{
+        try{read()}catch(e){result.textContent=e.message}
+      }
+      box.append(field('节点名正则',pattern,'用 | 分隔多个地区，Smart 会从匹配节点中选路。'),result)
+      if(onSubmit)box.append(button('保存默认出口',onSubmit,'ip-main'))
+      select.addEventListener('change',()=>{
+        box.hidden=!active()
+        if(active()){pattern.focus();preview()}
+      })
+      pattern.addEventListener('input',preview)
+      return {box,active,read}
     }
     function noticeFields(saved,final=false){
       const box=el('details','ip-notice')
@@ -798,6 +829,7 @@ const InfinPolicy = (() => {
     const finalNotice=noticeFields(current.finalNotice,true)
     finalNotice.box.append(button('保存默认提醒',()=>attempt(()=>({...current,finalNotice:finalNotice.read()}))))
     const fall=destination(current.final)
+    const finalRegex=regexPicker(fall,current.final,saveFinal)
     const [fallbackRow,fallback]=check('IP 规则解析失败时使用默认出口','dnsFailed','仅在规则匹配需要 DNS 且解析失败时生效。原域名会交给默认出口，需使用增强内核。')
     fallback.addEventListener('change',()=>attempt(()=>({...current,dnsFailed:fallback.checked})))
     const editor=el('div','ip-editor')
@@ -992,6 +1024,7 @@ const InfinPolicy = (() => {
         }}
       }
       const target=destination(r.target)
+      const regex=regexPicker(target,r.target)
       const main=tree(r)
       const alertFields=noticeFields(r.notice)
       const phase=pick([['off','按列表顺序'],['on','提前拒绝']],r.preMatch?'on':'off')
@@ -1004,7 +1037,7 @@ const InfinPolicy = (() => {
       function saveRule(){
         attempt(()=>{
           requireValue(target.value,'请选择有效出口')
-          const next={...main.read(),target:target.value,enabled:r.enabled!==false}
+          const next={...main.read(),target:regex.read(),enabled:r.enabled!==false}
           if(target.value==='REJECT'){
             if(reject.value!=='default')next.rejectMethod=reject.value
             if(phase.value==='on'){
@@ -1023,7 +1056,7 @@ const InfinPolicy = (() => {
         })
       }
       const close=button('取消',()=>{editor.replaceChildren();warn.textContent='';add.focus()})
-      editor.replaceChildren(head(existing?'编辑规则':'添加规则'),...main.rows,field('出站策略',target),phaseRow,rejectRow,alertFields.box,
+      editor.replaceChildren(head(existing?'编辑规则':'添加规则'),...main.rows,field('出站策略',target),regex.box,phaseRow,rejectRow,alertFields.box,
         el('div','ip-right',close,button('保存规则',saveRule,'ip-main')))
       editor.onkeydown=e=>{if(e.key==='Escape')close.click()}
       main.val.addEventListener('keydown',e=>{if(e.key==='Enter')saveRule()})
@@ -1070,11 +1103,14 @@ const InfinPolicy = (() => {
     search.addEventListener('input',redraw)
     redraw()
     root.append(panel(head('路由规则',add),help('规则模式先执行提前拒绝，再从上到下匹配，首条命中生效。进程匹配需要系统支持和访问权限。'),
-      editor,warn,search,tableHead,list),panel(field('默认出口',fall,'未命中规则时使用。'),fallbackRow,finalNotice.box),setPanel)
-    fall.addEventListener('change',()=>attempt(()=>{
-      requireValue(fall.value,'请选择有效出口')
-      return {...current,final:fall.value}
-    }))
+      editor,warn,search,tableHead,list),panel(field('默认出口',fall,'未命中规则时使用。'),finalRegex.box,fallbackRow,finalNotice.box),setPanel)
+    function saveFinal(){
+      attempt(()=>{
+        requireValue(fall.value,'请选择有效出口')
+        return {...current,final:finalRegex.read()}
+      })
+    }
+    fall.addEventListener('change',()=>{if(!finalRegex.active())saveFinal()})
     return root
   }
 

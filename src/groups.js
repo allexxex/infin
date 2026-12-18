@@ -5,6 +5,21 @@
   const smartBuiltins=new Set(['DIRECT','REJECT','REJECT-DROP','REJECT-TINYGIF','REJECT-NO-DROP','CELLULAR','CELLULAR-ONLY','HYBRID','NO-HYBRID'])
   const reserved=[...builtins,'REJECT-DROP','REJECT-TINYGIF','PASS','COMPATIBLE','__PROTO__','PROTOTYPE','CONSTRUCTOR']
   const key=s=>s.trim().normalize('NFKC').toUpperCase()
+  // The Clash API reserves the exact tag GLOBAL for its virtual selector.
+  // Normalize only policy identifiers, never the user's source text.
+  const configTag=s=>typeof s==='string'&&/^global$/i.test(s)?'Global':s
+  function globalTag(groups){
+    return groups.find(g=>configTag(g.tag)==='Global')?.tag||
+      groups.find(g=>g.tag==='全局')?.tag||'' // pre-0.3.4 profiles
+  }
+  // Only use on freshly parsed groups, never on live workspace objects.
+  function mapReferences(g,resolve){
+    g.outbounds=g.outbounds.map(resolve)
+    if(g.default)g.default=resolve(g.default)
+    if(g.underlyingProxy)g.underlyingProxy=resolve(g.underlyingProxy)
+    if(g.subnet)for(const r of g.subnet)r.target=resolve(r.target)
+    if(g.includes)g.includes=g.includes.map(resolve)
+  }
   const validName=s=>typeof s==='string'&&s.trim()===s&&s.length>0&&!/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s)
   const testURL='https://www.gstatic.com/generate_204'
   function requireValue(ok,why){if(!ok)throw new Error(why)}
@@ -127,6 +142,39 @@
     })
   }
 
+  // Rule destinations use the same bounded matcher as policy-regex-filter.
+  // Keep the filter so membership is recomputed on every subscription update.
+  function regexMembers(pattern,tags){
+    requireValue(validName(pattern)&&!pattern.includes('://'),'请在 REGEX(…) 中填写节点名正则')
+    requireValue(pattern==='.*'||!filterNodes(pattern,['']).length,'正则可匹配空串，请检查分组和竖线。匹配所有节点可用 .*')
+    const matches=filterNodes(pattern,tags)
+    requireValue(matches.length,'正则「'+pattern+'」未匹配到节点，请检查已启用订阅的节点名称')
+    requireValue(matches.length<=1024,'正则匹配超过 1024 个节点，请缩小范围')
+    return matches
+  }
+  function regexTargets(batch,tags){
+    const cache=new Map()
+    return pattern=>{
+      if(cache.has(pattern))return cache.get(pattern)
+      const existing=batch.merged.find(g=>g.ruleRegex&&g.type==='smart'&&g.filter===pattern&&
+        !g.outbounds.length&&!g.includes&&!g.externalId&&!g.proxyScope&&!g.underlyingProxy)
+      if(!existing)requireValue(batch.merged.filter(g=>managed(g.type)||g.onDemand).length<48,'最多使用 48 个动态组，请合并重复的节点正则')
+      regexMembers(pattern,tags)
+      let tag=existing?.tag
+      if(!tag){
+        const names=new Set([...tags,...batch.merged.map(g=>g.tag)].map(key))
+        const base='Regex · '+(pattern.length<=46?pattern:pattern.slice(0,45).replace(/[\uD800-\uDBFF]$/,'')+'…')
+        tag=base
+        for(let n=2;names.has(key(tag));n++)tag=base+' ('+n+')'
+        const group={tag,type:'smart',outbounds:[],filter:pattern,interval:300,tolerance:50,scheduled:true,ruleRegex:true}
+        batch.added.push(group)
+        batch.merged.push(group)
+      }
+      cache.set(pattern,tag)
+      return tag
+    }
+  }
+
   // The network group is a live selector. Its rules contain member references
   // only. Resolving them at import time would freeze the current network.
   const subnetLabels={type:'TYPE',gateway:'ROUTER',ssid:'SSID',bssid:'BSSID',cidr:'IP-CIDR',interface:'INTERFACE',legacy:''}
@@ -166,7 +214,7 @@
     let cellular=''
     for(const item of items){
       requireValue(validName(item.name)&&validName(item.value),'请按「接入条件 = 目标」填写网络策略')
-      const k=item.name.toLowerCase(),value=item.value
+      const k=item.name.toLowerCase(),value=configTag(item.value)
       if(k==='default'){requireValue(!g.default,'默认出口重复');g.default=value;continue}
       if(k==='cellular'){requireValue(!cellular,'蜂窝网络入口重复');cellular=value;continue}
       if(['category','icon-url','hidden'].includes(k)){
@@ -208,13 +256,13 @@
   function graph(groups,tags,derived=new Map()){
     requireValue(Array.isArray(groups),'策略组数据无效')
     const names=nodes(tags),index=new Map(),counts=new Map()
-    const occupied=new Set([...reserved,...tags.map(key)])
+    const nodeKeys=new Set(tags.map(key))
     for(const g of groups)if(validName(g?.tag)){
       counts.set(key(g.tag),(counts.get(key(g.tag))||0)+1)
       index.set(g.tag,g)
     }
     const cache=new Map(),visiting=new Set()
-    const taken=new Set([...occupied,...counts.keys()])
+    const taken=new Set([...reserved,...nodeKeys,...counts.keys()])
     function via(name,relay){
       // Keep the original node intact. Another group or a rule can use it
       // without this group-level override, or with a different first hop.
@@ -234,7 +282,9 @@
     function resolve(g){
       if(cache.has(g))return cache.get(g)
       requireValue(g&&validName(g.tag)&&g.tag.length<=64,'请填写 1 至 64 个字符的策略组名称')
-      requireValue(!occupied.has(key(g.tag))&&counts.get(key(g.tag))===1,'名称已被节点、其他策略组或系统占用')
+      const id=key(g.tag)
+      const system=reserved.includes(id)&&!(configTag(g.tag)==='Global'&&g.tag!=='GLOBAL')
+      requireValue(!system&&!nodeKeys.has(id)&&counts.get(id)===1,'名称已被节点、其他策略组或系统占用')
       requireValue(kinds.has(g.type)&&Array.isArray(g.outbounds),'策略组类型或成员无效')
       requireValue(!visiting.has(g),'存在循环引用，请检查嵌套组和 include-other-group')
       requireValue(visiting.size<64,'策略组嵌套过深')
@@ -256,7 +306,7 @@
          const direct=tag==='DIRECT'&&g.type==='selector'&&g.allowDirect||g.type==='subnet'&&['DIRECT','REJECT'].includes(tag)
          const nestedAllowed=child&&canReference(g.type,child.type)&&!g.onDemand
          const physical=names.has(tag)||!explicit&&derived.has(tag)
-         requireValue(physical||direct||nestedAllowed,'第 '+(selected.size+1)+' 个成员不存在或不允许嵌套，请检查已启用的节点和策略组')
+         requireValue(physical||direct||nestedAllowed,'第 '+(selected.size+1)+' 个成员不存在或不允许嵌套'+(validName(tag)&&tag.length<=120&&!tag.includes('://')?' · 「'+tag+'」':'')+'，请检查已启用的节点和策略组')
          if(physical&&relay){
            const mapped=via(tag,relay)
            if(tag===g.default)preferred=mapped
@@ -290,7 +340,7 @@
            g.externalTags.forEach((tag,j)=>{if(!matched||matched.has(raw[j]))add(tag)})
          }
        }
-       requireValue(selected.size,'请至少选择一个节点，或检查正则匹配结果')
+       requireValue(selected.size,g.filter&&g.filter!=='.*'?'正则「'+g.filter+'」未匹配到节点，请检查正则匹配结果':'请至少选择一个节点，或检查正则匹配结果')
        if(g.type==='selector')requireValue(selected.has(preferred)||(!preferred&&(g.filter||g.includes||g.externalId||g.includeAll)),'请选择组内有效的默认节点')
        if(g.type==='urltest'||managed(g.type)){
          requireValue(Number.isInteger(g.interval)&&g.interval>=30&&g.interval<=86400,'检测间隔应为 30 至 86400 秒的整数')
@@ -314,11 +364,14 @@
     }
     return resolve
   }
-  function expand(groups,tags,derived){
+  function expand(groups,tags,derived,positions){
     const resolve=graph(groups,tags,derived)
     return Array.from(groups,(g,i)=>{
       try{return resolve(g)}
-      catch(err){throw new Error(`策略组「${typeof g?.tag==='string'?g.tag:i+1}」${err.message}`)}
+      catch(err){
+        const line=positions?.get(g)
+        throw new Error((line?'第 '+line+' 行 · ':'')+`策略组「${typeof g?.tag==='string'?g.tag:i+1}」${err.message}`)
+      }
     })
   }
   function plan(groups=[],tags=[]){
@@ -393,11 +446,12 @@
     requireValue(header.name!==null,'请使用「组名 = 类型, 成员」格式')
     requireValue(validName(header.name)&&header.name.length<=64&&!header.name.includes('://'),'请填写 1 至 64 个字符的策略组名称')
     const kind=header.value.toLowerCase()
-    if(kind==='subnet'||kind==='ssid')return networkGroup(header.name,items,settings)
+    const tag=configTag(header.name)
+    if(kind==='subnet'||kind==='ssid')return networkGroup(tag,items,settings)
     const type=new Map([['smart','smart'],['select','selector'],['url-test','urltest'],['fallback','fallback'],['load-balance','load-balance']]).get(kind)
     requireValue(type,'仅支持 smart、select、url-test、fallback、load-balance、subnet')
     const standard=type!=='smart'&&type!=='selector'
-    const g={tag:header.name,type,outbounds:[],interval:standard?600:300,tolerance:standard?100:50}
+    const g={tag,type,outbounds:[],interval:standard?600:300,tolerance:standard?100:50}
     if(standard)g.onDemand=true
     if(type==='smart'&&settings.scheduled)g.scheduled=true
     if(type==='load-balance')g.strategy='random'
@@ -406,13 +460,14 @@
     for(const {name,value} of items){
       requireValue(!(name??value).includes('://'),'不支持把外链当作成员')
       if(name===null){
-        if(type==='smart'&&settings.surgeSmart&&smartBuiltins.has(value)){
-          g.outbounds.push(value)
+        const member=configTag(value)
+        if(type==='smart'&&settings.surgeSmart&&smartBuiltins.has(member)){
+          g.outbounds.push(member)
           continue
         }
-        if(value==='DIRECT'&&type==='selector'&&settings.allowDirect)g.allowDirect=true
-        else requireValue(!builtins.has(value)||value==='PROXY','不支持内置策略作为成员 · '+value)
-        g.outbounds.push(value)
+        if(member==='DIRECT'&&type==='selector'&&settings.allowDirect)g.allowDirect=true
+        else requireValue(!builtins.has(member)||member==='PROXY','不支持内置策略作为成员 · '+member)
+        g.outbounds.push(member)
         continue
       }
       const option=name.toLowerCase()
@@ -429,11 +484,11 @@
       }else if(option==='include-all-proxies')all=flag()
       else if(option==='underlying-proxy'){
         requireValue(validName(value)&&!value.includes('://')&&value.length<=120,'underlying-proxy 需要有效的前置节点或组名')
-        g.underlyingProxy=value
+        g.underlyingProxy=configTag(value)
       }else if(option==='external-policy-name-prefix'||option==='external-policy-modifier')continue
       else if(option==='policy-regex-filter')g.filter=value.trim()
       else if(option==='include-other-group'){
-        g.includes=value.split(',').map(t=>t.trim())
+        g.includes=value.split(',').map(t=>configTag(t.trim()))
         requireValue(g.includes.every(validName),'引用的策略组名称无效')
       }else if(option==='policy-path'){
         const source=settings.sources?.get?.(value)
@@ -521,13 +576,7 @@
       }
       proxy.tag=alias
       proxy.sourceTag='PROXY'
-      for(const g of added){
-        g.outbounds=g.outbounds.map(tag=>tag==='PROXY'?alias:tag)
-        if(g.default==='PROXY')g.default=alias
-        if(g.underlyingProxy==='PROXY')g.underlyingProxy=alias
-        if(g.subnet)g.subnet=g.subnet.map(r=>r.target==='PROXY'?{...r,target:alias}:r)
-        if(g.includes)g.includes=g.includes.map(t=>t==='PROXY'?alias:t)
-      }
+      for(const g of added)mapReferences(g,tag=>tag==='PROXY'?alias:tag)
     }
     // Match replacements exactly. graph() rejects case/normalization
     // collisions and verifies references from unchanged parent groups too.
@@ -579,7 +628,7 @@
         requireValue(g.outbounds.length||g.filter||g.includes?.length||g.externalId,at+'没有可用节点，请至少添加一个代理节点')
       }
     }
-    const plans=plan(merged,tags)
+    const plans=expand(merged,tags,undefined,positions).filter(g=>managed(g.type)||g.onDemand)
     requireValue(plans.every(g=>g.outbounds.length<=1024),'每个动态组最多 1024 个节点')
     return {added,merged,alias,...(notes.length?{notes}: {})}
   }
@@ -1039,15 +1088,16 @@
       const save=()=>{
         if(type.value==='smart'&&!weight.validate()){weight.control.focus();return}
         let item
+        const tag=configTag(name.value.trim())
         if(type.value==='subnet'){
-          try{item=subnet.build(name.value.trim())}catch(err){warning.textContent=err.message;return}
+          try{item=subnet.build(tag)}catch(err){warning.textContent=err.message;return}
         }else{
-          item={type:type.value,tag:name.value.trim(),outbounds:[...selected],default:pref.value,filter:type.value==='chain'?'':filterBox.value.trim(),
+          item={type:type.value,tag,outbounds:[...selected],default:pref.value,filter:type.value==='chain'?'':filterBox.value.trim(),
             interval:auto.hidden?180:interval.valueAsNumber,tolerance:auto.hidden||['fallback','load-balance'].includes(type.value)?50:tolerance.valueAsNumber}
           if(item.outbounds.includes('DIRECT')&&type.value==='selector')item.allowDirect=true
           if(type.value!=='chain'){
             if(relay.value)item.underlyingProxy=relay.value
-            const refs=inc.value.split(',').map(t=>t.trim()).filter(Boolean)
+            const refs=inc.value.split(',').map(t=>configTag(t.trim())).filter(Boolean)
             if(refs.length)item.includes=refs
             if(includeAll.checked)item.includeAll=true
             if(g.proxyScope){item.proxyScope=g.proxyScope;item.proxyTags=g.proxyTags}
@@ -1129,7 +1179,7 @@
     close()
     return root
   }
-  globalThis.InfinGroups=Object.freeze({build,view,plan,originTags,subnetEntries,subnetLabel,configFields,externalOptions,filterNodes,parseConfig,parseBatch,priority,priorityField})
+  globalThis.InfinGroups=Object.freeze({build,view,plan,originTags,subnetEntries,subnetLabel,configFields,externalOptions,filterNodes,regexMembers,regexTargets,parseConfig,parseBatch,priority,priorityField,configTag,globalTag,mapReferences})
 })()
 
 

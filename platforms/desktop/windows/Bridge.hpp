@@ -92,7 +92,7 @@ inline bool stagePrevious(){
     if(FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles,KF_FLAG_DEFAULT,nullptr,&base)))return false;
     const wstring shell=wstring(base)+L"\\PowerShell\\7\\pwsh.exe";
     CoTaskMemFree(base);
-    wstring cmd=L"\""+shell+L"\" -NoProfile -NonInteractive -File \""+helper+L"\" -Rollback -NextLaunch -From 0.2.4";
+    wstring cmd=L"\""+shell+L"\" -NoProfile -NonInteractive -File \""+helper+L"\" -Rollback -NextLaunch -From 0.3.5";
     STARTUPINFOW si{sizeof(si)};
     PROCESS_INFORMATION pi{};
     if(!CreateProcessW(shell.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,root.c_str(),&si,&pi))return false;
@@ -269,13 +269,35 @@ struct Worker {
     }
     void run(){
         Service server(ending);
-        ULONGLONG nextStatus=0;
+        ULONGLONG nextStatus=0, nextHealth=0;
+        bool monitoring=false;
         Json lastLogs=nullptr;
         for(;;){
+            // No controller is launched for notifications. A running session is
+            // queried locally, independently of the selected tab and window state.
+            if(!ending && GetTickCount64()>=nextHealth){
+                nextHealth=GetTickCount64()+3000;
+                bool running=server.host.proc.running();
+                if(running||(monitoring&&server.host.proc.h)){
+                    auto r=std::make_unique<Reply>();r->kind="health";
+                    try{
+                        if(running)r->result=server.call(L"desktop/health");
+                        else r->result=Json{{"link","service"}};
+                    }catch(...){r->result=Json{{"link","unknown"}};}
+                    submit(std::move(r));
+                }
+                monitoring=running;
+            }
             Request q;
             {
                 std::unique_lock lock(mutex);
-                wake.wait(lock,[&]{return ending||!jobs.empty();});
+                if(server.host.proc.h){
+                    auto now=GetTickCount64();
+                    if(!wake.wait_for(lock,std::chrono::milliseconds(nextHealth>now?nextHealth-now:0),[&]{return ending||!jobs.empty();}))continue;
+                }else{
+                    monitoring=false;
+                    wake.wait(lock,[&]{return ending||!jobs.empty();});
+                }
                 if(ending)break;
                 q=std::move(jobs.front());jobs.pop_front();
             }
@@ -361,6 +383,8 @@ struct Worker {
                         reply->traffic=std::move(t);
                     } else if(q.kind=="poll")reply->summary=server.call(L"desktop/summary");
                 }
+                // Keep the desktop session alive for the initial full-window WebView.
+                if((q.kind=="startup"||change)&&reply->summary.is_object())reply->address=wide(server.address);
                 // The embedded view owns a lease on this session until it hands control back.
                 if(reply->address.empty()&&reply->summary.is_object()&&!holdingSession(reply->summary)){
                     if(q.kind=="stop")lastLogs=server.call(L"logs");

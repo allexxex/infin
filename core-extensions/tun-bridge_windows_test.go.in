@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Private pipes and in-memory packet streams only. No SCM change or adapter.
+package tun
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+	"unsafe"
+
+	"github.com/sagernet/sing-tun"
+	"golang.org/x/sys/windows"
+)
+
+func TestInfinTunRequest(t *testing.T) {
+	t.Setenv("INFIN_TUN_SERVICE", "1")
+	o := tun.Options{Name: infinTunDefaultName(), MTU: 1500, AutoRoute: true, DNSMode: "disabled", Inet4Address: []netip.Prefix{netip.MustParsePrefix("172.19.0.1/30")}}
+	for flags := 0; flags < 4; flags++ {
+		candidate := o
+		if flags&1 != 0 {
+			candidate.Inet6Address = []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9876::1/126")}
+		}
+		if flags&2 != 0 {
+			candidate.DNSMode = "hijack"
+		}
+		req, err := infinTunRequest(&candidate, "system")
+		if err != nil || req != [8]byte{'I', 'F', 'T', '1', 5, 220, byte(flags), 0} {
+			t.Fatal(req, err)
+		}
+	}
+	for _, change := range []func(*tun.Options){
+		func(o *tun.Options) { o.StrictRoute = true }, func(o *tun.Options) { o.MTU = 1279 }, func(o *tun.Options) { o.MTU = 9001 },
+		func(o *tun.Options) { o.Inet4Address = nil }, func(o *tun.Options) { o.AutoRoute = false }, func(o *tun.Options) { o.DNSMode = "native" },
+		func(o *tun.Options) { o.Inet4RouteExcludeAddress = o.Inet4Address }, func(o *tun.Options) { o.Name = "other" },
+	} {
+		candidate := o
+		change(&candidate)
+		if _, err := infinTunRequest(&candidate, "system"); err == nil {
+			t.Fatal("unsupported settings accepted")
+		}
+	}
+	if _, err := infinTunRequest(&o, "gvisor"); err == nil {
+		t.Fatal("unexpected stack accepted")
+	}
+}
+
+func infinTestPipe(t *testing.T) (string, *os.File) {
+	t.Helper()
+	caller, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc, err := windows.SecurityDescriptorFromString("D:P(A;;0x00120083;;;" + caller.User.Sid.String() + ")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attrs := windows.SecurityAttributes{SecurityDescriptor: desc}
+	attrs.Length = uint32(unsafe.Sizeof(attrs))
+	path := fmt.Sprintf("\\\\.\\pipe\\infin-test-only-%d-%s", os.Getpid(), rand.Text())
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := windows.CreateNamedPipe(name, windows.PIPE_ACCESS_DUPLEX|windows.FILE_FLAG_FIRST_PIPE_INSTANCE, windows.PIPE_TYPE_BYTE|windows.PIPE_REJECT_REMOTE_CLIENTS, 1, 65536, 65536, 0, &attrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := os.NewFile(uintptr(h), path)
+	t.Cleanup(func() { server.Close() })
+	return path, server
+}
+
+func TestInfinTunPipeIdentityAndOverlapped(t *testing.T) {
+	if infinTunAccess&windows.FILE_APPEND_DATA != 0 {
+		t.Fatal("client can create a pipe instance")
+	}
+	path, _ := infinTestPipe(t)
+	wrong, err := infinOpenPipe(path, func() (uint32, error) { return windows.GetCurrentProcessId() + 1, nil })
+	if wrong != nil || err == nil || !strings.Contains(err.Error(), "identity mismatch") {
+		t.Fatal("peer PID check", err)
+	}
+	path, server := infinTestPipe(t)
+	pipe, err := infinOpenPipe(path, func() (uint32, error) { return windows.GetCurrentProcessId(), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pipe.Close()
+	if err = pipe.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var read [2]byte
+	received := make(chan error, 1)
+	go func() { _, err := io.ReadFull(pipe, read[:]); received <- err }()
+	if _, err = pipe.Write([]byte{'O', 'K'}); err != nil {
+		t.Fatal(err)
+	}
+	var echo [2]byte
+	if _, err = io.ReadFull(server, echo[:]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = server.Write(echo[:]); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-received; err != nil || string(read[:]) != "OK" {
+		t.Fatal(err)
+	}
+	go func() { _, err := io.ReadFull(pipe, read[:]); received <- err }()
+	time.Sleep(15 * time.Millisecond)
+	pipe.Close()
+	select {
+	case err = <-received:
+		if err == nil {
+			t.Fatal("pending read was not interrupted")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("blocked close")
+	}
+}
+
+func infinTestBridge(t *testing.T) (*infinTunBridge, net.Conn, *atomic.Int32) {
+	t.Helper()
+	client, peer := net.Pipe()
+	t.Cleanup(func() { peer.Close() })
+	req := [8]byte{'I', 'F', 'T', '1', 5, 220, 1, 0}
+	var lost atomic.Int32
+	go func() {
+		var received [8]byte
+		if _, err := io.ReadFull(peer, received[:]); err != nil || received != req {
+			peer.Close()
+			return
+		}
+		peer.Write([]byte{0})
+	}()
+	b, err := infinAttachTun(client, req, func() { lost.Add(1) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.Close() })
+	return b, peer, &lost
+}
+
+func infinTestStart(t *testing.T, b *infinTunBridge, peer net.Conn, ack byte) {
+	t.Helper()
+	started := make(chan error, 1)
+	go func() { started <- b.Start() }()
+	var start [1]byte
+	if _, err := io.ReadFull(peer, start[:]); err != nil || start[0] != 'S' {
+		t.Fatal(start, err)
+	}
+	if _, err := peer.Write([]byte{ack}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-started; (err != nil) != (ack != 0) {
+		t.Fatal("start result", err)
+	}
+}
+
+func TestInfinTunStream(t *testing.T) {
+	b, peer, lost := infinTestBridge(t)
+	payload := bytes.Repeat([]byte{0x60}, 65535)
+	result := make(chan error, 1)
+	go func() {
+		packet, release, err := b.ReadPacket()
+		if err == nil {
+			if !bytes.Equal(payload, packet) {
+				err = errors.New("truncated or scrambled frame")
+			}
+			release()
+		}
+		result <- err
+	}()
+	out := make(chan error, 1)
+	go func() { _, err := b.Write([]byte("packet")); out <- err }()
+	time.Sleep(10 * time.Millisecond)
+	infinTestStart(t, b, peer, 0)
+	var packet [8]byte
+	if _, err := io.ReadFull(peer, packet[:]); err != nil || string(packet[:]) != "\x00\x06packet" {
+		t.Fatal(packet, err)
+	}
+	if err := <-out; err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range [][]byte{{255}, {255}, payload[:900], payload[900:]} {
+		if _, err := peer.Write(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Write(make([]byte, 65536)); err == nil {
+		t.Fatal("oversized frame accepted")
+	}
+	const writers = 24
+	var send sync.WaitGroup
+	for k := range writers {
+		send.Add(1)
+		go func() {
+			defer send.Done()
+			if _, err := b.Write(bytes.Repeat([]byte{byte(k)}, 513)); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	var frame [515]byte
+	seen := map[byte]bool{}
+	for range writers {
+		if _, err := io.ReadFull(peer, frame[:]); err != nil {
+			t.Fatal(err)
+		}
+		if binary.BigEndian.Uint16(frame[:2]) != 513 || !bytes.Equal(frame[2:], bytes.Repeat(frame[2:3], 513)) || seen[frame[2]] {
+			t.Fatal("interleaved frame")
+		}
+		seen[frame[2]] = true
+	}
+	send.Wait()
+	b.Close()
+	if lost.Load() != 0 {
+		t.Fatal("planned close reported as a crash")
+	}
+}
+
+func TestInfinTunStopBeforeStarted(t *testing.T) {
+	for _, reject := range []bool{true, false} {
+		b, peer, lost := infinTestBridge(t)
+		done := make(chan error, 1)
+		go func() { _, err := b.Read(make([]byte, 1500)); done <- err }()
+		if reject {
+			infinTestStart(t, b, peer, 1)
+		} else {
+			b.Close()
+		}
+		select {
+		case err := <-done:
+			if err == nil || lost.Load() != 0 {
+				t.Fatal("unexpected packet or crash")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("blocked startup reader")
+		}
+	}
+}
+
+func TestInfinTunDetectDisconnect(t *testing.T) {
+	for _, p := range [][]byte{nil, {0, 0}, {0, 4, 0x45}} {
+		b, peer, lost := infinTestBridge(t)
+		infinTestStart(t, b, peer, 0)
+		go func() {
+			if len(p) > 0 {
+				peer.Write(p)
+			}
+			peer.Close()
+		}()
+		if _, _, err := b.ReadPacket(); err == nil {
+			t.Fatal("missing pipe error")
+		}
+		b.Write([]byte{1})
+		b.Close()
+		if lost.Load() != 1 {
+			t.Fatal("missing or repeated crash report")
+		}
+	}
+}

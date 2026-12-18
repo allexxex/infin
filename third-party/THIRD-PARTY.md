@@ -1,12 +1,12 @@
 # infin 第三方软件许可与对应源码
 
-本说明随 v0.2.4 分发，仅说明第三方组件。infin 自身的授权不由本文件指定。
+本说明随 Windows v0.3.5 分发，仅说明第三方组件。infin 自身的授权不由本文件指定。
 
 ## sing-box 1.14.9
 
-0.2.4 的本地增强包基于 [SagerNet sing-box 1.14.9](https://github.com/SagerNet/sing-box/tree/45705f2fd5aaece9b64ee55802b5ec04e658c6a0)。Android 将增强内核放在 `libsingbox.so`，作为单独进程启动。Apple 套件使用同一上游版本。完整授权声明见 `sing-box-LICENSE.txt`，含名称与关联声明条款。GNU GPL 第 3 版全文见 `GPLv3.txt`。上游授权为 GPL 第 3 版或更新版本。
+0.3.5 的本地增强包基于 [SagerNet sing-box 1.14.9](https://github.com/SagerNet/sing-box/tree/45705f2fd5aaece9b64ee55802b5ec04e658c6a0)。其他平台沿用 v0.2.4。Android 将增强内核放在 `libsingbox.so`，作为单独进程启动。Apple 套件使用同一上游版本。完整授权声明见 `sing-box-LICENSE.txt`，含名称与关联声明条款。GNU GPL 第 3 版全文见 `GPLv3.txt`。上游授权为 GPL 第 3 版或更新版本。
 
-v0.2.4 发布附件中 `sing-box-1.14.9-source.tar.gz` 为未经改写的上游归档，PAX 提交号 45705f2fd5aaece9b64ee55802b5ec04e658c6a0。亦可下载[上游标签归档](https://github.com/SagerNet/sing-box/archive/refs/tags/v1.14.9.tar.gz)。本地增量改动在 `infin-0.2.4-source.zip` 的 `core-extensions` 下，按 GPL-3.0-or-later 提供。包括路由热更新、本地诊断、按网络分组、网络切换、传输质量、协议与网关适配。构建工具使用 Go 1.26.12。说明见 `core-extensions/rebuild-windows.ps1` 与 `platforms/android/README.md`。
+v0.3.5 发布附件中 `sing-box-1.14.9-source.tar.gz` 为未经改写的上游归档，PAX 提交号 45705f2fd5aaece9b64ee55802b5ec04e658c6a0。亦可下载[上游标签归档](https://github.com/SagerNet/sing-box/archive/refs/tags/v1.14.9.tar.gz)。本地增量改动在 `infin-0.3.5-source.zip` 的 `core-extensions` 下，按 GPL-3.0-or-later 提供。包括路由热更新、本地诊断、按网络分组、网络切换、传输质量、协议与网关适配、Windows TUN 服务桥接。共享的管道读写源文件位于 platforms/desktop/windows/tunservice/pipeio_windows.go。构建工具使用 Go 1.26.12。说明见 `core-extensions/rebuild-windows.ps1` 与 `platforms/android/README.md`。
 
 - 分发源码归档 SHA-256 为 `0ab5b568826632ee4e38354b269bf30d6737ac20639c48da03d4bc8c191beef3`。
 - 解压后进入 `sing-box-1.14.9/`。程序入口为 `cmd/sing-box`，构建脚本见 `Makefile` 和 `.github/workflows/`，Go 依赖版本与校验值见 `go.mod`、`go.sum`。归档包含上游源代码与构建文件，不包含完整的离线依赖缓存或编译工具链。
@@ -51,4 +51,4 @@ v0.2.4 发布附件中 `sing-box-1.14.9-source.tar.gz` 为未经改写的上游�
 
 C++ 桌面程序编译时使用 [nlohmann/json 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0)，MIT 许可见 json-LICENSE.txt。单窗口设置页使用 [Microsoft.Web.WebView2 1.0.4370.26](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26)，随包文件的说明见 WebView2-LICENSE.txt 和 WebView2-NOTICE.txt。浏览器运行环境使用本机已有组件。
 
-Windows 本地试用版可使用原版或增强版 sing-box 1.14.9。原版二进制来自 [上游](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9)，其 Windows x64 SHA-256 为 3b05bed4dcbfcaf2cea3de786486d8bcc0354582b104a31db67c3a7c27ff9b2c。0.2.4 本地包包含 infin 修改版，标记为 infin telemetry v1，按 GPL-3.0-or-later 提供。源码、叠加改动与构建步骤在交付目录的 sing-box-1.14.9-source.tar.gz 和 infin-0.2.4-source.zip 中。新增依赖 goja、regexp2、sourcemap、pprof、x/text 的许可见 Go-additional-LICENSES.txt。infin 与 Surge 无隶属关系。
+Windows 本地试用版可使用原版或增强版 sing-box 1.14.9。原版二进制来自 [上游](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9)，其 Windows x64 SHA-256 为 3b05bed4dcbfcaf2cea3de786486d8bcc0354582b104a31db67c3a7c27ff9b2c。0.3.5 本地包包含 infin 修改版，标记为 infin telemetry v1，按 GPL-3.0-or-later 提供。源码、叠加改动与构建步骤在交付目录的 sing-box-1.14.9-source.tar.gz 和 infin-0.3.5-source.zip 中。新增依赖 goja、regexp2、sourcemap、pprof、x/text 的许可见 Go-additional-LICENSES.txt。infin 与 Surge 无隶属关系。

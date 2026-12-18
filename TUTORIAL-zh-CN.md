@@ -1,5 +1,7 @@
 # infin v0.2.4 安装与使用
 
+> Windows 用户请参阅 [v0.3.5 使用指南](docs/0.3.5.md)。由于维护精力有限，现阶段优先开发 Windows 版，其他平台继续使用本页的 v0.2.4。
+
 [本版全部下载](https://github.com/allexxex/infin/releases/tag/v0.2.4) · [校验清单](https://github.com/allexxex/infin/releases/download/v0.2.4/SHA256SUMS.txt) · [本版验收结果](https://github.com/allexxex/infin/blob/v0.2.4/ACCEPTANCE-zh-CN.md)
 
 ## 第一次连接

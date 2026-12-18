@@ -107,6 +107,38 @@ func TestDesktopCoreValidation(t *testing.T) {
 	}
 }
 
+// Verify Windows separately without requiring a Linux or macOS toolchain.
+func TestDesktopWindowsArchive(t *testing.T) {
+	root := os.Getenv("INFIN_PACKAGE_TEST_WINDOWS")
+	if root == "" {
+		t.Skip("set INFIN_PACKAGE_TEST_WINDOWS to the portable directory")
+	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir("../..")
+	const service = "app/infin-tun-service.exe"
+	image, err := asset(root, service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image[len(image)-1] ^= 1
+	if err := checkWindows(image, service); err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("expected rejection of a modified service, got %v", err)
+	}
+	out := filepath.Join(t.TempDir(), "windows")
+	if err := desktop([]string{"--platform", "windows", "--windows-dir", root, "--out", out}); err != nil {
+		t.Fatal(err)
+	}
+	const name = "infin-windows-x64.zip"
+	data, err := os.ReadFile(filepath.Join(out, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifyEntries(t, name, data, 21)
+}
+
 // Optional real-binary regression. Build in a private temp directory only.
 // Inputs are trusted build outputs. No guest programs are executed.
 func TestDesktopRealArchives(t *testing.T) {
@@ -126,7 +158,7 @@ func TestDesktopRealArchives(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := map[string]int{
-		"infin-windows-x64.zip": 20, "infin-desktop-linux-amd64.tar.gz": 19,
+		"infin-windows-x64.zip": 21, "infin-desktop-linux-amd64.tar.gz": 19,
 		"infin-desktop-linux-arm64.tar.gz": 19, "infin-desktop-linux-armv7.tar.gz": 19,
 		filepath.Base(kit) + ".tar.gz": 25,
 	}
@@ -170,7 +202,7 @@ func verifyEntries(t *testing.T, name string, data []byte, count int) {
 				t.Fatal(f.Name)
 			}
 		}
-		for _, entry := range []string{"infin.exe", "app/infin-console.exe", "app/sing-box.exe", "app/WebView2Loader.dll", "notices/THIRD-PARTY.md"} {
+		for _, entry := range []string{"infin.exe", "app/infin-console.exe", "app/infin-tun-service.exe", "app/sing-box.exe", "app/WebView2Loader.dll", "notices/THIRD-PARTY.md"} {
 			if files[entry] == 0 {
 				t.Fatal("missing " + entry)
 			}

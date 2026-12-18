@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -41,23 +42,34 @@ type configRequest struct {
 	AllowSystemProxy bool
 	HotOnly          bool `json:"-"`
 }
+
+var attachLinkMonitor func(*target)
+
 type target struct {
-	hot                  routeState
-	dir, address, secret string
-	pool                 *pool
-	probe                bool
-	port                 int
+	linkState             func() (string, int64)
+	hot                   routeState
+	dir, address, secret  string
+	pool                  *pool
+	probe                 bool
+	port                  int
+	mixedPort             int
+	systemProxy, tun      bool
+	tunService, strictTun bool
 }
 type process struct {
 	*target
-	cmd  *exec.Cmd
-	done chan struct{}
+	started time.Time
+	cmd     *exec.Cmd
+	done    chan struct{}
 }
 type console struct {
+	crashed             bool
 	resources           ruleStore
 	onStopping          func(*process)
 	enhanced            bool
-	op                  sync.Mutex
+	tunBridge           bool
+	tunChanging         atomic.Bool
+	op                  operationGate
 	mu                  sync.Mutex
 	core, version       string
 	managed, autoUpdate bool
@@ -94,7 +106,7 @@ func (c *console) current() *process {
 	return p
 }
 func (c *console) status() map[string]any {
-	state := map[string]any{"ok": true, "available": c.version != "", "version": c.version, "running": false}
+	state := map[string]any{"ok": true, "available": c.version != "", "version": c.version, "running": false, "systemProxy": false, "tun": false}
 	state["network"] = observeNetwork().Key
 	state["enhanced"] = c.enhanced
 	state["managed"] = c.managed
@@ -102,11 +114,15 @@ func (c *console) status() map[string]any {
 	state["updateInfo"] = c.updateInfo
 	if p := c.current(); p != nil {
 		state["running"] = true
+		state["systemProxy"], state["tun"] = p.systemProxy, p.tun
 		state["generation"] = p.hot.revision.Load()
 		if p.hot.notices.Load() {
 			state["ruleNotices"] = true
 		}
 		state["pid"] = p.cmd.Process.Pid
+		if !p.started.IsZero() {
+			state["uptime"] = int64(time.Since(p.started).Seconds())
+		}
 		if p.port != 0 {
 			state["port"] = p.port
 		}
@@ -136,6 +152,7 @@ func findCore(core string) *console {
 	v := coreVersion.FindSubmatch(out)
 	if len(v) == 2 {
 		c.enhanced = bytes.Contains(out, []byte("infin telemetry v1"))
+		c.tunBridge = bytes.Contains(out, []byte("infin tun service v1"))
 		c.core = path
 		c.resources.core = path
 		c.version = string(v[1])
@@ -215,7 +232,8 @@ func prepare(in configRequest) (*target, error) {
 			return nil, errors.New("Snell 不允许关闭加密")
 		}
 	}
-	var port int
+	var port, mixedPort int
+	var systemProxy, tun, strictTun bool
 	if val, exists := m["inbounds"]; exists {
 		list, ok := val.([]any)
 		if !ok {
@@ -231,6 +249,8 @@ func prepare(in configRequest) (*target, error) {
 				if !in.AllowTun {
 					return nil, errors.New("请明确确认 TUN 权限")
 				}
+				tun = true
+				strictTun = strictTun || entry["strict_route"] == true
 			case "mixed", "http", "socks":
 				switch entry["listen"] {
 				case "127.0.0.1", "::1":
@@ -245,6 +265,9 @@ func prepare(in configRequest) (*target, error) {
 				if err != nil || num < 1 || num > 65535 {
 					return nil, errors.New("无效监听端口")
 				}
+				if entry["type"] == "mixed" && entry["listen"] == "127.0.0.1" {
+					mixedPort = int(num)
+				}
 				if port == 0 || entry["type"] == "mixed" {
 					port = int(num)
 				}
@@ -254,6 +277,7 @@ func prepare(in configRequest) (*target, error) {
 			if setting, exists := entry["set_system_proxy"]; exists && setting != false && !in.AllowSystemProxy {
 				return nil, errors.New("请明确确认修改系统代理")
 			}
+			systemProxy = systemProxy || entry["set_system_proxy"] == true
 		}
 	}
 	ln, err := planListener(m)
@@ -261,7 +285,9 @@ func prepare(in configRequest) (*target, error) {
 		return nil, errors.New("无法分配内核控制端口")
 	}
 	defer ln.Close()
-	t := &target{address: ln.Addr().String(), secret: "infin-v1-" + randomToken(), port: port, pool: newPool(), probe: in.Probe}
+	t := &target{address: ln.Addr().String(), secret: "infin-v1-" + randomToken(), port: port, mixedPort: mixedPort, pool: newPool(), probe: in.Probe}
+	t.systemProxy, t.tun = systemProxy, tun
+	t.strictTun = strictTun
 	if err := t.hot.capture(in); err != nil {
 		t.dispose()
 		return nil, errors.New("配置快照无效")
@@ -270,6 +296,9 @@ func prepare(in configRequest) (*target, error) {
 	if err := t.pool.ruleMirror(m, in.resources); err != nil {
 		t.dispose()
 		return nil, err
+	}
+	if attachLinkMonitor != nil && !in.Probe {
+		attachLinkMonitor(t)
 	}
 	if err := t.pool.configure(m, in.Plans); err != nil {
 		t.dispose()
@@ -336,6 +365,13 @@ func (t *target) command(ctx context.Context, core, action string) *exec.Cmd {
 	cmd.Dir = t.dir
 	cmd.WaitDelay = time.Second
 	setupChild(cmd)
+	if t.tun || os.Getenv("INFIN_TUN_SERVICE") != "" {
+		service := "0"
+		if t.tunService && action == "run" {
+			service = "1"
+		}
+		cmd.Env = append(cmd.Environ(), "INFIN_TUN_SERVICE="+service)
+	}
 	return cmd
 }
 func (c *console) stopCurrent() *target {
@@ -372,11 +408,62 @@ func (c *console) stop(closeHost bool) {
 	}
 	c.stopCurrent().dispose()
 }
+
+func (c *console) stopIfCurrent(ctx context.Context, expectedPID int) error {
+	if !c.op.lock(ctx) {
+		return errCoreChanged
+	}
+	defer c.op.Unlock()
+	if expectedPID != 0 {
+		p := c.current()
+		if p == nil || p.cmd == nil || p.cmd.Process == nil || p.cmd.Process.Pid != expectedPID {
+			return errCoreChanged
+		}
+	}
+	c.stopCurrent().dispose()
+	return nil
+}
+
+// Rollback must have its own startup deadline even when the request that
+// replaced this target has been cancelled.
 func (c *console) start(t *target) bool {
+	return c.launch(context.Background(), t) == nil
+}
+
+func (t *target) checkMixedPort() error {
+	if t.mixedPort != 0 {
+		l, err := localListener(t.mixedPort)
+		if err != nil {
+			return fmt.Errorf("本机混合端口 %d 被占用或受系统限制，请在网络设置中更换端口", t.mixedPort)
+		}
+		l.Close()
+	}
+	return nil
+}
+
+func (t *target) launchError() error {
+	if err := t.checkMixedPort(); err != nil {
+		return err
+	}
+	if t.tun {
+		if t.tunService {
+			return errors.New("无法建立 TUN 服务连接，请在网络设置中检查服务状态和虚拟网卡")
+		}
+		return errors.New("TUN 启动失败，请检查虚拟网卡、路由冲突和管理员权限")
+	}
+	return errors.New("启动失败，请检查端口占用、内核是否支持 Clash API 及所需权限")
+}
+
+func (c *console) launch(parent context.Context, t *target) error {
+	if parent.Err() != nil {
+		return errStartCancelled
+	}
 	t.hot.revision.Store(0)
-	p := &process{target: t, cmd: t.command(context.Background(), c.core, "run"), done: make(chan struct{})}
+	// The request owns readiness only. Closing a successful request must
+	// never terminate the now-running process.
+	p := &process{started: time.Now(), target: t, cmd: t.command(context.Background(), c.core, "run"), done: make(chan struct{})}
 	if p.cmd.Start() != nil {
-		return false
+		return errors.New("无法运行内核，请检查程序路径和权限")
 	}
 	go func() {
 		_ = p.cmd.Wait()
@@ -384,6 +471,7 @@ func (c *console) start(t *target) bool {
 		c.mu.Lock()
 		active := c.running == p
 		if active {
+			c.crashed = true
 			c.running = nil
 		}
 		c.mu.Unlock()
@@ -392,14 +480,17 @@ func (c *console) start(t *target) bool {
 			c.event("内核意外退出，请检查代理端口、路由与权限")
 		}
 	}()
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 25*time.Second)
 	defer cancel()
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-p.done:
-			return false
+			if parent.Err() != nil {
+				return errStartCancelled
+			}
+			return t.launchError()
 		case <-ctx.Done():
 			signalChild(p.cmd)
 			select {
@@ -408,18 +499,24 @@ func (c *console) start(t *target) bool {
 				_ = p.cmd.Process.Kill()
 				<-p.done
 			}
-			return false
+			if parent.Err() != nil {
+				return errStartCancelled
+			}
+			return errors.New("内核启动超时，请检查远程规则集和本机控制端口")
 		case <-ticker.C:
-			response, err := t.call(ctx, http.MethodGet, "/proxies", nil)
-			if err == nil && json.Valid(response) {
+			// Read a tiny authenticated response, regardless of profile size.
+			response, err := t.call(ctx, http.MethodGet, "/version", nil)
+			var info struct{ Version string }
+			if err == nil && json.Unmarshal(response, &info) == nil && info.Version == "sing-box "+c.version && ctx.Err() == nil {
 				c.mu.Lock()
 				select {
 				case <-p.done:
 					c.mu.Unlock()
-					return false
+					return t.launchError()
 				default:
 				}
 				c.running = p
+				c.crashed = false
 				c.mu.Unlock()
 				if t.pool != nil {
 					t.pool.monitorNetwork()
@@ -435,7 +532,7 @@ func (c *console) start(t *target) bool {
 					t.pool.periodicProbes(ctx, initial)
 				}
 				c.event("内核已启动，本地控制通道已就绪")
-				return true
+				return nil
 			}
 		}
 	}
@@ -450,7 +547,9 @@ var errCoreChanged = errors.New("内核运行状态已变化，请刷新后重�
 // Keep the old target until both the replacement and the optional persistent
 // commit succeed. A saved editor record may differ from the actual old run.
 func (c *console) applyIfCurrent(ctx context.Context, in configRequest, start bool, expectedPID int, commit func() error) error {
-	c.op.Lock()
+	if !c.op.lock(ctx) {
+		return errStartCancelled
+	}
 	defer c.op.Unlock()
 	if c.closed {
 		return errors.New("控制台已退出")
@@ -468,22 +567,41 @@ func (c *console) applyIfCurrent(ctx context.Context, in configRequest, start bo
 	if c.version == "" {
 		return errors.New("未找到可用的 sing-box，请通过 --core 指定程序路径")
 	}
+	if !startStage(ctx, "checking") {
+		return errStartCancelled
+	}
 	in.resources = &c.resources
 	t, err := prepare(in)
 	if err != nil {
 		return err
 	}
+	if start && t.tun {
+		if err := c.checkTunPermission(t); err != nil {
+			t.dispose()
+			return err
+		}
+	}
 	checkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if err = t.command(checkCtx, c.core, "check").Run(); err != nil {
 		t.dispose()
+		if ctx.Err() != nil {
+			return errStartCancelled
+		}
+		if checkCtx.Err() != nil {
+			return errors.New("配置检查超时，未切换运行中的配置")
+		}
 		c.event("配置检查失败，未切换运行中的配置")
 		return errors.New("内核配置检查失败，请检查协议、规则、DNS 与内核版本")
 	}
 	c.event("配置检查通过")
-	if !start || ctx.Err() != nil {
+	if ctx.Err() != nil {
 		t.dispose()
-		return ctx.Err()
+		return errStartCancelled
+	}
+	if !start {
+		t.dispose()
+		return nil
 	}
 	if expected != nil && c.current() != expected {
 		t.dispose()
@@ -491,20 +609,38 @@ func (c *console) applyIfCurrent(ctx context.Context, in configRequest, start bo
 	}
 	t.hot.enabled = c.enhanced
 	if expected != nil && expected.hot.compatible(&t.hot) {
+		if !startStage(ctx, "saving") {
+			t.dispose()
+			return errStartCancelled
+		}
 		return c.updateRules(ctx, expected, in, t, commit)
 	}
 	if in.HotOnly {
 		t.dispose()
 		return errors.New("本次变更需要手工应用，未重启内核")
 	}
+	// A guarded switch to a new port can be checked without interrupting
+	// the old listener. The same port is only free after that listener exits.
+	if in.startStopped || expected != nil && expected.mixedPort != t.mixedPort {
+		if err := t.checkMixedPort(); err != nil {
+			t.dispose()
+			return err
+		}
+	}
+	if !startStage(ctx, "starting") {
+		t.dispose()
+		return errStartCancelled
+	}
 	old := c.stopCurrent()
 	if expected != nil && old == nil {
 		t.dispose()
 		return errCoreChanged
 	}
-	if c.start(t) {
-		if commit != nil {
-			if ctx.Err() != nil || c.current() == nil {
+	if err = c.launch(ctx, t); err == nil {
+		if !startStage(ctx, "saving") {
+			err = errStartCancelled
+		} else if commit != nil {
+			if c.current() == nil {
 				err = errors.New("运行或保存已中断")
 			} else {
 				err = commit()
@@ -515,18 +651,18 @@ func (c *console) applyIfCurrent(ctx context.Context, in configRequest, start bo
 			return nil
 		}
 		c.stopCurrent().dispose()
-		c.event("新配置保存失败")
+		c.event("新配置未提交")
 	} else {
 		t.dispose()
-		c.event("新配置未能启动")
-		err = errors.New("启动失败")
+		c.event(err.Error())
 	}
 	if old != nil {
+		startStage(ctx, "restoring")
 		if c.start(old) {
 			return fmt.Errorf("%w，已恢复上一份配置", err)
 		}
 		old.dispose()
 		return fmt.Errorf("%w，运行回退也未完成，请检查端口占用、内核及权限", err)
 	}
-	return errors.New("启动失败，请检查端口占用、内核是否支持 Clash API 及所需权限")
+	return err
 }

@@ -126,7 +126,7 @@ function scopedNodes(result,occupied,notes,source){
  if(!nodes.length)issue('没有可用的新节点，请检查空列表和同名节点。')
  return nodes
 }
-function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null){
+function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null,base=model,isolated=false){
  try{
   const {sections,requests}=profileReferences(text)
   const notes=[],used=new Set(['proxy','proxy group','rule'])
@@ -146,17 +146,17 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
   const hasProxy=sections.has('proxy'),hasGroups=sections.has('proxy group')||![...sections.keys()].some(Boolean),hasRules=sections.has('rule')
   if(!hasProxy&&!hasGroups&&!hasRules)issue('请提供 [Proxy]、[Proxy Group] 或 [Rule]。')
   if(sections.has('rules')||sections.has('proxy groups'))issue('请使用 [Proxy Group] 和 [Rule] 段名。')
-  let profiles=model.profiles.slice()
+  let profiles=base.profiles.slice()
   // A URL import must never replace the last local file. Match an existing
   // ordinary subscription by its exact URL, not its host or display name.
   const same=subscription?profiles.filter(p=>p.url===subscription.url&&!p.sourceID):[]
   if(same.length>1)issue('本机有多份同网址订阅，请先区分来源，以免覆盖错误的节点。')
   if(same[0]&&!same[0].enabled)issue('本机同网址订阅已停用。请先启用该订阅，再导入策略和规则。')
-  const replacement=subscription?same[0]:profiles.find(p=>p.importedLocal===true)
+  const replacement=subscription?same[0]:!isolated&&profiles.find(p=>p.importedLocal===true)
   if(hasProxy&&replacement)profiles=profiles.filter(p=>p!==replacement)
   const sources=new Map(),updates=[]
-  const existing=ref=>model.profiles.find(p=>p.sourceID&&p.url===ref.url)
-  const replaced=new Set(requests.filter(r=>r.kind==='policy-path').map(existing).filter(Boolean))
+  const existing=ref=>base.profiles.find(p=>p.sourceID&&p.url===ref.url)
+  const replaced=new Set(isolated?[]:requests.filter(r=>r.kind==='policy-path').map(existing).filter(Boolean))
   profiles=profiles.filter(p=>!replaced.has(p))
   const occupied=new Set(list({profiles}).map(r=>r.tag))
   let proxySource
@@ -170,18 +170,24 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
    while(profiles.some(p=>p.proxyScope===id))id+='x'
    fresh.proxyScope=id
    proxySource={id,tags:nodes.map(n=>n.tag)}
-   if(same.length)profiles.splice(model.profiles.indexOf(replacement),0,fresh)
+   if(same.length)profiles.splice(base.profiles.indexOf(replacement),0,fresh)
    else profiles.push(fresh)
    updates.push(fresh);notes.push(...decoded.warnings)
    if(replacement)notes.push(subscription?'将更新同网址订阅「'+fresh.name+'」，保留原名称、刷新周期和本机节点覆盖。':'此文件将替换上次从 [Proxy] 导入的 '+replacement.nodes.length+' 个节点。')
   }
-  const sets=[...(model.policy.ruleSets||[])],newSets=[]
+  const sets=[...(base.policy.ruleSets||[])],newSets=[]
   const definedSets=new Map(),sourceIds=new Set(profiles.map(p=>p.sourceID))
   for(const ref of requests){
    const raw=fetched.get(ref.url)
    if(typeof raw!=='string')issue('第 '+ref.n+' 行 · 请先确认读取外部来源。')
    if(ref.kind==='policy-path'){
     const old=existing(ref)
+    if(isolated&&old){
+     if(!old.enabled||old.externalPrefix!==ref.externalPrefix||old.externalRelay!==ref.externalRelay)issue('本机存在相同地址的外部来源，请先启用并核对前缀及前置代理。')
+     sources.set(ref.url,{id:old.sourceID,tags:list({profiles}).filter(row=>profiles[row.j]===old).map(row=>row.tag),externalPrefix:old.externalPrefix,externalRelay:old.externalRelay})
+     notes.push('已沿用本机外部来源及其更新周期。')
+     continue
+    }
     const result=parse(raw)
     if(unsafeRefresh(result))issue('第 '+ref.n+' 行 · 外部节点为空、缺少安全参数或格式不完整。')
     const transforms={}
@@ -199,7 +205,7 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
   const totalTags=list({profiles}).map(r=>r.tag)
   if(!totalTags.length)issue('请先提供有效的节点，或添加 [Proxy] 段。')
   if(totalTags.length>5000)issue('启用的节点总数不能超过 5000。')
-  let groups=sourceMembers(profiles,model.groups)
+  let groups=sourceMembers(profiles,base.groups)
   const clean=hasGroups||hasRules?profileSections(text):''
   const detourTargets=updates.flatMap(p=>p.nodes.map(n=>n.detour).filter(Boolean))
   const batch=hasGroups?InfinGroups.parseBatch(clean,totalTags,groups,{replaceExisting:true,allowDirect:true,scheduled:true,surgeSmart:true,sources,proxySource,detourTargets}):{added:[],merged:groups,alias:''}
@@ -227,7 +233,7 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
    const domains=kind==='DOMAIN-SET'
    const entries=InfinSurgeRules.readSet(raw,domains)
    const format=url?domains?'domains':'surge':'inline'
-   const index=sets.findIndex(x=>x.format===format&&(url?x.url===url:x.inlineName===value))
+   const index=isolated?-1:sets.findIndex(x=>x.format===format&&(url?x.url===url:x.inlineName===value))
    const old=sets[index]
    let tag=old?.tag||(url?(domains?'域名 · ':'规则 · ')+new URL(url).hostname.slice(0,44):value)
    if(!old){const base=tag.slice(0,54);let suffix=0;while(sets.some(x=>x.tag===tag))tag=base+' '+(++suffix)}
@@ -239,14 +245,15 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
    newSets.push(set)
    return brief
   }
-  const route=InfinSurgeRules.parse(clean,batch.alias,[...totalTags,...batch.merged.map(g=>g.tag)],{resolveSet,protocols:true,provenance:true})
+  const resolveRegex=InfinGroups.regexTargets(batch,totalTags)
+  const route=InfinSurgeRules.parse(clean,batch.alias,[...totalTags,...batch.merged.map(g=>g.tag)],{resolveSet,resolveRegex,protocols:true,provenance:true})
   const built=InfinGroups.build(batch.merged,totalTags,list({profiles}).map(r=>r.node))
   if(route.rules.some(r=>InfinPolicy.flatConditions(r).some(c=>c.type==='protocol'))||newSets.some(s=>InfinPolicy.compileSet(s.entries).sniff))notes.push('协议条件会启用内核首包识别，部分协议无法识别。')
   if(profiles.some(p=>p.nodes.some(n=>n.infin_dns)))notes.push('WireGuard 专用 DNS 通过指定隧道查询，需要 infin 增强内核。')
   const result={...batch,profiles,sets,updates,newSets,ignored,notes,route,dnsProfile,smartProbe:smartProbeSettings(sections),
-   replaced:batch.added.filter(g=>model.groups.some(old=>old.tag===g.tag)).map(g=>g.tag),
+   replaced:batch.added.filter(g=>base.groups.some(old=>old.tag===g.tag)).map(g=>g.tag),
    resolved:batch.added.map(g=>built.find(r=>r.tag===g.tag))}
-  importModel(result)
+  importModel(result,'',false,false,false,false,false,base)
   return result
  }catch(e){if(e.safe)throw e;issue(String(e.message||'导入内容无效').slice(0,180))}
 }

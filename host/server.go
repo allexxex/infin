@@ -48,6 +48,7 @@ type server struct {
 	jobs       chan struct{}
 	probeMu    sync.Mutex
 	probeCtrl  probeControl
+	starts     startControl
 }
 
 func newServer(host string, c *console) *server {
@@ -82,6 +83,23 @@ func decode(w http.ResponseWriter, r *http.Request, dest any) bool {
 }
 
 var connectionID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
+var operationID = regexp.MustCompile("^[0-9a-f]{32}$")
+
+// Register before waiting for any desktop or core lock. Callers without
+// an ID retain the original API and cannot be cancelled by a later request.
+func (s *server) beginStart(w http.ResponseWriter, r *http.Request, raw json.RawMessage) (*http.Request, func()) {
+	var id string
+	if json.Unmarshal(raw, &id) != nil || !operationID.MatchString(id) {
+		fail(w, 400, "启动请求编号无效")
+		return nil, nil
+	}
+	ctx, finish := s.starts.begin(r.Context(), id)
+	if ctx == nil {
+		fail(w, 409, "已有启动请求正在处理")
+		return nil, nil
+	}
+	return r.WithContext(ctx), finish
+}
 
 func validTag(name string) bool {
 	return len(name) > 0 && len(name) <= 512 && name != "." && name != ".." && !strings.ContainsAny(name, "/\\\r\n\x00")
@@ -163,7 +181,22 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, result{"ok": true, "stopped": s.probeCtrl.stop(req.ID)})
 		return
 	case "GET /api/status":
-		reply(w, 200, s.status())
+		state := s.status()
+		if stage := s.starts.currentStage(); stage != "" {
+			state["startStage"] = stage
+		}
+		reply(w, 200, state)
+		return
+	case "POST /api/start/cancel":
+		var req struct{ ID string }
+		if !decode(w, r, &req) {
+			return
+		}
+		if !operationID.MatchString(req.ID) {
+			fail(w, 400, "启动请求编号无效")
+			return
+		}
+		reply(w, 200, result{"ok": true, "cancelled": s.starts.abort(req.ID)})
 		return
 	case "GET /api/strategies":
 		groups := []result{}
@@ -178,7 +211,23 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, result{"ok": true, "lines": c.logLines()})
 		return
 	case "POST /api/stop":
-		c.stop(false)
+		var pid int
+		// The legacy CLI sends an empty body. A supplied guard is checked
+		// inside the same critical section that stops the matching process.
+		if r.ContentLength != 0 {
+			var req *struct{ ExpectedPID json.RawMessage }
+			if !decode(w, r, &req) {
+				return
+			}
+			if req == nil || len(req.ExpectedPID) != 0 && (json.Unmarshal(req.ExpectedPID, &pid) != nil || pid <= 0) {
+				fail(w, 400, "请指定有效的运行中内核进程编号")
+				return
+			}
+		}
+		if err := c.stopIfCurrent(r.Context(), pid); err != nil {
+			fail(w, 409, err.Error())
+			return
+		}
 		reply(w, 200, s.status())
 		return
 	}
@@ -280,6 +329,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/check", "POST /api/start":
 		var in struct {
 			configRequest
+			OperationID json.RawMessage
 			ExpectedPID json.RawMessage
 			HotOnly     bool
 		}
@@ -295,6 +345,19 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if in.HotOnly && pid <= 0 {
 			fail(w, 400, "仅支持已启动的内核")
 			return
+		}
+		if len(in.OperationID) != 0 {
+			if !start {
+				fail(w, 400, "仅启动时可以指定请求编号")
+				return
+			}
+			var finish func()
+			r, finish = s.beginStart(w, r, in.OperationID)
+			if r == nil {
+				return
+			}
+			defer finish()
+			in.startStopped = pid == 0
 		}
 		in.configRequest.HotOnly = in.HotOnly
 		if err := c.applyIfCurrent(r.Context(), in.configRequest, start, pid, nil); err != nil {

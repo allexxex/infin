@@ -42,20 +42,106 @@ function editSourceNode(p,index,node){
  }
  return next
 }
-function checkedSourceProfile(p,next){
- const profiles=model.profiles.map(old=>old===p?next:old)
- if(list({profiles}).length>5000)issue('启用的节点总数不能超过 5000。')
- const groups=sourceMembers(profiles,model.groups)
+// Map the current strategy text back to its model. A visual edit may have
+// moved rows since import, so stored sourceLine alone is not authoritative.
+function sourceReferenceLines(file){
+ const groups=new Map(),rules=[]
+ let final
+ if(file?.raw&&!file.raw.trimStart().startsWith('{')){
+  const sections=InfinProxyProfile.sections(file.raw)
+  for(const {line,n} of sections.get('rule')||[]){
+   if(/^FINAL\s*,/i.test(line))final=n
+   else rules.push(n)
+  }
+  for(const {line,n} of sections.get('proxy group')||[]){
+   const name=InfinGroups.configFields(line)[0].name
+   groups.set(InfinGroups.configTag(name),n)
+  }
+ }
+ return {groups,rules,final}
+}
+// Subscriptions can be replaced when global or direct mode has temporarily
+// bypassed routing. Validate the saved rules too, before any source is changed.
+function checkSourceReferences(profiles,state=model){
+ const rows=list({profiles}),tags=rows.map(r=>r.tag)
+ if(tags.length>5000)issue('启用的节点总数不能超过 5000。')
+ const targets=new Set(['PROXY','DIRECT','REJECT',...tags,...state.groups.map(g=>g.tag)])
+ const empty=new Map(),missing=new Map()
+ for(const g of state.groups)if(g.ruleRegex&&!InfinGroups.filterNodes(g.filter,tags).length)empty.set(g.tag,g.filter)
+ const file=state.strategyFiles?.[state.activeStrategy]
+ let lines
+ const source=()=>lines??=sourceReferenceLines(file)
+ const at=n=>Number.isSafeInteger(n)&&n>0?'第 '+n+' 行 ':''
+ // Never copy a source URL, raw rule line, notification or proxy parameters
+ // into a persisted diagnostic, even when a label looks like a credential.
+ const label=v=>/(:\/\/|(?:token|pass(?:word)?|secret|api[_-]?key)\s*[=:])/i.test(v)?'已隐藏':String(v).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128)
+ function reference(name,describe){
+  if(!name||targets.has(name)&&!empty.has(name))return
+  if(!missing.has(name))missing.set(name,new Set())
+  const refs=missing.get(name)
+  if(missing.size<=5&&refs.size<3)refs.add(describe())
+ }
+ function rule(r,index,lineIndex){
+  reference(r.target,()=>{
+   const mod=r.origin==='module'
+   const n=mod?r.sourceLine:source().rules[lineIndex]??(!file?r.sourceLine:0)
+   const where=(mod?'模块「'+label(r.moduleName)+'」':'')+(at(n)||'第 '+(index+1)+' 条规则 ')
+   const domain=/^domain(?:_suffix|_keyword|_wildcard)?$/.test(r.type)&&/^[\p{L}\p{N}.*_-]+$/u.test(r.value)
+   return where+label(r.type).toUpperCase().replaceAll('_','-')+(domain?' '+label(r.value):'')
+  })
+ }
+ let lineIndex=0
+ state.policy.rules.forEach((r,index)=>{if(r.enabled)rule(r,index,lineIndex++)})
+ reference(state.policy.final,()=>at(source().final)+'FINAL')
+ for(const g of state.groups){
+  const group=()=>at(source().groups.get(g.sourceTag||g.tag))+'策略组「'+label(g.sourceTag||g.tag)+'」'
+  for(const tag of g.outbounds)reference(tag,group)
+  reference(g.underlyingProxy,()=>group()+' 前置代理')
+ }
+ for(const {tag,node} of rows)reference(node.detour,()=>'节点「'+label(tag)+'」的前置代理')
+ if(state.modules?.some(m=>m.enabled)){
+  // Allow the parser to resolve both removed members and newly restored ones.
+  const known=[...targets,...list(state).map(row=>row.tag)]
+  const policy=moduleTry(()=>InfinModules.compose(state.policy,state.modules,known,modulePlatform()))
+  policy.rules.filter(r=>r.origin==='module').forEach(rule)
+ }
+ if(missing.size){
+  const details=Array.from(missing).slice(0,5).map(([name,refs])=>{
+   const what=empty.has(name)?'正则「'+label(empty.get(name))+'」未匹配到节点':'「'+label(name)+'」'
+   return what+'（'+Array.from(refs).join('、')+'）'
+  })
+  const more=missing.size>5?'，另有 '+(missing.size-5)+' 项':''
+  const scope=file?'「'+label(file.name)+'」 · ':''
+  issue('缺少节点 · '+scope+details.join('、')+more+'。已保留原订阅，请先修改策略或启用含所需节点的订阅。','missing_node')
+ }
+ return {tags,targets}
+}
+function checkedSourceProfiles(profiles){
+ const {tags,targets}=checkSourceReferences(profiles)
+ let origins
+ const groups=sourceMembers(profiles,model.groups).map(g=>{
+  // A manual selection from a filter is a preference, not a fixed member.
+  if(g.type==='selector'&&g.default&&!targets.has(g.default)&&(g.filter||g.includeAll||g.includes||g.externalId)){
+   if(g.includes&&g.default.includes(' (via ')){
+    origins??=InfinGroups.originTags(model.groups,list().map(row=>row.tag))
+    if(targets.has(origins.get(g.default)))return g
+   }
+   return {...g,default:g.outbounds[0]||''}
+  }
+  return g
+ })
  const candidate={...model,profiles,groups}
- const tags=list(candidate).map(x=>x.tag)
  if(tags.length||candidate.mode===2){
   if(!proxyMembers(candidate,tags).includes(candidate.picked))candidate.picked=tags[0]||''
   currentModel(candidate);selectionPlan(candidate)
  }else if(groups.length)issue('策略组仍引用此来源，不能禁用或移除。')
  return candidate
 }
-function refreshedProfile(p,decoded,reset=false){
- const notes=[]
+function checkedSourceProfile(p,next){
+ return checkedSourceProfiles(p?model.profiles.map(old=>old===p?next:old):model.profiles.concat(next))
+}
+function refreshedProfile(p,decoded,reset=false,source){
+ const notes=[],original=decoded
  if(p.externalPrefix||p.externalRelay||p.proxyAlias)decoded=sourceOptions(decoded,p)
  let nodes=decoded.outbounds
  if(p.sourceID){
@@ -66,6 +152,12 @@ function refreshedProfile(p,decoded,reset=false){
  const previous=new Map(p.nodes.filter(n=>n.detour).map(n=>[n.tag,n.detour]))
  if(!reset&&next.nodes.some(n=>previous.has(n.tag)&&n.detour!==previous.get(n.tag)))issue('来源变更了节点的前置代理。请重新预览完整配置。')
  if(reset)delete next.overrides
+ // Commit the source and the nodes together, only after a successful refresh.
+ // Object.assign in refresh() also needs an explicit false to release a local edit.
+ if(typeof studioSubSource==='function'){
+  if(reset)next.sourceEdited=false
+  studioSubSource(next,source,original)
+ }
  resourcesChangedAt(next,p,Date.now(),nodes)
  return checkedSourceProfile(p,next)
 }
@@ -96,6 +188,9 @@ function resourceSummary(item){
  if(item.overrides?.length)detail+=' · 本机覆盖 '+item.overrides.length+' 个'
  if(item.failedAt)detail+=' · '+when(item.failedAt)+' 失败，沿用上次结果'
  return detail
+}
+function sourceFailureDetail(p){
+ return typeof p.error==='string'&&p.error.startsWith('缺少节点')?p.error:''
 }
 async function commitRuleUpdate(p,label,next,plan){
   // Only an explicitly imported, safe rules-only delta can go live from a
@@ -211,7 +306,7 @@ async function showResourceStatus(){
   const failed=p.failedAt&&p.error
   const kind=p.nodes?'节点 '+p.nodes.length+' 个':'文本规则 '+p.entries.length+' 条'
   items.push(row(p.name||p.tag,hostOf(p.url)+' · '+kind+' · '+(scheduleInterval(p)?'每 '+scheduleInterval(p)/1000+' 秒':'手动更新'),
-   '成功 '+when(p.at)+resourceSummary(p)+(failed?' · '+({fake_dns:'模拟地址',doh_failed:'加密 DNS 重试失败'}[p.error]||'请检查内容和网络'):''),failed))
+   '成功 '+when(p.at)+resourceSummary(p)+(failed?' · '+(sourceFailureDetail(p)||{fake_dns:'模拟地址',doh_failed:'加密 DNS 重试失败'}[p.error]||'请检查内容和网络'):''),failed))
  }
  for(const p of model.modules||[])if(p.url){
   const status=!p.enabled?'已停用':scheduledModule(p)?'每 '+p.period+' 分钟'+(p.live?' · 允许热更新':''):'手动更新'

@@ -4,7 +4,7 @@ process.chdir(__dirname)
 const read = file => fs.readFileSync(file,'utf8')
 const sources = names => names.map(f=>read('src/'+f)).join('\n;\n')
 function styles(name){return read('src/'+name+'.css')}
-const css = ['infin','adaptive','router','tv','terminal','policy','workspace','groups','desktop','services'].map(styles).join('\n').replace('FONT_DATA', fs.readFileSync('assets/manrope.woff2').toString('base64'))
+const css = ['infin','adaptive','router','tv','terminal','policy','workspace','groups','desktop','services','studio','studio-profiles','studio-subs','studio-groups'].map(styles).join('\n').replace('FONT_DATA', fs.readFileSync('assets/manrope.woff2').toString('base64'))
 
 const {mark,styles:designs,atSize,defaultDesign}=require('./src/identity.cjs')
 const asIcon=svg=>'data:image/svg+xml,'+encodeURIComponent(svg)
@@ -20,13 +20,14 @@ for(const design of designs){
 fs.writeFileSync('index.html',read('src/gallery.html').replace('<!--LOGO-->',()=>mark()).replace('<!--BRAND-->',()=>brand))
 const symbols=Object.fromEntries(designs.map(name=>[name,[mark('infinID',false,name),mark('infinID',true,name),asIcon(atSize(16,false,name)),asIcon(atSize(16,true,name))]]))
 const libraries=['js-yaml.min','jsQR','qrcode'].map(f=>read('assets/'+f+'.js')).join('\n;\n')
-const consoleScript='const InfinConsole=(()=>{\n'+sources(['desktop.js','module-editor.js','profile-import.js','resource-sync.js','gateway.js','services.js','lab-archive.js','lab.js','strategy-config.js','route-trace.js','playback-view.js','rule-notices.js','flow-view.js','workspace.js'])+'\n})()'
+const consoleScript='const InfinConsole=(()=>{\n'+sources(['desktop.js','module-editor.js','profile-import.js','resource-sync.js','gateway.js','services.js','lab-archive.js','lab.js','strategy-config.js','route-trace.js','playback-view.js','rule-notices.js','flow-view.js','studio.js','studio-network.js','studio-profiles.js','studio-subs.js','studio-groups.js','workspace.js'])+'\n})()'
 const scripts = libraries+'\n;\n'+sources(['infin.js','devices.js','panels.js','graph.js','terminal.js','router.js','tv.js','policy.js','codec.js','proxy-profile.js','groups.js','surge-rules.js','modules.js','playback.js'])
   .replace("/*LOGO*/''",()=>JSON.stringify(symbols))
   .replace("/*HUB*/''",()=>`brandMark('gateway').replace('<svg ','<svg width="120" height="72" ')`)
   .replace("/*DIALOG*/''",()=>"brandMark('picker')")
 const licenses = ['Manrope','Lucide','js-yaml','jsQR','qrcode'].map(k=>read(`assets/${k}-LICENSE.txt`)).join('\n')
 const html=read('src/index.html').replace('<!--BRAND-->',()=>brand).replace('/*STYLE*/',()=>css)
+  .replace('<div id="app">',()=>read('src/studio-landscape.html')+'<div id="app">')
   .replace('/*ICONS*/{}',()=>read('assets/lucide.json'))
   .replace('/*APP*/',()=>scripts+'\n;\n'+consoleScript+'\n;\n'+read('src/boot.js'))
   .replace('<!--LICENSES-->',()=>`<!--\n${licenses}\n-->`)

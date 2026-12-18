@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -121,6 +122,17 @@ func checkWindows(data []byte, name string) error {
 	if name == "app/infin-console.exe" {
 		return checkTarget(data, "windows-amd64")
 	}
+	if name == "app/infin-tun-service.exe" {
+		// Use the console's own allowlist for the helper that requests elevation.
+		source, err := asset(".", "tunservice_windows.go")
+		if err != nil {
+			return err
+		}
+		pin := regexp.MustCompile(`(?m)^\s*tunServiceHash\s*=\s*"([a-fA-F0-9]{64})"`).FindSubmatch(source)
+		if pin == nil || !strings.EqualFold(string(pin[1]), fmt.Sprintf("%x", sha256.Sum256(data))) {
+			return errors.New("TUN service checksum mismatch")
+		}
+	}
 	// The Windows builder also permits the pinned unmodified upstream core.
 	if name == "app/sing-box.exe" && fmt.Sprintf("%x", sha256.Sum256(data)) != "3b05bed4dcbfcaf2cea3de786486d8bcc0354582b104a31db67c3a7c27ff9b2c" {
 		info, err := buildinfo.Read(bytes.NewReader(data))
@@ -135,7 +147,7 @@ func checkWindows(data []byte, name string) error {
 func windowsDesktop(root, out string) error {
 	var files []entry
 	for _, name := range []string{
-		"infin.exe", "app/infin-console.exe", "app/sing-box.exe", "app/WebView2Loader.dll", "README.txt",
+		"infin.exe", "app/infin-console.exe", "app/infin-tun-service.exe", "app/sing-box.exe", "app/WebView2Loader.dll", "README.txt",
 		"notices/WebView2-LICENSE.txt", "notices/WebView2-NOTICE.txt", "notices/json-LICENSE.txt",
 	} {
 		data, err := asset(root, name)

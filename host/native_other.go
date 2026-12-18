@@ -6,6 +6,8 @@ import "net/http"
 
 type nativeDesktop struct{}
 
+func (s *server) studioSharing() bool { return false }
+
 func (s *server) storedProbeNodes(names []string) ([]map[string]any, error) {
 	return nil, errProbeNodes
 }

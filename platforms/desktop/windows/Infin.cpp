@@ -10,6 +10,7 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <netioapi.h>
+#include "NetworkNotice.hpp"
 
 constexpr wchar_t cls[]=L"infin.native.main";
 constexpr UINT WM_TRAY=WM_APP+4, WM_REOPEN=WM_APP+5, WM_INLINE=WM_APP+6, WM_PATH_CHANGED=WM_APP+7;
@@ -20,8 +21,12 @@ static void WINAPI routeChanged(PVOID context, PMIB_IPFORWARD_ROW2, MIB_NOTIFICA
 static void WINAPI addressChanged(PVOID context, PMIB_UNICASTIPADDRESS_ROW, MIB_NOTIFICATION_TYPE){
     PostMessageW(static_cast<HWND>(context),WM_PATH_CHANGED,0,0);
 }
+static void WINAPI hintChanged(PVOID context,linknotice::Hint){
+    PostMessageW(static_cast<HWND>(context),WM_PATH_CHANGED,0,0);
+}
 const UINT trayCreated=RegisterWindowMessageW(L"TaskbarCreated");
 constexpr UINT AutoLaunch=510,AutoUpdate=511,DoH=512;
+constexpr UINT TraySystem=513,TrayTun=514,TrayCancel=515;
 constexpr wchar_t runKey[]=L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 namespace instance {
@@ -102,7 +107,23 @@ struct Application {
     Worker worker;
     View view;
     InlineView surface;
-    bool inlineReady=false,pollFailed=false;
+    bool inlineReady=false,pollFailed=false,waitingForWindow=false;
+    wstring trayNetwork=L"unknown";
+    bool darkTitle=false;
+    // The caption and buttons stay native. Unsupported attributes leave the
+    // system defaults in place. Keep these colors in step with studio.css.
+    void applyTitleTheme(){
+        HIGHCONTRASTW hc{sizeof(HIGHCONTRASTW)};
+        const bool systemColors=!SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc),&hc,0)
+                                || (hc.dwFlags&HCF_HIGHCONTRASTON);
+        const BOOL dark=darkTitle&&!systemColors;
+        const COLORREF background=systemColors?DWMWA_COLOR_DEFAULT:(dark?RGB(24,27,35):RGB(255,255,255));
+        const COLORREF foreground=systemColors?DWMWA_COLOR_DEFAULT:(dark?RGB(247,248,253):RGB(25,36,59));
+        DwmSetWindowAttribute(hwnd,DWMWA_USE_IMMERSIVE_DARK_MODE,&dark,sizeof(dark));
+        DwmSetWindowAttribute(hwnd,DWMWA_CAPTION_COLOR,&background,sizeof(background));
+        DwmSetWindowAttribute(hwnd,DWMWA_TEXT_COLOR,&foreground,sizeof(foreground));
+        RedrawWindow(hwnd,nullptr,nullptr,RDW_FRAME|RDW_INVALIDATE|RDW_NOCHILDREN);
+    }
     unsigned generation=0;
     wstring revealGroup;
     int wanted=-1,lastVisible=-1,deferred=-1,resumePage=-1;
@@ -120,6 +141,34 @@ struct Application {
     void invalidate(){InvalidateRect(hwnd,nullptr,FALSE);}
     void info(const wstring& msg){MessageBoxW(hwnd,msg.c_str(),L"infin",MB_OK|MB_ICONINFORMATION);}
     bool confirm(const wstring& msg){return MessageBoxW(hwnd,msg.c_str(),L"infin",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;}
+    linknotice::Monitor links;
+    std::deque<wstring> linkLog;
+    linknotice::Event banner;
+    static constexpr const wchar_t* muteKeys[]={L"MuteSwitch",L"MuteNetwork",L"MuteProxy"};
+    void notifyLink(const linknotice::Event& e){
+        if(testing||quitting||e.kind==linknotice::Kind::None)return;
+        SYSTEMTIME t{};GetLocalTime(&t);
+        wchar_t stamp[20];swprintf_s(stamp,L"%02u:%02u:%02u  ",t.wHour,t.wMinute,t.wSecond);
+        auto line=stamp+e.title+L" · "+e.body;
+        linkLog.push_front(line);
+        if(linkLog.size()>10)linkLog.pop_back();
+        if(setting(muteKeys[int(e.kind)-1]))return;
+        banner=e;SetTimer(hwnd,8,6500,nullptr);invalidate();
+        if(onTray){
+            auto balloon=tray;
+            balloon.uFlags=NIF_INFO;
+            balloon.dwInfoFlags=(e.warning?NIIF_WARNING:NIIF_INFO)|NIIF_NOSOUND|NIIF_RESPECT_QUIET_TIME;
+            wcsncpy_s(balloon.szInfoTitle,(L"infin · "+e.title).c_str(),_TRUNCATE);
+            wcsncpy_s(balloon.szInfo,e.body.c_str(),_TRUNCATE);
+            Shell_NotifyIconW(NIM_MODIFY,&balloon);
+        }
+    }
+    void checkLink(){
+        KillTimer(hwnd,7);
+        if(testing||quitting)return;
+        notifyLink(links.observe(linknotice::snapshot(),GetTickCount64()));
+        if(links.waiting())SetTimer(hwnd,7,550,nullptr);
+    }
     void addTray(){
         if(testing)return;
         tray.cbSize=sizeof(tray);tray.hWnd=hwnd;tray.uID=1;
@@ -137,14 +186,33 @@ struct Application {
     void paint(HDC dest){
         RECT r;GetClientRect(hwnd,&r);
         if(r.right<1||r.bottom<1)return;
+        // The full-window controller owns painting and hit testing once attached.
+        if(inlineReady){hits.clear();return;}
+        if(view.editing&&!testing){
+            hits.clear();
+            FillRect(dest,&r,GetSysColorBrush(COLOR_WINDOW));
+            SetBkMode(dest,TRANSPARENT);
+            SetTextColor(dest,GetSysColor(COLOR_WINDOWTEXT));
+            DrawTextW(dest,L"infin  ·  正在打开工作区…",-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+            return;
+        }
         HDC mem=CreateCompatibleDC(dest);
-        const int width=inlineReady?int(paneRect().left):int(r.right);
+        const int width=int(r.right);
         HBITMAP bitmap=CreateCompatibleBitmap(dest,width,r.bottom);
         auto old=SelectObject(mem,bitmap);
         {
             auto scale=zoom();
             Canvas c(mem,int(r.right/scale+.5f),int(r.bottom/scale+.5f),scale,hits,hover,focus);
             drawPanel(c,view,logo);
+            if(banner.kind!=linknotice::Kind::None&&!view.editing&&view.page!=1){
+                int x=navWidth+238, span=c.width-x-193;
+                if(span>170){
+                    auto fg=banner.warning?0x94500b:0x076b59;
+                    c.rect(x,7,span,48,banner.warning?0xfff2df:0xe6f6f1,7);
+                    c.text(banner.title,x+12,10,span-24,20,13,fg,true);
+                    c.text(banner.body,x+12,29,span-24,21,12,fg);
+                }
+            }
         }
         BitBlt(dest,0,0,width,r.bottom,mem,0,0,SRCCOPY);
         SelectObject(mem,old);DeleteObject(bitmap);DeleteDC(mem);
@@ -340,7 +408,7 @@ struct Application {
     }
     RECT paneRect()const{
         RECT r{};GetClientRect(hwnd,&r);
-        r.left=LONG(navWidth*zoom()+.5f);return r;
+        return r;
     }
     void setPage(int page){
         if(!view.editing)offsets[view.page]=view.scroll;
@@ -367,12 +435,15 @@ struct Application {
         ShowWindow(hwnd,IsIconic(hwnd)?SW_RESTORE:SW_SHOW);
         SetForegroundWindow(hwnd);
         if(view.editing)visibility(true);
+        else if(waitingForWindow&&!view.busy){
+            waitingForWindow=false;view.editing=true;request("startup");
+        }
         else if(!view.busy&&(!view.available||view.live))request("refresh");
         timer();
     }
     void clearPane(){
         ++generation;KillTimer(hwnd,2);
-        inlineReady=false;lastVisible=-1;wanted=-1;deferred=-1;
+        inlineReady=false;lastVisible=-1;wanted=-1;deferred=-1;trayNetwork=L"unknown";
         surface.close();events.clear();
         view.editing=false;view.busy=false;revealGroup.clear();
         // The refreshed node, network, profile and process revisions invalidate
@@ -436,6 +507,11 @@ struct Application {
             else if(s==L"sync:retry"||s==L"error")finishSources(true);
             return;
         }
+        if(s==L"theme:dark"||s==L"theme:light"){
+            darkTitle=s==L"theme:dark";
+            applyTitleTheme();
+            return;
+        }
         if(inlineReady&&view.page==11){
             if(s==L"core-install"){activate(Update);return;}
             if(s==L"core-rollback"){activate(Roll);return;}
@@ -456,6 +532,11 @@ struct Application {
             clearPane();setPage(0);request(id==Roll?"rollback":id==Bundled?"bundled":"update");return;
         }
         if(s==L"stay"){deferred=-1;return;}
+        if(s==L"network:system"||s==L"network:tun"||s==L"network:local"||s==L"network:off"||
+           s==L"network:unknown"||s==L"network:busy"||s==L"network:cancel"){
+            trayNetwork=s.substr(8);
+            return;
+        }
         if(s==L"running:1"||s==L"running:0"){
             bool live=s.back()=='1';
             if(live!=view.live){view.live=live;tip();}
@@ -496,7 +577,10 @@ struct Application {
         if(id==Quit){quit();return;}
         if(id==Hide){hide();return;}
         if(id==Import)id=2;
-        if(id==Edit)id=9;
+        if(id==Edit){
+            if(inlineReady){surface.script(L"window.infinProfiles?.()");return;}
+            id=3;
+        }
         if(id==Select)id=1;
         if(id==Backup)id=10;
         if(id==Net)id=7;
@@ -599,20 +683,48 @@ struct Application {
         };
         auto sep=[&](){AppendMenuW(popup,MF_SEPARATOR,0,nullptr);};
         entry(500,(L"打开 "+instance::name).c_str());SetMenuDefaultItem(popup,500,FALSE);
-        entry(Run,view.live?L"停止代理":L"启动代理",false,!view.busy&&(view.live||view.ready||inlineReady));
-        entry(Edit,L"配置文件",false,!view.busy);sep();
+        const auto access=trayNetwork;
+        if(inlineReady){
+            bool switching=access==L"cancel"||access==L"busy";
+            bool available=!view.busy&&!switching&&access!=L"unknown";
+            entry(TraySystem,L"系统代理",access==L"system",available);
+            entry(TrayTun,L"TUN 模式",access==L"tun",available);
+            if(access==L"local")entry(Run,L"关闭本机端口",false,available);
+            if(switching)entry(TrayCancel,access==L"cancel"?L"取消启动":L"正在切换…",false,access==L"cancel");
+        }else entry(Run,view.live?L"停止代理":L"启动代理",false,!view.busy&&(view.live||view.ready));
+        entry(Edit,L"策略配置",false,!view.busy);sep();
         entry(Bundled,L"使用随附内核…",setting(L"NativeBundled"),!view.busy);
         entry(Update,L"安装或更新受管内核…",false,!view.busy);
         entry(Roll,L"回退至上一个受管内核…",false,!view.busy);
         entry(AutoUpdate,L"启动时检查并更新内核",setting(L"NativeUpdates"));
         entry(DoH,L"模拟地址使用订阅 DoH",setting(L"NativeDoh"));
         entry(AutoLaunch,L"登录 Windows 后启动托盘",autoOn);
+        HMENU options=CreatePopupMenu();
+        const wchar_t* categories[]={L"网络切换",L"断网、访问受限与恢复",L"代理波动、故障与恢复"};
+        for(int i=0;i<3;++i)AppendMenuW(options,MF_STRING|(setting(muteKeys[i])?0:MF_CHECKED),520+i,categories[i]);
+        AppendMenuW(options,MF_SEPARATOR,0,nullptr);
+        AppendMenuW(options,MF_STRING|MF_GRAYED,0,L"最近记录 · 仅保留本次运行的 10 条");
+        if(linkLog.empty())AppendMenuW(options,MF_STRING|MF_GRAYED,0,L"暂无网络事件");
+        for(auto& line:linkLog)AppendMenuW(options,MF_STRING|MF_DISABLED,0,line.c_str());
+        AppendMenuW(popup,MF_POPUP,reinterpret_cast<UINT_PTR>(options),L"网络通知");
         sep();entry(Quit,L"停止并退出");
         POINT point;GetCursorPos(&point);SetForegroundWindow(hwnd);
         int id=TrackPopupMenu(popup,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_NONOTIFY,point.x,point.y,0,hwnd,nullptr);
         DestroyMenu(popup);PostMessageW(hwnd,WM_NULL,0,0);
         if(!id)return;
         if(id==500){raise();return;}
+        if(id==TraySystem||id==TrayTun||id==TrayCancel){
+            if(!inlineReady||trayNetwork!=access)return;
+            ShowWindow(hwnd,SW_RESTORE);SetForegroundWindow(hwnd);
+            surface.script(id==TraySystem?L"window.infinTray?.('st-system')":
+                           id==TrayTun?L"window.infinTray?.('st-tun')":L"window.infinTray?.('st-cancel')");
+            return;
+        }
+        if(id>=520&&id<=522){
+            auto key=muteKeys[id-520];
+            if(!setOpt(key,!setting(key)))info(L"无法保存通知设置。");
+            return;
+        }
         if(id==AutoLaunch){
             wstring path=L"\""+root+L"\\infin.exe\" --silent";
             auto status=autoOn?RegDeleteKeyValueW(HKEY_CURRENT_USER,runKey,L"InfinDesktop"):
@@ -628,11 +740,19 @@ struct Application {
     }
     void reply(Reply& r){
         if(quitting)return;
+        if(r.kind=="health"){
+            if(r.result.is_object()){
+                auto status=r.result.value("link","");
+                notifyLink(links.proxy(status,GetTickCount64(),r.result.value("pid",0),r.result.value("generation",0LL)));
+            }
+            return;
+        }
         if(r.kind=="preview-restore"){
             view.busy=false;
             if(view.editing)surface.script(r.problem.empty()?L"window.infinRecovered?.(1)":L"window.infinRecovered?.(-1)");
             return;
         }
+        if(r.kind=="startup"&&r.address.empty()&&view.editing){failPane(r.problem.empty()?L"本机服务暂不可用，请重试。":r.problem);return;}
         if(r.kind=="sync"){backgroundSource(r.address);return;}
         if(r.kind=="surface"){
             if(!r.problem.empty()){failPane(r.problem);return;}
@@ -648,6 +768,7 @@ struct Application {
         try{
             view.update(r);
             if(r.summary.is_object()){
+                if(r.summary.value("crashed",false))notifyLink(links.proxy("crash",GetTickCount64()));
                 refreshAt=r.summary.value("refreshAt",0ll);armSources();
                 if(!view.live)view.needsApply=false;
             }
@@ -707,6 +828,11 @@ LRESULT CALLBACK windowProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
             app.view.filterNodes();app.invalidate();return 0;
         }
         break;
+    case WM_THEMECHANGED:
+    case WM_SETTINGCHANGE:
+    case WM_DWMCOMPOSITIONCHANGED:
+        if(app.hwnd==w)app.applyTitleTheme();
+        break;
     case WM_RESULT:if(auto r=app.worker.take())app.reply(*r);return 0;
     case WM_INLINE:app.inlineMessage();return 0;
     case WM_SHOWWINDOW:app.visibility(wp!=0&&!IsIconic(w));break;
@@ -731,11 +857,16 @@ LRESULT CALLBACK windowProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
         if(wp==SIZE_MINIMIZED){app.visibility(false);app.park();}
         else{app.resizePane();app.visibility(IsWindowVisible(w));app.timer();}
         app.invalidate();return 0;
-    case WM_PATH_CHANGED:app.pathDirty=true;app.checkPath();return 0;
+    case WM_PATH_CHANGED:
+        app.pathDirty=true;app.checkPath();
+        if(!app.testing&&!app.quitting)SetTimer(w,7,400,nullptr);
+        return 0;
     case WM_TIMECHANGE:app.armSources();break;
     case WM_POWERBROADCAST:
-        if(wp==PBT_APMRESUMEAUTOMATIC||wp==PBT_APMRESUMESUSPEND){app.armSources();app.pathDirty=true;app.checkPath();}break;
+        if(wp==PBT_APMRESUMEAUTOMATIC||wp==PBT_APMRESUMESUSPEND){app.armSources();app.pathDirty=true;app.checkPath();SetTimer(w,7,1300,nullptr);}break;
     case WM_TIMER:
+        if(wp==8){KillTimer(w,8);app.banner={};app.invalidate();return 0;}
+        if(wp==7){app.checkLink();return 0;}
         if(wp==5){app.checkSources();return 0;}
         if(wp==6&&app.view.background){app.finishSources(true);return 0;}
         if(wp==4){
@@ -784,7 +915,7 @@ LRESULT CALLBACK windowProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
         return 0;
     case WM_REOPEN:if(!app.quitting)app.raise();return 0;
     case WM_TRAY:
-        if(lp==WM_LBUTTONUP)app.raise();
+        if(lp==WM_LBUTTONUP||lp==NIN_BALLOONUSERCLICK)app.raise();
         if(lp==WM_RBUTTONUP)app.menu();return 0;
     case WM_CLOSE:app.hide();return 0;
     case WM_QUERYENDSESSION:return TRUE;
@@ -820,18 +951,25 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR args,int show){
     int width=std::min(sw, int(box.right-box.left)),height=std::min(sh,int(box.bottom-box.top));
     HWND w=CreateWindowExW(0,cls,L"infin · 概览",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,desktop.left+(sw-width)/2,desktop.top+(sh-height)/2,width,height,nullptr,nullptr,h,nullptr);
     if(!w)return 6;
+    // Use the Windows preference until WebView reports the saved app theme.
+    DWORD light=1,size=sizeof(light);
+    if(RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                    L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size)==ERROR_SUCCESS)
+        app.darkTitle=!light;
+    app.applyTitleTheme();
     HANDLE routeHandle=nullptr,addressHandle=nullptr;
     NotifyRouteChange2(AF_UNSPEC,routeChanged,w,FALSE,&routeHandle);
     NotifyUnicastIpAddressChange(AF_UNSPEC,addressChanged,w,FALSE,&addressHandle);
-    app.addTray();app.worker.start(w);
+    HANDLE hintHandle=app.testing?nullptr:linknotice::subscribe(hintChanged,w);
+    app.addTray();app.checkLink();app.worker.start(w);
     if(!silent||!app.onTray||app.testing){
-        if(!app.testing){ShowWindow(w,show);UpdateWindow(w);}
+        if(!app.testing){app.view.editing=true;ShowWindow(w,show);UpdateWindow(w);}
         app.request(app.testing?"refresh":"startup");
     }else{
         wchar_t local[32768]={};
         if(GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768)&&exists(wstring(local)+L"\\infin\\native\\state.bin"))
             app.request("startup");
-        else app.view.busy=false;
+        else {app.view.busy=false;app.waitingForWindow=true;}
     }
     MSG msg;
     while(GetMessageW(&msg,nullptr,0,0)>0){
@@ -846,6 +984,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR args,int show){
         }
         TranslateMessage(&msg);DispatchMessageW(&msg);
     }
+    if(hintHandle)CancelMibChangeNotify2(hintHandle);
     if(routeHandle)CancelMibChangeNotify2(routeHandle);
     if(addressHandle)CancelMibChangeNotify2(addressHandle);
     if(app.searchFont)DeleteObject(app.searchFont);

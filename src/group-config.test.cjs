@@ -5,6 +5,20 @@ require('./groups.js')
 const {parseConfig,parseBatch,plan,build}=globalThis.InfinGroups
 const tags=['节点A','节点B','香港, 1','JP-10']
 
+test('Global is a policy identifier, separate from the runtime GLOBAL selector',()=>{
+  const groups=parseConfig('Entry = select, GLOBAL, 节点B\nglobal = smart, include-all-proxies=true\nShared = select, include-other-group=gLoBaL',tags)
+  assert.deepEqual(groups.map(g=>g.tag),['Entry','Global','Shared'])
+  assert.equal(groups[0].default,'Global')
+  assert.equal(groups[0].outbounds[0],'Global')
+  assert.deepEqual(groups[2].includes,['Global'])
+  assert.equal(globalThis.InfinGroups.globalTag([{tag:'全局'},...groups]),'Global')
+  assert.throws(()=>parseConfig('Global = select, 节点A\nGLOBAL = select, 节点B',tags),/重复/)
+  assert.throws(()=>parseConfig('Global = select, 节点A',[...tags,'global']),/占用/)
+  for(const name of ['Direct','ＲＥＪＥＣＴ','ＧＬＯＢＡＬ','auto','Match'])
+    assert.throws(()=>parseConfig(name+' = select, 节点A',tags),/占用/)
+  assert.throws(()=>parseConfig('Entry = select, GLOBAL',tags),/不存在/)
+})
+
 test('only Proxy Group sections are read, including forward references and comments',()=>{
   const groups=parseConfig([
     '\ufeff#!MANAGED-CONFIG https://source.invalid/private',

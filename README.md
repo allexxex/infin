@@ -2,13 +2,15 @@
 
 基于 sing-box 的跨平台代理客户端。导入订阅后，可在同一份配置中定义多个策略组和分流规则。Smart 根据实际连接表现为站点选择出口。
 
-**[下载 v0.2.4](https://github.com/allexxex/infin/releases/tag/v0.2.4)** · [安装与使用](TUTORIAL-zh-CN.md) · [新版上手](docs/0.2.4.md) · [验收记录](ACCEPTANCE-zh-CN.md) · [校验清单](https://github.com/allexxex/infin/releases/download/v0.2.4/SHA256SUMS.txt)
+> **最新版 v0.3.5 仅提供 Windows x64 版。** 由于维护精力有限，现阶段优先开发 Windows 版。其他平台暂时保留 [v0.2.4](https://github.com/allexxex/infin/releases/tag/v0.2.4)，本次未更新。
+
+**[下载 Windows 免安装版](https://github.com/allexxex/infin/releases/download/v0.3.5/infin-0.3.5-windows-x64-portable.zip)** · [Windows 安装版](https://github.com/allexxex/infin/releases/download/v0.3.5/infin-0.3.5-windows-x64.msi) · [v0.3.5 发布说明](https://github.com/allexxex/infin/releases/tag/v0.3.5) · [使用指南](docs/0.3.5.md) · [SHA-256](https://github.com/allexxex/infin/releases/download/v0.3.5/SHA256SUMS.txt)
 
 ## 选哪个文件
 
 | 平台 | 下载 | 说明 |
 | --- | --- | --- |
-| Windows x64 | [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-0.2.4-windows-x64-portable.zip) · [MSI](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-0.2.4-windows-x64.msi) | 两种方式任选一种，已含增强内核与桌面客户端。未做商业签名 |
+| Windows x64 | [v0.3.5 免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.5/infin-0.3.5-windows-x64-portable.zip) · [MSI](https://github.com/allexxex/infin/releases/download/v0.3.5/infin-0.3.5-windows-x64.msi) | 两种方式任选其一，含增强内核、桌面客户端和可选 TUN 服务，未签名 |
 | Android 10+ 手机、平板、电视 | [通用 APK](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-android-arm64-v8a-preview.apk) | 预览签名，应用显示 0.2.4-local，尚未用此版真机验收 VPN |
 | Linux 桌面 | [x64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-amd64.tar.gz) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-arm64.tar.gz) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-armv7.tar.gz) | 含控制台与增强内核，详见[桌面指南](platforms/desktop/README.md) |
 | Linux 无桌面 | [CLI 与控制台](docs/Linux-0.2.4.md) | 同时下载对应架构的增强内核 |
@@ -16,13 +18,13 @@
 | macOS 13+ | [双架构构建套件](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-0.2.4-macos-local.tar.gz) | 在 Mac 上编译图形应用，未签名、公证或真机验收 |
 | iPhone、iPad、Apple TV | [SwiftUI 源码](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-apple-0.2.4-source.zip) · [构建说明](platforms/apple/README.md) | 需要 Mac、Xcode 和开发者签名，未提供 IPA |
 
-完整架构和中继工具见 [Release 附件](https://github.com/allexxex/infin/releases/tag/v0.2.4)。下载后请先核对 SHA-256。首次升级前备份配置，勿在公开 Issue 中附上订阅地址、二维码、令牌或运行方案。
+其他平台的架构、安装包和中继工具见 [v0.2.4 发布页](https://github.com/allexxex/infin/releases/tag/v0.2.4)和[安装教程](TUTORIAL-zh-CN.md)。下载后请先核对对应版本的 SHA-256。首次升级前备份配置，勿在公开 Issue 中附上订阅地址、二维码、令牌或运行方案。
 
 ## 第一次使用
 
 1. Windows 用户完整解压免安装包，运行 `infin.exe`。如果有旧版正在代理，先等连接结束再从托盘退出。
-2. 在「订阅管理」导入并核对节点。只导入节点时不会采用外部规则或监听配置。导入带节点和规则的完整文件时，在「订阅管理」选择「导入整份配置」。先核对规则范围和测速设置，再确认。
-3. 在「策略组」检查组成员和路由指向，再从「概览」启动。首次使用可保留系统代理和 TUN 关闭，将测试应用代理设为 `127.0.0.1:2080`，端口以本机设置为准。
+2. 在「订阅」中导入 Clash 或 Shadowrocket 订阅。只提取支持的节点，保留本机规则和 DNS。在「策略组 → 策略配置」管理独立的策略文件。
+3. 在「路由规则」选择出口。也可用 `REGEX(日本|新加坡)` 从节点名匹配的线路中智能选路。检查完成后，在「概览」打开系统代理或 TUN 模式。
 4. 在「连接」查看实际出口。需要从外网访问家中服务时再配置[跨网互联](docs/跨网互联.md)。[HTTPS 调试](docs/HTTPS调试.md)仅用于明确授权的客户端和域名，两项服务默认关闭。
 
 ## Smart 选路

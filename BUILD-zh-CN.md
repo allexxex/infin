@@ -1,12 +1,12 @@
-# infin 0.2.4 Windows 可构建源码
+# infin 0.3.5 Windows 可构建源码
 
-这份快照对应 v0.2.4，包含 C++ 窗口、本机控制器、配置界面、测试及对 sing-box 1.14.9 的修改。上游源码包与本文件的 ZIP 并列。两个归档均可在 [Release 页面](https://github.com/allexxex/infin/releases/tag/v0.2.4)下载。
+这份快照对应 Windows v0.3.5，包含 C++ 窗口、本机控制器、可选 TUN 服务、配置界面、测试及对 sing-box 1.14.9 的修改。可从 [Release 页面](https://github.com/allexxex/infin/releases/tag/v0.3.5)下载 infin 源码 ZIP 和上游归档。
 
 ## 重新构建
 
-1. 在 Windows x64 使用 PowerShell 7、Go 1.26.12、Node.js 24 和 LLVM-MinGW 20261202 UCRT。将工具加入当前进程 PATH。使用不含其他项目的空目录解压本 ZIP，保留相邻的 sing-box-1.14.9-source.tar.gz。
+1. 在 Windows x64 使用 PowerShell 7、Go 1.26.12、Node.js 26 和 LLVM-MinGW 20261202 UCRT。将工具加入当前进程 PATH。解压源码 ZIP，将 sing-box-1.14.9-source.tar.gz 放在源码目录旁。
 2. 在解压目录运行 `./rebuild-windows.ps1 -Archive ../sing-box-1.14.9-source.tar.gz`。首次构建需要 Go 模块依赖和 WebView2、nlohmann/json。依赖版本和校验见 go.sum 及平台构建脚本。产物在 bin/portable。
-3. 启动前可运行 `node --test src/*.test.cjs`。在 host 目录用 `go test ./...` 测试本机服务。部分集成用例需要测试内核和本机合成服务，跳过的用例会在 `go test -v` 中标出。
+3. 启动前可运行 `node check.cjs`、`node --test src/*.test.cjs`、`go -C host test ./...` 和 `go -C platforms/desktop/windows/tunservice test ./...`。部分集成用例需要测试内核和本机合成服务，跳过的用例会在 `go test -v` 中标出。
 
 ## 内核修改
 

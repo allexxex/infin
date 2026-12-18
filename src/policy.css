@@ -10,6 +10,9 @@
 .ipol .ip-key{min-width:0;font-weight:500;overflow-wrap:anywhere}
 .ipol .ip-help{font-weight:400;line-height:1.65;font-size:12px;color:var(--muted)}
 .ipol .ip-key .ip-help{margin-top:3px}
+.ipol .ip-regex:not([hidden]){padding:0 14px 12px;margin:0 0 10px;border-radius:12px;background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.ipol .ip-regex>.ip-help{overflow-wrap:anywhere;margin:0 0 5px}
+.ipol .ip-regex .ip-input{font-family:Consolas,"Microsoft YaHei UI",monospace}
 .ipol .ip-input{border:1px solid var(--line);padding:8px 10px;width:42%;max-width:450px;min-width:0;flex:none;font:inherit;font-size:14px;line-height:1.4;border-radius:6px;outline-offset:2px;background:var(--p);color:var(--ink)}
 .ipol textarea.ip-input{font-family:inherit;resize:vertical}
 .ipol .ip-input::placeholder{color:var(--muted)}

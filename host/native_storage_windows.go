@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -30,7 +29,8 @@ func (b nativeBinding) matches(rec *nativeRecord, p *process) bool {
 }
 
 type nativeDesktop struct {
-	mu        sync.Mutex
+	share     studioShare
+	mu        operationGate
 	file      os.FileInfo
 	summary   result
 	selection nativeSelection

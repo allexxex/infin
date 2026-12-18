@@ -14,7 +14,8 @@ const InfinProxyProfile=(()=>{
   const i=first.indexOf('=')
   return i>0&&i<=121&&first.includes(',')&&protocols.includes(first.slice(i+1).split(',',1)[0].toLowerCase().trim())
  }
- function sections(text){
+ const nodeSection=/^(?:proxy|wireguard .+|keystore)$/
+ function sections(text,subscription=false){
   check(typeof text==='string'&&new TextEncoder().encode(text).length<=4194304,'配置超过 4 MiB')
   const lines=text.replace(/^\uFEFF/,'').split(/\r\n?|\n/)
   const blocks=new Map()
@@ -27,10 +28,11 @@ const InfinProxyProfile=(()=>{
     current=h[1].trim().replace(/\s+/g,' ').toLowerCase()
     check(current&&current.length<=160&&!/[\x00-\x1f]/.test(current),'第 '+(i+1)+' 行 · 段名无效')
     if(!blocks.has(current))blocks.set(current,[])
-    else check(!/^(?:proxy|proxy group|rule|wireguard .+|keystore)$/.test(current),'第 '+(i+1)+' 行 · 重复的配置段')
+    else check(!nodeSection.test(current)&&(subscription||!['proxy group','rule'].includes(current)),'第 '+(i+1)+' 行 · 重复的配置段')
     continue
    }
    if(/^[#;]|^\/\//.test(line))continue
+   if(subscription&&current&&!nodeSection.test(current))continue
    if(!blocks.has(current))blocks.set(current,[])
    blocks.get(current).push({line,n:i+1})
   }
@@ -110,7 +112,7 @@ const InfinProxyProfile=(()=>{
   try{return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(opts.base64),x=>x.charCodeAt(0)))}
   catch{throw Error('内联私钥编码有误')}
  }
- function proxy(line,blocks){
+ function proxy(line,blocks,subscription){
   const [name,right]=pair(line)
   check(name.length<=120&&!/[\x00-\x1f<>&"'\u202a-\u202e\u2066-\u2069]|:\/\//.test(name),'节点名称无效')
   const [raw,...parts]=split(right)
@@ -148,7 +150,39 @@ const InfinProxyProfile=(()=>{
    else if(type==='tuic'||type==='tuic-v5')allowed+=' uuid password congestion-controller udp-relay-mode'
    else allowed+=' password download-bandwidth upload-bandwidth port-hopping salamander-password'
   }
+  const standard=allowed.split(' ')
+  if(subscription){
+   allowed+=' udp tfo'
+   if(allowed.includes(' sni '))allowed+=' peer allowinsecure'
+   if(type==='ss'||type==='shadowsocks')allowed+=' method obfs obfsparam plugin'
+   if(['vmess','vless','trojan'].includes(type))allowed+=' password obfs obfsparam path'
+   if(type==='vmess')allowed+=' method alterid'
+   if(type==='vless')allowed+=' xtls pbk sid'
+   if(type==='tuic')allowed+=' user'
+   if(type==='hy2'||type==='hysteria2')allowed+=' auth upmbps downmbps'
+  }
   const args=params(parts,allowed)
+  const shadowrocket=subscription&&Object.keys(args).some(k=>!standard.includes(k))
+  if(shadowrocket){
+   const alias=(from,to)=>{
+    if(!Object.hasOwn(args,from))return
+    check(!Object.hasOwn(args,to),'参数重复')
+    args[to]=args[from];delete args[from]
+   }
+   alias('udp','udp-relay');alias('peer','sni');alias('allowinsecure','skip-cert-verify')
+   alias('method','encrypt-method');alias('alterid','alter-id')
+   alias('user','uuid');alias('auth','password')
+   alias('upmbps','upload-bandwidth');alias('downmbps','download-bandwidth')
+   if(type==='vmess'||type==='vless'){
+    alias('password','uuid')
+    check(!args.uuid||!args.username,'参数重复')
+   }
+   if(args.tfo!==undefined)args.tfo=bool(args.tfo)
+   if(args.sid||args.pbk){
+    check(args.pbk,'请核对 REALITY 公钥')
+    n.reality={public_key:args.pbk,short_id:args.sid}
+   }
+  }
   check(!Object.hasOwn(n,'username')||args.username===undefined&&args.password===undefined,'请勿重复指定登录信息')
   for(const [k,value] of Object.entries(args))if(!['underlying-proxy','test-url','test-timeout'].includes(k))n[k]=value
   if(args.headers){
@@ -194,24 +228,32 @@ const InfinProxyProfile=(()=>{
   }else check(!args['ws-path']&&!args['ws-headers'],'使用 ws-path 或 ws-headers 时请指定 ws=true')
   if(useGRPC){n.network='grpc';n.serviceName=args['grpc-service-name']}
   else check(!args['grpc-service-name'],'使用 grpc-service-name 时请指定 grpc=true')
-  return [name,n,args['underlying-proxy']]
+  if(shadowrocket&&['vmess','vless','trojan','ss','shadowsocks'].includes(type)){
+   check(!args.plugin||args.plugin==='none','不支持的插件选项')
+   const {obfs,obfsparam:obfsParam,path,xtls}=args
+   InfinCodec.rocketOptions(n,{obfs,obfsParam,path,xtls})
+  }
+  return [name,n,args['underlying-proxy'],shadowrocket]
  }
  // Dependency names are data, never addresses. Validate the full graph after
  // forward references and the reserved PROXY alias have been resolved.
  function withDetour(node,detour){
   if(detour===undefined)return node
+  detour=globalThis.InfinGroups?.configTag(detour)??detour
   check(node.type!=='wireguard'&&typeof detour==='string'&&detour.length>0&&detour.length<=120&&detour.trim()===detour&&
    !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]|:\/\//.test(detour)&&!['DIRECT','REJECT','AUTO','GLOBAL','MATCH','BLOCK'].includes(detour),'underlying-proxy 需要有效的前置节点或组名')
   check(detour!==node.tag,'underlying-proxy 存在循环引用')
   return {...node,detour}
  }
- function decode(text){
-  const blocks=sections(text),rows=blocks.get('proxy')||(![...blocks.keys()].some(k=>k)?blocks.get(''):null)
+ function decode(text,subscription=false){
+  const blocks=sections(text,subscription),rows=blocks.get('proxy')||(![...blocks.keys()].some(k=>k)?blocks.get(''):null)
   check(rows?.length&&rows.length<=5000,'请提供 1 至 5000 个节点')
   const outbounds=[],names=new Set(),warnings=new Set()
+  let format='Surge 节点'
   for(const {line,n} of rows){
    try{
-    const [name,data,detour]=proxy(line,blocks)
+    const [name,data,detour,shadowrocket]=proxy(line,blocks,subscription)
+    if(shadowrocket)format='Shadowrocket'
     const r=InfinCodec.parse(JSON.stringify(data))
     check(r.outbounds.length===1&&!r.skipped,'节点参数无效，请核对协议、端口、密钥和传输选项')
     const node=r.outbounds[0]
@@ -221,7 +263,9 @@ const InfinProxyProfile=(()=>{
     for(const warn of r.warnings)warnings.add(warn)
    }catch(e){throw Error('第 '+n+' 行 · '+e.message)}
   }
-  return {outbounds,warnings:[...warnings],format:'Surge 节点',skipped:0}
+  const nodesOnly=subscription&&[...blocks.keys()].some(k=>k&&k!=='proxy')
+  if(nodesOnly)warnings.add('仅提取独立节点，不载入原配置的入站、DNS、路由和策略组。')
+  return {outbounds,warnings:[...warnings],format,skipped:0,...(nodesOnly?{nodesOnly}: {})}
  }
  return {sections,decode,recognize,split,pair,withDetour}
 })()

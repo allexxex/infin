@@ -270,16 +270,47 @@ function profileSections(text){
  if(sections&&lines.slice(0,lines.findIndex(s=>s.trimStart().startsWith('['))).some(s=>/^[^#;=\r\n]+=\s*(smart|select)\s*,/i.test(s)))issue('请在策略组定义前加上 [Proxy Group]。')
  return sections?clean.join('\n').trimEnd():text
 }
+// The rule editor stages its generated Smart groups together with the edited
+// rule. A failed preview, a collision or a bad filter never edits the live graph.
+function editedRuleModel(state,policy){
+ const batch={merged:state.groups.slice(),added:[]}
+ const tags=list(state).map(r=>r.tag)
+ const names=new Set([...tags,...state.groups.map(g=>g.tag)])
+ const resolve=InfinGroups.regexTargets(batch,tags)
+ function target(name){
+  if(names.has(name)||!/^REGEX\(.*\)$/i.test(name))return name
+  return resolve(name.slice(6,-1))
+ }
+ const rules=policy.rules.map(r=>{
+  const name=target(r.target)
+  return name===r.target?r:{...r,target:name}
+ })
+ const final=target(policy.final)
+ const used=new Set([final,...rules.map(r=>r.target),state.picked,state.studioGlobal?.picked,state.studioRules?.picked])
+ for(const g of batch.merged){
+  for(const t of g.outbounds)used.add(t)
+  for(const t of g.includes||[])used.add(t)
+  used.add(g.underlyingProxy)
+ }
+ for(const p of state.profiles)for(const n of p.nodes)used.add(n.detour)
+ const groups=batch.merged.filter(g=>!g.ruleRegex||g.type!=='smart'||used.has(g.tag)||state.modules?.length)
+ const candidate={...state,groups,policy:{...policy,rules,final}}
+ if(batch.added.length||groups.length!==state.groups.length){
+  currentModel(candidate)
+  selectionPlan(candidate)
+ }
+ return candidate
+}
 function groupBatch(text){
  const nodes=list(),tags=nodes.map(n=>n.tag)
  if(!tags.length)issue('请先导入并启用要使用的节点。')
  const source=profileSections(text)
  const rulesOnly=/^\[Rule\]$/m.test(source)&&!/^\[Proxy Group\]$/m.test(source)
  try{
-  const batch=rulesOnly?{added:[],merged:model.groups,alias:''}:
+  const batch=rulesOnly?{added:[],merged:model.groups.slice(),alias:''}:
    InfinGroups.parseBatch(source,tags,model.groups,{replaceExisting:true,allowDirect:true,scheduled:true,surgeSmart:true})
   const {added,merged,alias}=batch
-  const route=InfinSurgeRules.parse(source,alias,[...tags,...merged.map(g=>g.tag)])
+  const route=InfinSurgeRules.parse(source,alias,[...tags,...merged.map(g=>g.tag)],{resolveRegex:InfinGroups.regexTargets(batch,tags)})
   const replaced=added.filter(g=>model.groups.some(old=>old.tag===g.tag)).map(g=>g.tag)
   const resolved=InfinGroups.build(merged,tags,nodes.map(n=>n.node))
   const result={added,merged,route,replaced,notes:batch.notes||[],resolved:added.map(g=>resolved.find(r=>r.tag===g.tag))}
@@ -370,10 +401,10 @@ function smartProbeSummary(settings){
 function smartProbeDetails(settings){
  return '<pre class="w-source">'+esc(smartProbeSummary(settings))+'</pre>'
 }
-function importModel(batch,choice='',keep=false,localFirst=false,skipSchedule=false,withDNS=false,withSmartProbe=false){
+function importModel(batch,choice='',keep=false,localFirst=false,skipSchedule=false,withDNS=false,withSmartProbe=false,base=model){
  const {added,merged,route}=batch
  if(choice&&!added.some(g=>g.tag===choice))issue('请选择有效的策略组。')
- const next={...model,groups:merged,...(batch.profiles?{profiles:batch.profiles}:{}),policy:{...model.policy,...(batch.sets?{ruleSets:batch.sets}:{})}}
+ const next={...base,groups:merged,...(batch.profiles?{profiles:batch.profiles}:{}),policy:{...base.policy,...(batch.sets?{ruleSets:batch.sets}:{})}}
  if(withDNS&&batch.dnsProfile?.text)next.policy.dnsProfile=batch.dnsProfile.text
  if(withSmartProbe&&batch.smartProbe){
   next.smartProbe={...batch.smartProbe}
@@ -388,11 +419,11 @@ function importModel(batch,choice='',keep=false,localFirst=false,skipSchedule=fa
  if(route.present){
   // A complete rule table follows file order. Local rules can optionally
   // follow it. Reimport replaces previously imported rows, never stacks them.
-  const tail=keep?model.policy.rules.filter(r=>r.origin!=='surge'):[]
+  const tail=keep?base.policy.rules.filter(r=>r.origin!=='surge'):[]
   next.mode=0
   const held=new Set(tail.map(r=>r.overridesRule).filter(Boolean))
   const fresh=route.rules.filter(r=>!held.size||!held.has(InfinPolicy.ruleIdentity(r))).map(r=>({...r,origin:'surge'}))
-  next.policy={...next.policy,final:route.final||model.policy.final,finalNotice:route.final?route.finalNotice:model.policy.finalNotice,dnsFailed:route.final?route.dnsFailed===true:model.policy.dnsFailed===true,rules:localFirst?tail.concat(fresh):fresh.concat(tail)}
+  next.policy={...next.policy,final:route.final||base.policy.final,finalNotice:route.final?route.finalNotice:base.policy.finalNotice,dnsFailed:route.final?route.dnsFailed===true:base.policy.dnsFailed===true,rules:localFirst?tail.concat(fresh):fresh.concat(tail)}
  }
  selectionPlan(next)
  currentModel(next)

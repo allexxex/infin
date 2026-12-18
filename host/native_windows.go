@@ -297,7 +297,7 @@ func nativeSmartEngine(p *process, summary result) *engine {
 // Match the workspace's minute-based subscription refresh setting. Older
 // profiles may store the interval as text instead of a JSON number.
 func nativeScheduled(row map[string]any) bool {
-	if url, _ := row["url"].(string); row["enabled"] != true || url == "" {
+	if url, _ := row["url"].(string); row["enabled"] != true || row["sourceEdited"] == true || url == "" {
 		return false
 	}
 	var minutes float64
@@ -564,6 +564,9 @@ func (s *server) nativeSummary(ctx context.Context, path string) (result, error)
 	s.serviceState(out)
 	out["managed"], out["enhanced"], out["updateInfo"] = c.managed, c.enhanced, c.updateInfo
 	out["network"] = observeNetwork().Key
+	c.mu.Lock()
+	out["crashed"] = c.crashed
+	c.mu.Unlock()
 	out["version"], out["available"], out["running"] = c.version, c.version != "", p != nil
 	if p == nil {
 		return out, nil
@@ -714,7 +717,21 @@ func (s *server) nativeAppliedPID(ctx context.Context, rec *nativeRecord) int {
 	return p.cmd.Process.Pid
 }
 
+func (s *server) studioSharing() bool { return s.native.share.running(s.core) }
+
 func (s *server) serveNative(w http.ResponseWriter, r *http.Request, action string) {
+	if action == "GET /api/desktop/tun-service" || action == "POST /api/desktop/tun-service" {
+		s.serveTunService(w, r)
+		return
+	}
+	if action == "GET /api/desktop/share" || action == "POST /api/desktop/share" {
+		s.serveStudioShare(w, r)
+		return
+	}
+	if action == "GET /api/desktop/health" {
+		reply(w, 200, s.core.linkStatus())
+		return
+	}
 	path, err := nativePath()
 	if err != nil {
 		fail(w, 500, err.Error())
@@ -725,6 +742,7 @@ func (s *server) serveNative(w http.ResponseWriter, r *http.Request, action stri
 		LivePID int
 	}
 	var live struct {
+		OperationID                json.RawMessage
 		StartStopped               bool
 		HotOnly                    bool
 		Record                     json.RawMessage
@@ -749,6 +767,14 @@ func (s *server) serveNative(w http.ResponseWriter, r *http.Request, action stri
 			fail(w, 400, "需要完整桌面配置和有效的运行中内核进程编号")
 			return
 		}
+		if len(live.OperationID) != 0 {
+			var finish func()
+			r, finish = s.beginStart(w, r, live.OperationID)
+			if r == nil {
+				return
+			}
+			defer finish()
+		}
 	case "POST /api/desktop/action":
 		if !decode(w, r, &request) {
 			return
@@ -758,11 +784,11 @@ func (s *server) serveNative(w http.ResponseWriter, r *http.Request, action stri
 		fail(w, 404, "接口不存在")
 		return
 	}
-	s.native.mu.Lock()
-	defer s.native.mu.Unlock()
-	if r.Context().Err() != nil {
+	if !s.native.mu.lock(r.Context()) {
+		fail(w, 422, errStartCancelled.Error())
 		return
 	}
+	defer s.native.mu.Unlock()
 	response := result{"ok": true}
 	switch action {
 	case "GET /api/desktop/summary":

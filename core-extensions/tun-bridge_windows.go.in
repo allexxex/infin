@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package tun
+
+import (
+	"bufio"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"os"
+	"sync"
+	"time"
+	"unsafe"
+
+	"github.com/sagernet/sing-tun"
+	"golang.org/x/sys/windows"
+)
+
+const (
+	infinTunPipe = "\\\\.\\pipe\\infin-tun-v1"
+	infinTunName = "infin-tun"
+	// FILE_GENERIC_WRITE includes FILE_CREATE_PIPE_INSTANCE. The client
+	// needs data access only, plus attributes for Go's overlapped polling.
+	infinTunAccess = windows.FILE_READ_DATA | windows.FILE_WRITE_DATA | windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE
+)
+
+func infinTunDefaultName() string {
+	if os.Getenv("INFIN_TUN_SERVICE") == "1" {
+		return infinTunName
+	}
+	return tun.CalculateInterfaceName("")
+}
+
+func infinOpenTun(options *tun.Options, stack string) (tun.Tun, error) {
+	if os.Getenv("INFIN_TUN_SERVICE") != "1" {
+		return tun.New(*options)
+	}
+	request, err := infinTunRequest(options, stack)
+	if err != nil {
+		return nil, err
+	}
+	pipe, err := infinDialTunPipe()
+	if err != nil {
+		return nil, err
+	}
+	bridge, err := infinAttachTun(pipe, request, func() {
+		// The Windows stack silently ends its receive loop on a failed read.
+		// Don't leave a working controller and a misleading active TUN state
+		// when the service or the packet channel has unexpectedly disappeared.
+		fmt.Fprintln(os.Stderr, "infin: TUN service disconnected")
+		os.Exit(1)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if options.InterfaceMonitor != nil {
+		options.InterfaceMonitor.RegisterMyInterface(infinTunName)
+	}
+	return bridge, nil
+}
+
+func infinTunRequest(o *tun.Options, stack string) ([8]byte, error) {
+	var req [8]byte
+	if o.StrictRoute {
+		return req, errors.New("infin TUN service does not support strict_route")
+	}
+	if stack != "system" || o.Name != infinTunName || !o.AutoRoute || o.MTU < 1280 || o.MTU > 9000 ||
+		len(o.Inet4Address) != 1 || o.Inet4Address[0] != netip.MustParsePrefix("172.19.0.1/30") ||
+		len(o.Inet6Address) > 1 || len(o.Inet6Address) == 1 && o.Inet6Address[0] != netip.MustParsePrefix("fdfe:dcba:9876::1/126") ||
+		len(o.DNSAddress) > 0 || len(o.Inet4RouteAddress)+len(o.Inet6RouteAddress)+len(o.Inet4RouteExcludeAddress)+len(o.Inet6RouteExcludeAddress) > 0 ||
+		len(o.IncludeInterface)+len(o.ExcludeInterface)+len(o.Inet4LoopbackAddress)+len(o.Inet6LoopbackAddress) > 0 ||
+		len(o.IncludeUID)+len(o.ExcludeUID)+len(o.IncludeAndroidUser)+len(o.IncludePackage)+len(o.ExcludePackage)+len(o.IncludeMACAddress)+len(o.ExcludeMACAddress) > 0 {
+		return req, errors.New("unsupported infin TUN service interface options")
+	}
+	copy(req[:], "IFT1")
+	binary.BigEndian.PutUint16(req[4:6], uint16(o.MTU))
+	if len(o.Inet6Address) > 0 {
+		req[6] |= 1
+	}
+	switch o.DNSModeOrDefault() {
+	case tun.DNSModeDisabled:
+	case tun.DNSModeHijack:
+		req[6] |= 2
+	default:
+		return req, errors.New("unsupported infin TUN service DNS mode")
+	}
+	return req, nil
+}
+
+func infinTunServicePID() (uint32, error) {
+	manager, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return 0, err
+	}
+	defer windows.CloseServiceHandle(manager)
+	name, err := windows.UTF16PtrFromString("InfinTun")
+	if err != nil {
+		return 0, err
+	}
+	service, err := windows.OpenService(manager, name, windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return 0, err
+	}
+	defer windows.CloseServiceHandle(service)
+	var status windows.SERVICE_STATUS_PROCESS
+	var needed uint32
+	if err = windows.QueryServiceStatusEx(service, windows.SC_STATUS_PROCESS_INFO, (*byte)(unsafe.Pointer(&status)), uint32(unsafe.Sizeof(status)), &needed); err != nil {
+		return 0, err
+	}
+	if status.CurrentState != windows.SERVICE_RUNNING || status.ServiceType != windows.SERVICE_WIN32_OWN_PROCESS || status.ProcessId == 0 {
+		return 0, errors.New("infin TUN service is not running")
+	}
+	return status.ProcessId, nil
+}
+
+func infinDialTunPipe() (*infinPipe, error) {
+	until := time.Now().Add(4 * time.Second)
+	for {
+		file, err := infinOpenPipe(infinTunPipe, infinTunServicePID)
+		if err == nil || !time.Now().Before(until) || (!errors.Is(err, windows.ERROR_PIPE_BUSY) && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND)) {
+			return file, err
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
+}
+
+func infinOpenPipe(path string, expectedPID func() (uint32, error)) (*infinPipe, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	// A nil SECURITY_ATTRIBUTES gives a non-inheritable handle. Limit a
+	// server to identifying the caller even if another program got there first.
+	const flags = windows.FILE_FLAG_OVERLAPPED | windows.SECURITY_SQOS_PRESENT | windows.SECURITY_IDENTIFICATION
+	h, err := windows.CreateFile(name, infinTunAccess, 0, nil, windows.OPEN_EXISTING, flags, 0)
+	if err != nil {
+		return nil, err
+	}
+	var peer uint32
+	if err = windows.GetNamedPipeServerProcessId(h, &peer); err != nil {
+		windows.CloseHandle(h)
+		return nil, err
+	}
+	pid, err := expectedPID()
+	if err != nil || pid == 0 || pid != peer {
+		windows.CloseHandle(h)
+		if err != nil {
+			return nil, err
+		}
+		return nil, errors.New("infin TUN pipe server identity mismatch")
+	}
+	// Go 1.26 detects the handle's overlapped mode and attaches netpoll.
+	// The first finite handshake deadline also checks that polling works.
+	return newInfinPipe(h, path)
+}
+
+type infinTunStream interface {
+	io.ReadWriteCloser
+	SetDeadline(time.Time) error
+	SetWriteDeadline(time.Time) error
+}
+
+type infinTunBridge struct {
+	pipe                 infinTunStream
+	reader               *bufio.Reader
+	ready, done          chan struct{}
+	lost                 func()
+	startOnce, closeOnce sync.Once
+	startErr             error
+	readMu, writeMu      sync.Mutex
+	receive              [65535]byte
+	send                 [2 + 65535]byte
+}
+
+var _ tun.WinTun = (*infinTunBridge)(nil)
+
+func infinAttachTun(pipe infinTunStream, request [8]byte, lost func()) (*infinTunBridge, error) {
+	b := &infinTunBridge{pipe: pipe, reader: bufio.NewReaderSize(pipe, 32768), ready: make(chan struct{}), done: make(chan struct{}), lost: lost}
+	if err := b.handshake(request[:]); err != nil {
+		b.Close()
+		return nil, err
+	}
+	return b, nil
+}
+
+func (b *infinTunBridge) handshake(request []byte) error {
+	if err := b.pipe.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		return err
+	}
+	if n, err := b.pipe.Write(request); err != nil {
+		return err
+	} else if n != len(request) {
+		return io.ErrShortWrite
+	}
+	status, err := b.reader.ReadByte()
+	if err != nil {
+		return err
+	}
+	if status != 0 {
+		return fmt.Errorf("infin TUN service rejected request (%d)", status)
+	}
+	return b.pipe.SetDeadline(time.Time{})
+}
+
+func (b *infinTunBridge) Name() (string, error) { return infinTunName, nil }
+
+func (b *infinTunBridge) UpdateRouteOptions(tun.Options) error {
+	return errors.New("infin TUN service requires restart to change routes")
+}
+
+func (b *infinTunBridge) Start() error {
+	b.startOnce.Do(func() {
+		// sing-box starts its stack (and receive goroutine) before Start.
+		// Only this handshake can read or write the pipe until the ACK.
+		b.startErr = b.handshake([]byte{'S'})
+		if b.startErr != nil {
+			b.Close()
+			return
+		}
+		close(b.ready)
+	})
+	return b.startErr
+}
+
+func (b *infinTunBridge) wait() error {
+	select {
+	case <-b.done:
+		return os.ErrClosed
+	case <-b.ready:
+		return nil
+	}
+}
+
+func (b *infinTunBridge) close(unexpected bool) {
+	b.closeOnce.Do(func() {
+		close(b.done)
+		b.pipe.Close()
+		if unexpected {
+			b.lost()
+		}
+	})
+}
+
+func (b *infinTunBridge) Close() error {
+	b.close(false)
+	return nil
+}
+
+func (b *infinTunBridge) ReadPacket() ([]byte, func(), error) {
+	if err := b.wait(); err != nil {
+		return nil, nil, err
+	}
+	b.readMu.Lock()
+	var header [2]byte
+	_, err := io.ReadFull(b.reader, header[:])
+	n := binary.BigEndian.Uint16(header[:])
+	if err == nil {
+		if n == 0 {
+			err = errors.New("empty TUN frame")
+		} else {
+			_, err = io.ReadFull(b.reader, b.receive[:n])
+		}
+	}
+	if err != nil {
+		b.readMu.Unlock()
+		b.close(true)
+		return nil, nil, err
+	}
+	// The system stack releases the packet after processing or writeback.
+	return b.receive[:n:n], b.readMu.Unlock, nil
+}
+
+func (b *infinTunBridge) Read(p []byte) (int, error) {
+	frame, release, err := b.ReadPacket()
+	if err != nil {
+		return 0, err
+	}
+	defer release()
+	if len(p) < len(frame) {
+		return 0, io.ErrShortBuffer
+	}
+	return copy(p, frame), nil
+}
+
+func (b *infinTunBridge) Write(p []byte) (int, error) {
+	if len(p) == 0 || len(p) > 65535 {
+		return 0, errors.New("invalid TUN packet size")
+	}
+	if err := b.wait(); err != nil {
+		return 0, err
+	}
+	// TCP writeback and UDP responses may arrive concurrently. Keep each
+	// length and packet together, and bound writes to a stalled peer.
+	b.writeMu.Lock()
+	defer b.writeMu.Unlock()
+	binary.BigEndian.PutUint16(b.send[:2], uint16(len(p)))
+	copy(b.send[2:], p)
+	err := b.pipe.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	if err == nil {
+		var n int
+		n, err = b.pipe.Write(b.send[:2+len(p)])
+		if err == nil && n != 2+len(p) {
+			err = io.ErrShortWrite
+		}
+	}
+	if err != nil {
+		b.close(true)
+		return 0, err
+	}
+	return len(p), nil
+}

@@ -34,9 +34,16 @@ function Get-CheckedBuildInput([string]$path,[string]$digest,[string]$uri) {
         throw "Missing or incorrect build input: $path"
     }
 }
-$pinnedCore = if ($EnhancedCore) { '038DD9D703E1EA9E899EA8E83BE9E6DF68113C7548A54DAEC1CC72779E86E268' }
+$pinnedCore = if ($EnhancedCore) { 'A218F85B1BD0532CA62F0B403E04345E8A9FA17359FE277DC02C475712D773E9' }
               else { '3B05BED4DCBFCAF2CEA3DE786486D8BCC0354582B104A31DB67C3A7C27FF9B2C' }
 Get-CheckedBuildInput $CorePath $pinnedCore ''
+# Build only. The user's explicit action inside infin starts the UAC flow.
+$service = "$application/infin-tun-service.exe"
+$pin = [regex]::Match((Get-Content -Raw -LiteralPath "$root/host/tunservice_windows.go"),'tunServiceHash\s*=\s*"([a-fA-F0-9]{64})"')
+if (!$pin.Success) { throw 'Missing TUN service image digest' }
+& go -C "$PSScriptRoot/tunservice" build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w -H=windowsgui -buildid=' -o $service .
+if ($LASTEXITCODE) { throw 'TUN service build failed' }
+Get-CheckedBuildInput $service $pin.Groups[1].Value ''
 Get-CheckedBuildInput "$DependencyDir/json.hpp" 'AAF127C04CB31C406E5B04A63F1AE89369FCCDE6D8FA7CDDA1ED4F32DFC5DE63' 'https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp'
 Get-CheckedBuildInput "$DependencyDir/LICENSE.MIT" '46A65CFFD1EA955132D95A8DD921640714A8D6B537D2E4E482D31145AE95B603' 'https://raw.githubusercontent.com/nlohmann/json/v3.12.0/LICENSE.MIT'
 $wv = '1.0.4370.26'
@@ -59,7 +66,7 @@ Push-Location $PSScriptRoot
 try {
     & $rc -I "$DependencyDir" -i app.rc -o "$DependencyDir/brand.o"
     if ($LASTEXITCODE) { throw 'resource build failed' }
-    & $cc -std=c++20 -fms-extensions "-I$sdk" "-I$DependencyDir" -O2 -static -s -municode -mwindows Infin.cpp InlineView.cpp "$DependencyDir/brand.o" -o $exe -lgdiplus -lwinhttp -lshell32 -ladvapi32 -lgdi32 -luser32 -lole32 -lcomdlg32 -luuid -lversion -liphlpapi
+    & $cc -std=c++20 -fms-extensions "-I$sdk" "-I$DependencyDir" -O2 -static -s -municode -mwindows Infin.cpp InlineView.cpp "$DependencyDir/brand.o" -o $exe -lgdiplus -lwinhttp -lshell32 -ladvapi32 -lgdi32 -luser32 -lole32 -lcomdlg32 -luuid -lversion -liphlpapi -ldwmapi
     if ($LASTEXITCODE) { throw 'native build failed' }
 } finally { Pop-Location }
 Copy-Item -LiteralPath $CorePath -Destination "$application/sing-box.exe" -Force

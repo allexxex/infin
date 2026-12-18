@@ -114,7 +114,11 @@ function deskInitialTab(){
 // gets navigation and running-state messages, never a copy of form values.
 const pane={tab:-1,pages:new Map(),running:null,visible:true,pending:0,ready:false,leaving:false}
 const deskPost=message=>window.chrome?.webview?.postMessage(message)
-const deskScheduled=p=>p.enabled&&p.url&&p.period>=1
+// Both the saved preference and the first-run system default are resolved by the renderer.
+function deskTitleTheme(){
+ if(inlineWindows&&!backgroundRefresh)deskPost(isNight()?'theme:dark':'theme:light')
+}
+const deskScheduled=p=>p.enabled&&!p.sourceEdited&&p.url&&p.period>=1
 function deskReportRunning(){
  if(connected&&pane.running!==stat.running){
   pane.running=stat.running
@@ -135,6 +139,7 @@ function deskFields(){
   field=>field.type==='checkbox'?field.checked:field.value)):''
 }
 function deskDraft(){
+ if(typeof studioProfilesDirty==='function'&&studioProfilesDirty())return true
  return !!$('.ig-editor:not(:empty),.ip-editor:not(:empty),.ip-set-editor:not(:empty)')||
   (pane.ready&&pane.fields!==deskFields())
 }
@@ -166,23 +171,30 @@ function deskDiscard(message,label,proceed){
  const form=openDialog('尚有未保存的更改',note(message),()=>{discard=true},label)
  form.closest('dialog').addEventListener('close',()=>discard?proceed():deskStay(),{once:true})
 }
-function deskBlocked(){
+function deskBlocked(navigation=false){
  if($('dialog[open]')){deskStay();return true}
- if(busy||pane.pending||pane.leaving){deskStay('正在处理，请稍后重试。');return true}
+ const viewing=navigation&&typeof studioJob!=='undefined'&&studioJob
+ if((busy&&!viewing)||pane.pending||pane.leaving){deskStay('正在处理，请稍后重试。');return true}
  return false
 }
 function deskNavigate(next,rail=true,groupTag){
+ const full=typeof studioEnabled==='function'&&studioEnabled()
+ if(full&&next===1)next=3
  if(!Number.isInteger(next)||next<0||next>=names.length||!pane.ready)return deskStay()
- if(deskBlocked())return
+ if(deskBlocked(full))return
  const go=()=>{
   // Moving to a fast page can dispose of the pane. Stay embedded whenever
   // background work or mutable state still needs the JS context.
-  if(rail&&!stat.lab&&!stat.gateway&&!stat.httpsDebug&&!stat.mesh&&!activeProbe&&[0,1,4,8].includes(next)&&connected&&deskReady()&&deskCanClose()&&
+  if(!full&&rail&&!stat.lab&&!stat.gateway&&!stat.httpsDebug&&!stat.mesh&&!activeProbe&&[0,1,4,8].includes(next)&&connected&&deskReady()&&deskCanClose()&&
     !dirty&&!vaultBlob&&!refreshing.size&&!scheduleActive){
    deskPost('native:'+next)
    return
   }
-  if(next===tab){deskPost('tab:'+tab);return}
+  if(next===tab){
+   if(full&&tab===3&&studioProfilesOpen()){studioProfilesLeave();render()}
+   deskPost('tab:'+tab);return
+  }
+  if(full&&tab===3)studioProfilesLeave()
   tab=next
   render()
   if(groupTag)revealPolicyGroup(groupTag)
@@ -207,6 +219,14 @@ function deskLeave(reason){
 }
 async function deskAction(code){
  if(pane.leaving)return
+ const studio=typeof studioEnabled==='function'&&studioEnabled()
+ if(studio&&studioIsNetworkAction(code)){
+  try{await studioNetworkAction(code)}catch(e){say(problem(e))}
+  return
+ }
+ if(studio&&studioJob&&!code.startsWith('goto:')&&code!=='theme'){
+  say('网络正在切换，稍后可继续编辑。');return
+ }
  if(inlineWindows&&tab===11&&!deskBlocked()){
   if(code==='preview-restore'&&stat.versions?.previous&&!recoveryPending&&!previousStaged){
    recoveryPending=true;render();deskPost('preview-restore');return
@@ -229,6 +249,11 @@ async function deskAction(code){
 }
 function deskBridge(){
  window.infinSwitch=deskNavigate
+ window.infinProfiles=()=>{
+  if(!pane.ready||deskBlocked()||deskDraft()||vaultBlob&&!lockKey)return
+  if(tab!==3)deskNavigate(3,false)
+  if(tab===3&&!studioProfilesOpen())deskAction('sp-list')
+ }
  window.infinRevealGroup=tag=>{
   if(inlineWindows)revealPolicyGroup(tag)
  }
@@ -243,7 +268,9 @@ function deskBridge(){
   if(pane.ready&&pane.visible)poll()
  }
  window.infinTray=action=>{
-  if(!pane.ready||!['start','stop'].includes(action)||deskBlocked())return
+  if(!pane.ready)return
+  if(action==='st-cancel'&&studioEnabled())return deskAction(action)
+  if(!['start','stop','st-system','st-tun'].includes(action)||deskBlocked())return
   deskAction(action)
  }
  window.addEventListener('keydown',e=>{
@@ -253,7 +280,7 @@ function deskBridge(){
   e.preventDefault()
   if(e.repeat)return
   if(key==='q')deskPost('quit')
-  else deskNavigate(key==='o'?2:Number(key)-1)
+  else deskNavigate(key==='o'?2:typeof studioEnabled==='function'&&studioEnabled()?[0,3,2,4,5][Number(key)-1]:Number(key)-1)
  })
 }
 // Private app profile. Password mode atomically replaces both ciphertext and
@@ -442,6 +469,7 @@ function deskSync(){
  update('#desk-state',deskStatus())
  update('#desk-power',deskPower())
  if(inlineWindows)deskReportRunning()
+ if(typeof studioEnabled==='function'&&studioEnabled())studioSync()
 }
 function deskLink(act,title,icon,value){
  return `<button class="desk-row" data-act="${act}">${i(icon,17)}<span>${title}</span><strong title="${esc(value)}">${esc(value)}</strong>${i('chevron-right',14)}</button>`
