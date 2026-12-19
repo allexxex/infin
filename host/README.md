@@ -2,6 +2,8 @@
 
 可执行程序名为 `infin-console`。它在本机提供网页，按需调用已安装的 sing-box，通过仅在回环地址监听的控制通道读取连接、查询代理、测试延迟、选择节点和关闭连接。启动控制台本身不会自动开启代理。
 
+> [Windows 客户端](../docs/Windows.md)已经内置控制器和增强内核。下文针对单独启动的控制台。`--auto-update` 只管理 sing-box 内核，Windows 客户端更新在「设置 → 应用更新」中操作。
+
 ## 第一次运行
 
 1. 解压与系统架构相符的包。可使用下文的受管模式自动安装内核，或另行安装可信的 [sing-box 内核](https://sing-box.sagernet.org/)，需包含 `with_clash_api`。开发时验证了 Windows x86_64 版 1.14.9。
@@ -94,6 +96,8 @@ Smart 根据实际连接的首次响应、近期失败和站点偏好选择节�
 
 ## 源码构建
 
+[Windows x64 构建说明](../BUILD-zh-CN.md)包含免安装版、MSI 和 GitHub Actions 流程。下列命令用于构建独立控制台。
+
 在项目根目录运行 `node build.cjs` 生成网页。随后进入 `host` 目录，使用 Go 1.26.12 编译。构建脚本将上级目录的 `infin.html` 复制到当前目录，静态嵌入各平台程序。构建也需要仓库内的 `host/asn.bin` 和 `host/country.bin`，无需每次构建重新下载数据。直接修改网页后需再次构建才能更新程序中的页面。
 
 ```sh
@@ -101,10 +105,6 @@ go run ./cmd/build
 go test ./...
 go vet ./...
 go run ./cmd/package
-# 生成全部桌面包，准备未改动的上游源码和 Windows 原生构建，输出目录使用新路径。
-go run ./cmd/package desktop --source /path/to/sing-box-1.14.9 --out ../packages/desktop-0.2.1
-# 只取 Windows 版时可改为下面一条命令。
-go run ./cmd/package desktop --platform windows --out ../packages/win-0.2.1
 ```
 
 构建结果在 `../bin/host-<系统>-<架构>/`，支持 Windows amd64、Linux amd64/arm64/armv7、macOS amd64/arm64。程序未做平台签名。设置 `INFIN_TEST_CORE` 为可信的 sing-box 可执行文件绝对路径，即可在 `go test -count=1 -v ./...` 中启用本地集成测试。该测试使用回环端口、两个直连出口及本地策略组，不设置系统代理或 TUN，不使用个人订阅。

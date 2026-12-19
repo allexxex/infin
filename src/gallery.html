@@ -40,6 +40,7 @@ section a:hover img,section a:focus-visible img{outline:2px solid var(--blue)}
 footer{padding:18px 0 25px;border-top:1px solid var(--line);gap:16px;justify-content:space-between;flex-wrap:wrap;font-size:13px}
 footer p{color:var(--muted);margin:0}
 .downloads{gap:18px;flex-wrap:wrap}
+footer p a{display:inline;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .downloads a{color:#2859d7;font-weight:500;gap:4px}
 .downloads .ico{width:15px;height:15px}
 .downloads a:hover{text-decoration:underline}
@@ -119,7 +120,7 @@ footer p{color:var(--muted);margin:0}
 <div class="gallery">
 <section class="top">
 <a class="desktop" href="web/desktop.html">
- <h2><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>桌面<span>Windows · macOS · Linux</span><svg class="ico link" aria-hidden="true"><use href="#enter"/></svg></h2>
+ <h2><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>桌面<span>经典工作台演示</span><svg class="ico link" aria-hidden="true"><use href="#enter"/></svg></h2>
  <img width="1400" height="915" src="预览/desktop.png" alt="桌面概览">
 </a>
 <a class="tablet" href="web/tablet.html">
@@ -147,21 +148,22 @@ footer p{color:var(--muted);margin:0}
 </section>
 </div>
 <footer>
- <p>上方截图进入设备演示。工作台支持离线编辑，运行代理需启动本机控制台，可使用受管或外部 sing-box。</p>
+ <p>上方是各端的界面演示。Windows 新版可查看<a href="预览/windows-dark.png">概览截图</a>，或按<a href="docs/Windows.md">使用指南</a>连接。</p>
  <div class="downloads">
-  <a href="下载与验收.html">全部下载与验收</a>
-  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.3/infin-windows-x64.zip" download>Windows 托盘版</a>
-  <a href="https://github.com/allexxex/infin/releases/tag/v0.1.0-pre.3">macOS 与 Linux</a>
-  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.3/infin-android-universal-preview.apk" download>Android 通用预览版</a>
-  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.3/infin-apple-source.zip" download>iOS · iPadOS · tvOS 源码</a>
-  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.3/infin-router_0.1.0-3_all.ipk" download>OpenWrt</a>
+  <a href="下载与验收.html">下载与验收</a>
+  <a href="下载与验收.html#windows">Windows x64</a>
+  <a href="下载与验收.html#android">Android</a>
+  <a href="下载与验收.html#linux">Linux 桌面</a>
+  <a href="下载与验收.html#cli">Linux 命令行</a>
+  <a href="下载与验收.html#macos">macOS</a>
+  <a href="下载与验收.html#apple">iOS · iPadOS · tvOS</a>
+  <a href="下载与验收.html#openwrt">OpenWrt</a>
  </div>
  <div class="downloads">
-  <a href="控制台使用.md">控制台说明</a><a href="功能对照.md">功能对照</a><a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.3/infin-console-windows-amd64.zip" download>Windows 控制台</a><b>Linux CLI</b>
-  <a href="cli/README.md">使用指南</a>
-  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.3/infin-linux-amd64.tar.gz" download><svg class="ico" aria-hidden="true"><use href="#save"/></svg>x86_64</a>
-  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.3/infin-linux-arm64.tar.gz" download><svg class="ico" aria-hidden="true"><use href="#save"/></svg>ARM64</a>
-  <a href="https://github.com/allexxex/infin/releases/download/v0.1.0-pre.3/infin-linux-armv7.tar.gz" download><svg class="ico" aria-hidden="true"><use href="#save"/></svg>ARMv7</a>
+  <a href="控制台使用.md">独立控制台</a>
+  <a href="cli/README.md">CLI 指南</a>
+  <a href="下载与验收.html#source">源码与许可</a>
+  <a href="https://github.com/allexxex/infin/actions/workflows/windows-release.yml">公开构建</a>
  </div>
 </footer>
 </main>

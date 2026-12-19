@@ -1,8 +1,23 @@
-# infin v0.2.4 验收记录
+# infin 验收记录
+
+## Windows x64 v0.3.6
+
+[GitHub Actions 构建与测试](https://github.com/allexxex/infin/actions/runs/50361149830) · [对应源码](https://github.com/allexxex/infin/tree/v0.3.6) · [发布文件](https://github.com/allexxex/infin/releases/tag/v0.3.6) · [复测命令](BUILD-zh-CN.md)
+
+| 范围 | 已验证 | 边界 |
+| --- | --- | --- |
+| 公开构建 | Windows 环境编译增强内核、客户端和 TUN 服务，235 项前端测试通过。控制器与 TUN 服务通过 Go 测试，控制器通过 Go vet。 | 测试使用隔离配置，未接管用户网络。 |
+| 发布包 | 用实际 ZIP 测试解包、文件替换和回滚，只读检查 MSI 的产品标识和版本。发布文件摘要与构建记录一致。 | 未执行 MSI 覆盖安装、提权安装服务或真实 TUN 接管。程序未签名。 |
+| 客户端更新 | 在隔离 WebView 中验证检查开关、取消下载、离开页面及重启确认。用测试启动器模拟旧版交接，更新后由 v0.3.6 控制器读回相同的测试订阅、策略、DNS 和端口。 | 使用模拟更新响应和测试数据。v0.3.5 正式发布包没有客户端更新入口，首次升级仍需手动操作。 |
+| 线上检查与选路 | 发布后用客户端检查逻辑核对 GitHub 上的 ZIP、MSI 版本与校验清单。增强内核通过本机 HTTP 回环测试，验证按节点名正则选择候选。 | 未在真实用户账户中在线覆盖安装。回环测试不能代表公网线路质量。 |
+
+## v0.2.4 历史记录
+
+以下是 v0.2.4 当时的跨平台测试范围。其他平台本次仍保留 v0.2.4。
 
 2026-12-17 · [发布页](https://github.com/allexxex/infin/releases/tag/v0.2.4) · [源码](https://github.com/allexxex/infin/tree/v0.2.4) · [安装教程](https://github.com/allexxex/infin/blob/v0.2.4/TUTORIAL-zh-CN.md) · [Smart 与各平台实测数据](https://github.com/allexxex/infin/blob/v0.2.4/docs/验收-0.2.4.md)
 
-## 验证范围
+### 验证范围
 
 测试使用回环服务、合成网络和隔离虚拟机。下表区分了实际运行、构建检查和未覆盖的场景。专项回归与综合测试可能重叠。
 
@@ -15,13 +30,13 @@
 | macOS | 构建套件中双架构命令行组件和增强内核 | 需在 Mac 上编译图形应用，未签名、公证或真机验收 |
 | iOS、iPadOS、tvOS | Swift 语法、Foundation、Go 交叉编译、31 项桥接和 14 项嵌入式回环竞态测试 | 未完成 Apple SDK 完整构建、签名或真机 VPN 验收 |
 
-## Smart 实测
+### Smart 实测
 
 在受控回环中，前两条前置线路能连接但出口握手返回 502 时，第三条线路接手，只有它收到一次业务数据。前六个节点超时、第七个可用时，约 5.33 秒检测到可用节点。手动固定会跳过首测。另验证了 TCP 迟到应答仍可交付、UDP 静默后的新包可换线。耗时仅反映这次实验。
 
 [详细数据与跳过的测试](docs/验收-0.2.4.md) · [代理链示例及限制](docs/Smart-0.2.4.md)
 
-## 如何复测
+### 如何复测
 
 在解压后的源码根目录执行 `node check.cjs` 和 `node --test src/*.test.cjs`。进入 host 目录运行 `go test -count=1 -v ./...`。有可用 C 工具链时可另跑 `go test -race -count=1 -v .`。真实内核回环依赖 INFIN_TEST_EXTENDED 或 INFIN_TEST_CORE，请核对跳过记录。交叉平台测试还需对应 SDK 和虚拟机。
 
