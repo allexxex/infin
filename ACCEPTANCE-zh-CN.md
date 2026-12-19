@@ -1,5 +1,16 @@
 # infin 验收记录
 
+## Windows x64 v0.3.10
+
+[GitHub Actions 构建与测试](https://github.com/allexxex/infin/actions/runs/50464595530) · [对应源码](https://github.com/allexxex/infin/tree/v0.3.10) · [发布文件](https://github.com/allexxex/infin/releases/tag/v0.3.10) · [策略文件指南](docs/Policy.md)
+
+| 范围 | 已验证 | 边界 |
+| --- | --- | --- |
+| 公开构建 | Actions 编译 Windows 客户端、增强内核和 TUN 服务。242 项前端测试通过，控制器和服务通过 Go 测试，控制器通过 Go vet。 | 未接管用户的系统路由。 |
+| 链式代理 | 在隔离的 Windows WebView 中新建并重排三跳链路，检查重复节点拦截以及规则和全局出口设置。用真实内核通过三台本机 HTTP 代理访问测试站点，确认顺序。关闭中转后请求失败，没有直连目标。 | 界面测试模拟了宿主接口。回环测试未覆盖所有公网协议组合。 |
+| 策略文件 | 用客户端解析器检查入门文件、指南四个代码块和表格中的五个组定义。验证正则候选、链路顺序、重新加载和策略切换。 | 使用合成节点名。读者需按实际订阅修改示例中的固定名称。 |
+| 发布与升级 | 发布附件的 SHA-256 与构建日志及清单一致。使用实际 ZIP 测试解压、替换和回滚，只读检查 MSI 标识与版本。上线后核对 v0.3.9 能识别两种更新包，v0.3.10 不会重复提示。 | 未在用户设备上覆盖安装。Windows 文件未签名。 |
+
 ## Windows x64 v0.3.9
 
 [GitHub Actions 构建与测试](https://github.com/allexxex/infin/actions/runs/50461608571) · [对应源码](https://github.com/allexxex/infin/tree/v0.3.9) · [发布文件](https://github.com/allexxex/infin/releases/tag/v0.3.9) · [复测命令](BUILD-zh-CN.md)
