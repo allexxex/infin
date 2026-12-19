@@ -29,7 +29,7 @@ FINAL,Smart
 | 想实现的效果 | 写法 |
 | --- | --- |
 | 从已启用的节点中手动选一个 | `Manual = select, include-all-proxies=true` |
-| 交给 Smart 自动选路 | `Auto = smart, include-all-proxies=true` |
+| 交给 Smart 自动选路 | `Smart = smart, include-all-proxies=true` |
 | 按延迟自动选择 | `Fast = url-test, include-all-proxies=true` |
 | 优先用第一个，故障时切换 | `Backup = fallback, HK-01, JP-01` |
 | 依次经过两台代理 | `Relay = chain, HK-01, JP-01` |
@@ -97,7 +97,7 @@ FINAL,Smart
 | 现象 | 优先检查 |
 | --- | --- |
 | 提示缺少节点 | 按提示定位规则或组，核对完整名称、空格和订阅启用状态。固定链路需逐跳改名。普通分流可改用正则。 |
-| 提示名称冲突 | 给组取独立名字，避免与节点、其他组或内置出口重名。 |
+| 提示名称冲突 | 给组取独立名字，避免与节点、其他组或内置出口重名。例如 `Auto` 是保留名，可改用 `Smart`。 |
 | 规则没生效 | 确认已启用正确文件、应用了更改并处于规则模式。把精确规则移到更宽泛的规则前面，再建立新连接。 |
 | 链路可保存但测速失败 | 先单测每个节点，再从两跳开始逐个添加，检查协议和 UDP 支持。 |
 

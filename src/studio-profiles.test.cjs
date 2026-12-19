@@ -36,6 +36,15 @@ test('published policy examples load, compile and survive a profile reload',asyn
  assert.equal(guide[0],starter)
  assert.ok(examples('README.md').includes(starter))
  assert.ok(examples('docs/0.3.10.md').includes(guide[3]))
+ const groups=[...read('docs/Policy.md').matchAll(/^\|[^\n]+\| `([^`]+ = [^`]+)` \|/gm)]
+ assert.equal(groups.length,5)
+ for(const [,line] of groups){
+  const a=setup(),name=line.split(' = ')[0]
+  a.initial(nodes.replace('A =','HK-01 =').replace('B =','JP-01 ='))
+  await a.insert('group','[Proxy Group]\n'+line+'\n[Rule]\nFINAL,'+name)
+  a.activate(1)
+  assert.equal(a.config.route.final,name)
+ }
  for(const [index,raw] of guide.entries()){
   const a=setup()
   a.initial(nodes.replace('A =','HK-01 =').replace('B =','JP-01 ='))
