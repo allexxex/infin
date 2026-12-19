@@ -44,7 +44,7 @@ Get-InfinBuildInput 'wix.zip' 'https://github.com/wixtoolset/wix3/releases/downl
 if ($LASTEXITCODE) { throw 'LLVM extraction failed' }
 [IO.Compression.ZipFile]::ExtractToDirectory("$work/wix.zip", "$work/wix")
 $env:PATH = "$work\llvm-mingw-20261202-ucrt-x86_64\bin;$env:PATH"
-& ./rebuild-windows.ps1 -Archive "$work/$archive" -Output $build -DependencyDir "$work/sdk"
+& ./rebuild-windows.ps1 -Archive "$work/$archive" -Output $build -DependencyDir "$work/sdk" -TestTun
 if ($LASTEXITCODE) { throw 'Windows build failed' }
 $portable = "$build/portable"
 if ((Get-Item "$portable/infin.exe").VersionInfo.FileVersion -ne "$version.0") { throw 'Launcher version mismatch' }

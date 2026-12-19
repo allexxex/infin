@@ -36,7 +36,7 @@ const InfinPolicy = (() => {
   const defaultTargets = [['PROXY','代理'], ['DIRECT','直连'], ['REJECT','拒绝']]
   const strategies = [['','自动'],['prefer_ipv4','优先 IPv4'],['prefer_ipv6','优先 IPv6'],['ipv4_only','仅 IPv4'],['ipv6_only','仅 IPv6']]
   const defaults = () => ({
-    port:2080, tun:false, tunIPv6:false, tunDNS:false, strictRoute:false, mtu:1500, sniff:false,
+    port:2080, tun:false, tunIPv6:false, tunDNS:false, tunDomains:true, strictRoute:false, mtu:1500, sniff:false,
     final:'PROXY', ruleSets:[], rules:[{type:'ip_is_private',value:'',target:'DIRECT',enabled:true}],
     dnsType:'local', dnsAddress:'', dnsSystemSuffixes:'', strategy:'', cache:true, resolveIPs:false
   })
@@ -509,7 +509,7 @@ const InfinPolicy = (() => {
     if(s.tun===true){
       const address=['172.19.0.1/30']
       if(s.tunIPv6===true)address.push('fdfe:dcba:9876::1/126')
-      ins.push({type:'tun',tag:'tun-in',stack:'system',address,mtu:num(s.mtu,1280,9000,'MTU'),auto_route:true,
+      ins.push({type:'tun',tag:s.tunDomains?'infin-tun-web':'tun-in',stack:'system',address,mtu:num(s.mtu,1280,9000,'MTU'),auto_route:true,
         strict_route:s.strictRoute===true,dns_mode:s.tunDNS===true?'hijack':'disabled'})
     }
     return ins
@@ -536,8 +536,15 @@ const InfinPolicy = (() => {
     }
     const rules=[],route={rules,default_domain_resolver:dns.final}
     if(s.lookupByRule===true||requiresLookupRules(s.dnsProfile))route.infin_dns_rules=true
-    if(s.tun===true)route.auto_detect_interface=true
+    if(s.tun===true){
+      route.auto_detect_interface=true
+      if(s.tunDNS===true&&s.tunDomains&&mode===0)dns.reverse_mapping=true
+    }
     if(s.fakeIP===true)rules.push({port:[53],action:'hijack-dns'})
+    const sniffTunWeb=()=>{
+      const tun=inbounds.find(x=>x.type==='tun')
+      if(tun&&s.tunDomains)rules.push({inbound:[tun.tag],action:'sniff',sniffer:['tls','http','quic'],timeout:'300ms'})
+    }
     if(mode===0){
       requireValue(Array.isArray(s.rules),'规则列表无效')
       requireValue(s.dnsFailed===undefined||typeof s.dnsFailed==='boolean','解析失败时的处理方式无效')
@@ -565,6 +572,7 @@ const InfinPolicy = (() => {
       }
       if(preDNS.length)dns.rules=preDNS.concat(dns.rules||[])
       if(sniff)rules.push({action:'sniff'})
+      else sniffTunWeb()
       let resolved=false
       for(const [index,r] of [...alsoAfter,...normal]){
         requireValue(r&&typeof r==='object','第 '+(index+1)+' 条规则无效')
@@ -580,6 +588,7 @@ const InfinPolicy = (() => {
         }
       }
     }else if(s.sniff===true)rules.push({action:'sniff'})
+    else if(mode===1)sniffTunWeb()
     route.final=mode===2?'DIRECT':mode===1?'PROXY':s.final
     let outbounds=config.outbounds
     if(route.final==='REJECT'||outbounds.some(row=>row?.infin_subnet&&row.outbounds?.includes('REJECT'))){
@@ -679,10 +688,11 @@ const InfinPolicy = (() => {
       const [tunRow,tun]=check('启用 TUN','tun','启动时创建虚拟网卡并接管系统路由，通常需要管理员权限。')
       const [ipv6Row,ipv6]=check('接管 IPv6','tunIPv6','增加 IPv6 虚拟地址和路由。')
       const [dnsRow,dns]=check('接管系统 DNS','tunDNS','使用内核 DNS，启用系统 DNS 设置与 53 端口接管。')
+      const [domainsRow,domains]=check('TUN 域名分流','tunDomains','识别网页域名并匹配规则。走代理时，增强内核将 80 和 443 端口识别到的网站域名交给节点解析。直连保留原地址。')
       const [strictRow,strict]=check('严格路由','strictRoute',(liveSwitches?'启用后仍需以管理员身份运行 infin。':'')+'可能影响局域网访问与其他 VPN。')
       if(liveSwitches)strict.id='st-strict-route'
       const [sniffRow,sniff]=check('识别连接域名','sniff','根据协议中的主机名匹配域名规则，部分加密流量无法识别。')
-      const section=el('div','ip-nested',ipv6Row,dnsRow,strictRow,field('MTU',mtu,'可设为 1280 至 9000'))
+      const section=el('div','ip-nested',domainsRow,ipv6Row,dnsRow,strictRow,field('MTU',mtu,'可设为 1280 至 9000'))
       const show=()=>{section.hidden=!liveSwitches&&!tun.checked}
       show()
       tun.addEventListener('change',show)
@@ -695,7 +705,7 @@ const InfinPolicy = (() => {
         panel(head('虚拟网卡'),liveSwitches?help('从概览或托盘开启 TUN 模式，通过虚拟网卡接管系统路由。'):tunRow,section),
         warn,el('div','ip-actions',help('此处只保存配置。下一次启动内核时应用。'),saveButton(()=>{
           const next={...current,port:num(port.value.trim(),1,65535,'本机端口'),tun:tun.checked,mtu:tun.checked||liveSwitches?num(mtu.value,1280,9000,'MTU'):current.mtu,
-            sniff:sniff.checked,strictRoute:strict.checked,tunDNS:dns.checked,tunIPv6:ipv6.checked}
+            sniff:sniff.checked,strictRoute:strict.checked,tunDNS:dns.checked,tunDomains:domains.checked,tunIPv6:ipv6.checked}
           inboundPlan(next)
           return next
         })))

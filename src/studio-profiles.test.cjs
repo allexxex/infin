@@ -226,3 +226,21 @@ test('an existing local chain or disabled rule can be reselected losslessly',asy
  assert.equal(old.policy.rules[0].enabled,false)
  assert.equal(old.groups[0].type,'chain')
 })
+
+test('pre-0.3.7 profiles restore without tunDomains and retain subscriptions, nodes and rules',()=>{
+ const a=setup()
+ a.initial(nodes)
+ const legacy=JSON.parse(JSON.stringify(a.state))
+ legacy.profiles[0].url='https://example.org/subscription'
+ legacy.policy.rules=[{type:'domain',value:'example.org',target:'DIRECT',enabled:true}]
+ delete legacy.policy.tunDomains
+ const original=JSON.parse(JSON.stringify(legacy))
+ const imported=a.validate(legacy)
+ assert.equal(imported.policy.tunDomains,true)
+ assert.equal(imported.profiles[0].url,original.profiles[0].url)
+ assert.equal(JSON.stringify(imported.profiles[0].nodes.map(n=>n.tag)),JSON.stringify(original.profiles[0].nodes.map(n=>n.tag)))
+ assert.equal(JSON.stringify(imported.policy.rules),JSON.stringify(original.policy.rules))
+ const optedOut=JSON.parse(JSON.stringify(original))
+ optedOut.policy.tunDomains=false
+ assert.equal(a.validate(optedOut).policy.tunDomains,false)
+})

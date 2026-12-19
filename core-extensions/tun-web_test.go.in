@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+
+import (
+	"errors"
+	"net/netip"
+	"testing"
+
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
+	M "github.com/sagernet/sing/common/metadata"
+)
+
+func TestInfinTunWebDestination(t *testing.T) {
+	ip := netip.MustParseAddr("203.0.113.10")
+	original := M.Socksaddr{Addr: ip, Port: 443}
+	base := adapter.InboundContext{
+		InboundType: C.TypeTun, Inbound: "infin-tun-web", Destination: original,
+		DestinationAddresses: []netip.Addr{ip}, Protocol: C.ProtocolTLS,
+		Domain: "www.example.org", InfinWebHost: "www.example.org",
+	}
+	for _, typ := range []string{C.TypeSOCKS, C.TypeVMess, C.TypeHysteria2} {
+		for _, protocol := range []string{C.ProtocolTLS, C.ProtocolQUIC, C.ProtocolHTTP} {
+			m := base
+			m.Protocol = protocol
+			if protocol == C.ProtocolHTTP {
+				m.Destination.Port = 80
+			}
+			before := m.Destination
+			if !infinTunWebDestination(&m, typ) || m.OriginDestination != before ||
+				m.Destination.Fqdn != m.Domain || m.Destination.Addr.IsValid() ||
+				m.Destination.Port != before.Port || len(m.DestinationAddresses) != 0 {
+				t.Fatal(typ, protocol, "unexpected proxy destination")
+			}
+			if protocol == C.ProtocolQUIC {
+				nat := newFakeIPNATPacketConn(nil, m.OriginDestination, m.Destination)
+				if nat.rewriteReadDestination(before) != m.Destination ||
+					nat.rewriteWriteDestination(M.ParseSocksaddr("192.0.2.99:443")) != before {
+					t.Fatal("QUIC must retain the original IP on return")
+				}
+			}
+		}
+	}
+	for _, typ := range []string{C.TypeDirect, C.TypeBlock, C.TypeWireGuard} {
+		m := base
+		if infinTunWebDestination(&m, typ) || m.Destination != original {
+			t.Fatal(typ)
+		}
+	}
+	for label, change := range map[string]func(*adapter.InboundContext){
+		"opt out":          func(m *adapter.InboundContext) { m.Inbound = "tun-in" },
+		"mixed":            func(m *adapter.InboundContext) { m.InboundType = C.TypeMixed },
+		"LAN":              func(m *adapter.InboundContext) { m.Destination.Addr = netip.MustParseAddr("192.168.1.1") },
+		"local":            func(m *adapter.InboundContext) { m.InfinWebHost = "printer.local"; m.Domain = m.InfinWebHost },
+		"cache only":       func(m *adapter.InboundContext) { m.InfinWebHost = "" },
+		"unknown protocol": func(m *adapter.InboundContext) { m.Protocol = "" },
+		"other port":       func(m *adapter.InboundContext) { m.Destination.Port = 22 },
+		"address override": func(m *adapter.InboundContext) { m.RouteOriginalDestination = original },
+		"fake IP":          func(m *adapter.InboundContext) { m.FakeIP = true },
+		"invalid host":     func(m *adapter.InboundContext) { m.InfinWebHost = "bad.name/"; m.Domain = m.InfinWebHost },
+		"no hello":         func(m *adapter.InboundContext) { m.SniffError = errors.New("no hello") },
+	} {
+		m := base
+		change(&m)
+		before := m.Destination
+		if infinTunWebDestination(&m, C.TypeSOCKS) || m.Destination != before || len(m.DestinationAddresses) != 1 {
+			t.Fatal(label)
+		}
+	}
+}

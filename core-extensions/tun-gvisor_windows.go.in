@@ -1,0 +1,89 @@
+//go:build with_gvisor
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+package tun
+
+import (
+	"sync"
+
+	"github.com/sagernet/gvisor/pkg/buffer"
+	"github.com/sagernet/gvisor/pkg/tcpip"
+	"github.com/sagernet/gvisor/pkg/tcpip/header"
+	"github.com/sagernet/gvisor/pkg/tcpip/link/channel"
+	"github.com/sagernet/gvisor/pkg/tcpip/stack"
+	"github.com/sagernet/sing-tun"
+)
+
+var _ tun.GVisorTun = (*infinTunBridge)(nil)
+
+func (b *infinTunBridge) WritePacket(pkt *stack.PacketBuffer) (int, error) {
+	return b.writeSlices(pkt.AsSlices())
+}
+
+func (b *infinTunBridge) NewEndpoint() (stack.LinkEndpoint, stack.NICOptions, error) {
+	// Writes go straight to the framed pipe, never to the channel queue.
+	e := &infinEndpoint{Endpoint: channel.New(0, b.mtu, ""), bridge: b}
+	return e, stack.NICOptions{}, nil
+}
+
+type infinEndpoint struct {
+	*channel.Endpoint
+	bridge *infinTunBridge
+	start  sync.Once
+}
+
+func (e *infinEndpoint) Capabilities() stack.LinkEndpointCapabilities {
+	return stack.CapabilityRXChecksumOffload
+}
+
+func (e *infinEndpoint) Attach(dispatcher stack.NetworkDispatcher) {
+	e.Endpoint.Attach(dispatcher)
+	if dispatcher != nil {
+		e.start.Do(func() { go e.receivePackets() })
+	}
+}
+
+func (e *infinEndpoint) receivePackets() {
+	for e.IsAttached() {
+		frame, release, err := e.bridge.ReadPacket()
+		if err != nil {
+			return
+		}
+		var protocol tcpip.NetworkProtocolNumber
+		switch header.IPVersion(frame) {
+		case header.IPv4Version:
+			if !header.IPv4(frame).IsValid(len(frame)) {
+				release()
+				continue
+			}
+			protocol = header.IPv4ProtocolNumber
+		case header.IPv6Version:
+			// Windows may emit IPv6 router solicitations on an IPv4-only
+			// adapter. sing-tun echoes multicast packets. The service must
+			// reject such a write if IPv6 was not negotiated for this pipe.
+			if !e.bridge.ipv6 || !header.IPv6(frame).IsValid(len(frame)) {
+				release()
+				continue
+			}
+			protocol = header.IPv6ProtocolNumber
+		default:
+			release()
+			continue
+		}
+		// MakeWithData copies before the bridge reuses its read buffer.
+		payload := buffer.MakeWithData(frame)
+		release()
+		pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: payload, IsForwardedPacket: true})
+		e.InjectInbound(protocol, pkt)
+		pkt.DecRef()
+	}
+}
+
+func (e *infinEndpoint) WritePackets(list stack.PacketBufferList) (int, tcpip.Error) {
+	for i, pkt := range list.AsSlice() {
+		if _, err := e.bridge.WritePacket(pkt); err != nil {
+			return i, &tcpip.ErrAborted{}
+		}
+	}
+	return list.Len(), nil
+}

@@ -32,6 +32,15 @@ func infinTunDefaultName() string {
 	return tun.CalculateInterfaceName("")
 }
 
+// The service can create the adapter but cannot grant the unprivileged
+// core a firewall exception for a Windows TCP forwarder on that adapter.
+func infinTunStack(requested string, device tun.Tun) string {
+	if _, bridged := device.(*infinTunBridge); bridged && requested == "system" && tun.WithGVisor {
+		return "gvisor"
+	}
+	return requested
+}
+
 func infinOpenTun(options *tun.Options, stack string) (tun.Tun, error) {
 	if os.Getenv("INFIN_TUN_SERVICE") != "1" {
 		return tun.New(*options)
@@ -163,6 +172,8 @@ type infinTunStream interface {
 
 type infinTunBridge struct {
 	pipe                 infinTunStream
+	mtu                  uint32
+	ipv6                 bool
 	reader               *bufio.Reader
 	ready, done          chan struct{}
 	lost                 func()
@@ -177,6 +188,8 @@ var _ tun.WinTun = (*infinTunBridge)(nil)
 
 func infinAttachTun(pipe infinTunStream, request [8]byte, lost func()) (*infinTunBridge, error) {
 	b := &infinTunBridge{pipe: pipe, reader: bufio.NewReaderSize(pipe, 32768), ready: make(chan struct{}), done: make(chan struct{}), lost: lost}
+	b.mtu = uint32(binary.BigEndian.Uint16(request[4:6]))
+	b.ipv6 = request[6]&1 != 0
 	if err := b.handshake(request[:]); err != nil {
 		b.Close()
 		return nil, err
@@ -267,7 +280,7 @@ func (b *infinTunBridge) ReadPacket() ([]byte, func(), error) {
 		b.close(true)
 		return nil, nil, err
 	}
-	// The system stack releases the packet after processing or writeback.
+	// Consumers release the packet before the next read reuses this buffer.
 	return b.receive[:n:n], b.readMu.Unlock, nil
 }
 
@@ -284,7 +297,15 @@ func (b *infinTunBridge) Read(p []byte) (int, error) {
 }
 
 func (b *infinTunBridge) Write(p []byte) (int, error) {
-	if len(p) == 0 || len(p) > 65535 {
+	return b.writeSlices([][]byte{p})
+}
+
+func (b *infinTunBridge) writeSlices(parts [][]byte) (int, error) {
+	size := 0
+	for _, part := range parts {
+		size += len(part)
+	}
+	if size == 0 || size > 65535 {
 		return 0, errors.New("invalid TUN packet size")
 	}
 	if err := b.wait(); err != nil {
@@ -294,13 +315,16 @@ func (b *infinTunBridge) Write(p []byte) (int, error) {
 	// length and packet together, and bound writes to a stalled peer.
 	b.writeMu.Lock()
 	defer b.writeMu.Unlock()
-	binary.BigEndian.PutUint16(b.send[:2], uint16(len(p)))
-	copy(b.send[2:], p)
+	binary.BigEndian.PutUint16(b.send[:2], uint16(size))
+	end := 2
+	for _, part := range parts {
+		end += copy(b.send[end:], part)
+	}
 	err := b.pipe.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	if err == nil {
 		var n int
-		n, err = b.pipe.Write(b.send[:2+len(p)])
-		if err == nil && n != 2+len(p) {
+		n, err = b.pipe.Write(b.send[:end])
+		if err == nil && n != end {
 			err = io.ErrShortWrite
 		}
 	}
@@ -308,5 +332,5 @@ func (b *infinTunBridge) Write(p []byte) (int, error) {
 		b.close(true)
 		return 0, err
 	}
-	return len(p), nil
+	return size, nil
 }

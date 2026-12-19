@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package route
+
+import (
+	"net/netip"
+	"strings"
+
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
+	M "github.com/sagernet/sing/common/metadata"
+)
+
+// Decide only after route matching and selector resolution. For a proxy that
+// takes a domain destination, send the observed web hostname just as a browser
+// would via CONNECT. Keep the packet destination for UDP reply translation.
+func infinTunWebDestination(m *adapter.InboundContext, outbound string) bool {
+	if m.InboundType != C.TypeTun || m.Inbound != "infin-tun-web" ||
+		m.FakeIP || m.RouteOriginalDestination.IsValid() || m.OriginDestination.IsValid() ||
+		m.SniffError != nil || m.InfinWebHost == "" || m.InfinWebHost != m.Domain {
+		return false
+	}
+	switch outbound {
+	case C.TypeSOCKS, C.TypeHTTP, C.TypeVMess, C.TypeVLESS, C.TypeTrojan, C.TypeShadowsocks,
+		C.TypeHysteria, C.TypeHysteria2, C.TypeTUIC, C.TypeAnyTLS, C.TypeSnell, C.TypeNaive, C.TypeSSH:
+	default:
+		return false
+	}
+	switch m.Protocol {
+	case C.ProtocolTLS, C.ProtocolQUIC:
+		if m.Destination.Port != 443 {
+			return false
+		}
+	case C.ProtocolHTTP:
+		if m.Destination.Port != 80 {
+			return false
+		}
+	default:
+		return false
+	}
+	ip := m.Destination.Addr.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || m.Destination.Fqdn != "" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(m.InfinWebHost, "."))
+	if !strings.Contains(host, ".") || !M.IsDomainName(host) || strings.Contains(host, "_") {
+		return false
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return false
+	}
+	for _, suffix := range []string{".localhost", ".local", ".lan", ".home.arpa", ".internal", ".arpa"} {
+		if strings.HasSuffix(host, suffix) {
+			return false
+		}
+	}
+	m.OriginDestination = m.Destination
+	m.Destination = M.Socksaddr{Fqdn: host, Port: m.Destination.Port}
+	m.DestinationAddresses = nil
+	return true
+}

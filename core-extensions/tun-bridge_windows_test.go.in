@@ -129,10 +129,14 @@ func TestInfinTunPipeIdentityAndOverlapped(t *testing.T) {
 }
 
 func infinTestBridge(t *testing.T) (*infinTunBridge, net.Conn, *atomic.Int32) {
+	return infinTestBridgeFlags(t, 1)
+}
+
+func infinTestBridgeFlags(t *testing.T, flags byte) (*infinTunBridge, net.Conn, *atomic.Int32) {
 	t.Helper()
 	client, peer := net.Pipe()
 	t.Cleanup(func() { peer.Close() })
-	req := [8]byte{'I', 'F', 'T', '1', 5, 220, 1, 0}
+	req := [8]byte{'I', 'F', 'T', '1', 5, 220, flags, 0}
 	var lost atomic.Int32
 	go func() {
 		var received [8]byte

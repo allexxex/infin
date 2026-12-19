@@ -30,6 +30,24 @@ async function deskLoadWindows(){
  }
  deskWinReady=true
 }
+// Keep navigation, refresh jobs and autosave inactive until the saved model
+// has been validated. Only an explicit null record means a new workspace.
+async function deskOpenInline(){
+ while(!pane.leaving){
+  try{await deskOpen();return !pane.leaving}
+  catch{
+   if(backgroundRefresh){deskPost('sync:retry');return false}
+   if(pane.leaving)return false
+   $('#app').innerHTML='<div class="w-empty" role="alert"><h3>未能加载本机配置</h3><p>配置和订阅暂时无法显示。已暂停自动保存，原存档未被覆盖。</p><button class="work-btn">重新读取</button></div>'
+   if(pane.tab<0){pane.tab=tab;deskPost('tab:'+tab)}
+   await new Promise(resolve=>{
+    const retry=$('#app button')
+    retry.onclick=()=>{retry.disabled=true;retry.textContent='正在读取…';resolve()}
+   })
+  }
+ }
+ return false
+}
 async function deskWriteWindows(record){
  const livePID=record&&inlineWindows&&!dirty&&stat.running&&stat.pid===Number(runKey)?stat.pid:0
  const result=await api('desktop/state',{record,...(livePID?{livePID}:{})})

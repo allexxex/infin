@@ -4,7 +4,8 @@
 param(
  [string]$Archive=(Join-Path $(if (Test-Path "$PSScriptRoot/build.cjs") {$PSScriptRoot}else{Split-Path $PSScriptRoot}) '../sing-box-1.14.9-source.tar.gz'),
  [string]$Output=(Join-Path $PSScriptRoot 'bin'),
- [string]$DependencyDir=(Join-Path $PSScriptRoot 'windows-sdk')
+ [string]$DependencyDir=(Join-Path $PSScriptRoot 'windows-sdk'),
+ [switch]$TestTun
 )
 $ErrorActionPreference='Stop'
 $env:GOWORK='off'
@@ -35,6 +36,21 @@ try {
  $tags='with_infin,with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_ccm,with_ocm,with_cloudflared,with_naive_outbound,with_purego,with_usbip,with_openvpn,with_openconnect,badlinkname,tfogo_checklinkname0'
  & go build -overlay "$Output/overlay/overlay.json" -trimpath -mod=readonly -buildvcs=false -tags $tags -ldflags '-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=1.14.9 -checklinkname=0' -o "$Output/infin-box.exe" ./cmd/sing-box
  if($LASTEXITCODE){throw 'Core failed'}
+ if($TestTun){
+  & node "$root/core-extensions/tun-bridge.cjs" $src "$Output/overlay"
+  if($LASTEXITCODE){throw 'TUN test overlay failed'}
+  # Go vet needs physical working directories for the two overlay-only modules.
+  $testOverlay = "$Output/overlay/infin-tun-tests.json"
+  $files = (Get-Content -LiteralPath $testOverlay -Raw | ConvertFrom-Json -AsHashtable).Replace
+  foreach($file in $files.Keys){
+   $relative = [IO.Path]::GetRelativePath($src,$file)
+   if($relative -match '^infinquic(go)?[\\/]'){
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+   }
+  }
+  & go test -overlay $testOverlay -mod=readonly -tags $tags -ldflags '-checklinkname=0' -count=1 -run '^TestInfinTun' ./protocol/tun ./route
+  if($LASTEXITCODE){throw 'TUN forwarding or routing tests failed'}
+ }
  Set-Location "$root/host"
  & go build -mod=readonly -buildvcs=false -trimpath -ldflags '-s -w -buildid=' -o "$Output/infin-console.exe" .
  if($LASTEXITCODE){throw 'Console failed'}

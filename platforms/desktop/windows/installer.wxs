@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
   <Product Id="*" UpgradeCode="{2CE57D05-4B76-47D1-837A-3BA028B23B59}"
-           Name="infin" Language="2052" Codepage="936" Version="0.3.6.0" Manufacturer="infin">
+           Name="infin" Language="2052" Codepage="936" Version="0.3.9.0" Manufacturer="infin">
     <Package InstallerVersion="500" Compressed="yes" Platform="x64" InstallScope="perUser"
              InstallPrivileges="limited" SummaryCodepage="936" Description="infin 本机试用版" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="low" />

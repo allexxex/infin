@@ -26,11 +26,39 @@ function editor(){
   selectionPlan:()=>[],render:()=>{},confirmAction:(_title,_info,action)=>action()
  }
  const ctrl=runInNewContext(source+`
-  ;({open:deskLoadWindows,save:deskSave,record:deskWindowsRecord,
+  ;({open:deskLoadWindows,openInline:deskOpenInline,save:deskSave,record:deskWindowsRecord,
    navigate:deskNavigate,shown:deskPageReady,leave:deskLeave,
    vault:deskVault,canClose:deskCanClose,ready:deskReady,disable:deskDisablePassword})`,win)
  return {win,posts,keys,ctrl}
 }
+
+test('failed restore waits for a read-only retry instead of showing an empty subscription list',async()=>{
+ const {win,ctrl,posts}=editor()
+ const app={},button={},events=[]
+ Object.assign(win,{inlineWindows:true,tab:2,backgroundRefresh:false,crypto:{subtle:{}},stat:{running:false},
+  $:q=>q==='#app'?app:button,window:{chrome:{webview:{postMessage:s=>events.push(s)}}}})
+ let reads=0
+ win.api=async(path,payload)=>{
+  assert.equal(path,'desktop/state')
+  assert.equal(payload,undefined)
+  reads++
+  return {ok:true,record:{model:{profiles:[{name:'restored'}]},mode:0,system:false}}
+ }
+ win.validateProfile=m=>{if(reads===1)throw Error('invalid profile');return m}
+ const opening=ctrl.openInline()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(ctrl.ready(),false)
+ assert.match(app.innerHTML,/未能加载本机配置/)
+ assert.deepEqual(events,['tab:2'])
+ await ctrl.save()
+ assert.equal(reads,1)
+ button.onclick()
+ assert.equal(await opening,true)
+ assert.equal(ctrl.ready(),true)
+ assert.equal(win.model.profiles[0].name,'restored')
+ assert.equal(reads,2)
+ assert.deepEqual(posts,[])
+})
 
 test('exports all three routes without granting TUN or system permissions',()=>{
  const {win,ctrl}=editor()

@@ -1,4 +1,4 @@
-infin 0.3.6　Windows x64 免安装试用版
+infin 0.3.9　Windows x64 免安装试用版
 
 开始使用
 

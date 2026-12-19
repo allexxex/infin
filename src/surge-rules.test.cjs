@@ -9,6 +9,23 @@ const plain=x=>JSON.parse(JSON.stringify(x))
 const tags=['hy2','vmess']
 const config={outbounds:['PROXY','DIRECT',...tags].map(tag=>({tag}))}
 
+test('TUN recovers web domains for rules and proxy mode, before IP fallback',()=>{
+ const profile=parse('[Rule]\nDOMAIN-SUFFIX,example.org,hy2\nIP-CIDR,192.0.2.0/24,DIRECT\nFINAL,PROXY','',tags)
+ const plan=(opts={},mode=0)=>plain(policy.apply(config,{...profile,tun:true,...opts},mode))
+ const web=plan()
+ assert.equal(web.inbounds[1].tag,'infin-tun-web')
+ assert.deepEqual(web.route.rules[0],{inbound:['infin-tun-web'],action:'sniff',sniffer:['tls','http','quic'],timeout:'300ms'})
+ assert.deepEqual(plan({},1).route.rules,[web.route.rules[0]])
+ assert.equal(plan({tunDomains:false}).inbounds[1].tag,'tun-in')
+ assert.equal(web.route.rules[1].outbound,'hy2')
+ assert.equal(web.inbounds[1].dns_mode,'disabled')
+ assert.equal(web.dns.reverse_mapping,undefined)
+ assert.equal(plan({tunDNS:true}).dns.reverse_mapping,true)
+ for(const result of [plan({tun:false}),plan({tunDomains:false}),plan({tunDomains:false},1),plan({},2)])
+   assert.ok(!result.route.rules.some(r=>r.action==='sniff'))
+ assert.deepEqual(plan({sniff:true}).route.rules.filter(r=>r.action==='sniff'),[{action:'sniff'}])
+})
+
 test('one profile maps two Smart groups, manual choice, direct, reject and fallback in order',()=>{
  const text=[
   '\ufeff[Proxy Group]', 'AI-Fixed = select, hy2, vmess', 'Smart = smart, hy2, vmess',

@@ -850,6 +850,8 @@ function validateProfile(next){
   ensure(group.evaluateBeforeUse===undefined||group.evaluateBeforeUse===false||(group.type==='smart'||group.onDemand)&&group.evaluateBeforeUse===true)
  }
  const policy=next.policy
+ // Older workspaces predate the TUN domain-routing preference.
+ if(policy.tunDomains===undefined)policy.tunDomains=InfinPolicy.defaults().tunDomains
  ensure(Array.isArray(policy.ruleSets))
  for(const s of policy.ruleSets)if(['surge','domains'].includes(s.format)){
   ensure(s.seconds===0||range(s.seconds,60,2592000))
@@ -1878,7 +1880,11 @@ async function init(){
    }
   }
   window.infinCanClose=inlineWindows?()=>pane.leaving||(!deskEditing()&&!pane.pending&&!refreshing.size&&deskCanClose()):deskCanClose
-  try{await deskOpen()}catch{say('无法读取本地配置，已暂停本机写入。请确认应用存储可用。')}
+  if(inlineWindows){
+   if(!await deskOpenInline())return
+  }else{
+   try{await deskOpen()}catch{say('无法读取本地配置，已暂停本机写入。请确认应用存储可用。')}
+  }
   if(inlineWindows&&stat.running)dirty=!runKey||+runKey!==stat.pid
   // A one-shot, hidden WebView runs exactly the same guarded import pipeline.
   // Nothing runs while a password is required. Wait for the atomic DPAPI write

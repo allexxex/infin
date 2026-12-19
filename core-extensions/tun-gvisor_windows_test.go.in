@@ -1,0 +1,171 @@
+//go:build with_gvisor
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+package tun
+
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"net"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/sagernet/gvisor/pkg/tcpip/checksum"
+	"github.com/sagernet/sing-tun"
+	"github.com/sagernet/sing/common/buf"
+	"github.com/sagernet/sing/common/control"
+	"github.com/sagernet/sing/common/logger"
+	M "github.com/sagernet/sing/common/metadata"
+	N "github.com/sagernet/sing/common/network"
+)
+
+type infinEchoHandler struct{ tun.Handler }
+
+func (infinEchoHandler) JudgeFlow(_ uint8, _, _ netip.AddrPort, _ []byte) tun.FlowVerdict {
+	return tun.FlowVerdict{Action: tun.ActionAccept}
+}
+
+func (infinEchoHandler) NewConnectionEx(_ context.Context, c net.Conn, _, _ M.Socksaddr, _ N.CloseHandlerFunc) {
+	defer c.Close()
+	var payload [4]byte
+	if _, err := io.ReadFull(c, payload[:]); err == nil {
+		c.Write(payload[:])
+	}
+}
+
+func (infinEchoHandler) NewPacketConnectionEx(_ context.Context, c N.PacketConn, _, _ M.Socksaddr, _ N.CloseHandlerFunc) {
+	defer c.Close()
+	p := buf.NewPacket()
+	dst, err := c.ReadPacket(p)
+	if err != nil {
+		p.Release()
+		return
+	}
+	c.WritePacket(p, dst)
+}
+
+// Drive the real stack with framed packets from net.Pipe. Never open a
+// Windows adapter, service, listener, or external connection in this test.
+func TestInfinTunForwarding(t *testing.T) {
+	for _, flags := range []byte{0, 1, 2, 3} {
+		t.Run([]string{"ipv4", "dual", "ipv4DNS", "dualDNS"}[flags], func(t *testing.T) {
+			testInfinForwarding(t, flags)
+		})
+	}
+}
+
+func testInfinForwarding(t *testing.T, flags byte) {
+	b, peer, _ := infinTestBridgeFlags(t, flags)
+	peer.SetDeadline(time.Now().Add(6 * time.Second))
+	name := infinTunStack("system", b)
+	if name != "gvisor" || infinTunStack("system", nil) != "system" {
+		t.Fatal("incorrect stack selection")
+	}
+	opts := tun.Options{Name: infinTunName, MTU: b.mtu, Inet4Address: []netip.Prefix{netip.MustParsePrefix("172.19.0.1/30")}}
+	if flags&1 != 0 {
+		opts.Inet6Address = []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9876::1/126")}
+	}
+	s, err := tun.NewStack(name, tun.StackOptions{
+		Context: t.Context(), Tun: b, Handler: infinEchoHandler{}, Logger: logger.NOP(),
+		UDPTimeout: time.Minute, ICMPTimeout: time.Minute, InterfaceFinder: control.NewDefaultInterfaceFinder(),
+		TunOptions: opts,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	defer b.Close()
+	infinTestStart(t, b, peer, 0)
+	be := binary.BigEndian
+	// Reproduce the first multicast frame seen during adapter startup.
+	// In IPv4-only mode an echo would terminate the service session.
+	rs := []byte{0, 48, 0x60, 0, 0, 0, 0, 8, 58, 255}
+	rs = append(rs, netip.IPv6Unspecified().AsSlice()...)
+	rs = append(rs, netip.MustParseAddr("ff02::2").AsSlice()...)
+	rs = append(rs, 133, 0, 0x7b, 0xb8, 0, 0, 0, 0)
+	if _, err = peer.Write(rs); err != nil {
+		t.Fatal(err)
+	}
+	if flags&1 != 0 {
+		echo := make([]byte, len(rs))
+		if _, err = io.ReadFull(peer, echo); err != nil || string(echo) != string(rs) {
+			t.Fatal("missing negotiated IPv6 echo", err)
+		}
+	}
+	send := func(proto, flags byte, ack uint32, data string) {
+		t.Helper()
+		offset := 40
+		if proto == 17 {
+			offset = 28
+		}
+		f := make([]byte, 2+offset+len(data))
+		p := f[2:]
+		be.PutUint16(f, uint16(len(p)))
+		p[0], p[8], p[9] = 0x45, 64, proto
+		be.PutUint16(p[2:], uint16(len(p)))
+		copy(p[12:], []byte{172, 19, 0, 1, 192, 0, 2, 10})
+		be.PutUint16(p[10:], ^checksum.Checksum(p[:20], 0))
+		be.PutUint16(p[20:], 53010)
+		be.PutUint16(p[22:], 443)
+		copy(p[offset:], data)
+		if proto == 17 {
+			be.PutUint16(p[24:], uint16(len(p)-20))
+		} else {
+			be.PutUint32(p[24:], 101)
+			if flags == 2 {
+				be.PutUint32(p[24:], 100)
+			}
+			be.PutUint32(p[28:], ack)
+			p[32], p[33], p[34] = 0x50, flags, 0x80
+			sum := checksum.Checksum(p[12:20], uint16(len(p)-20)+6)
+			be.PutUint16(p[36:], ^checksum.Checksum(p[20:], sum))
+		}
+		if _, err := peer.Write(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(proto byte) []byte {
+		t.Helper()
+		for {
+			var n uint16
+			if err := binary.Read(peer, be, &n); err != nil {
+				t.Fatal("waiting for protocol", proto, err)
+			}
+			p := make([]byte, n)
+			if _, err := io.ReadFull(peer, p); err != nil {
+				t.Fatal(err)
+			}
+			if len(p) >= 28 && p[9] == proto && be.Uint16(p[22:]) == 53010 {
+				return p
+			}
+		}
+	}
+	send(17, 0, 0, "ping")
+	if p := read(17); string(p[28:]) != "ping" {
+		t.Fatal("UDP echo", p)
+	}
+	send(6, 2, 0, "")
+	syn := read(6)
+	if len(syn) < 40 || syn[33]&0x12 != 0x12 || be.Uint32(syn[28:]) != 101 {
+		t.Fatal("SYN-ACK", syn)
+	}
+	ack := be.Uint32(syn[24:]) + 1
+	send(6, 16, ack, "")
+	send(6, 24, ack, "test")
+	for {
+		p := read(6)
+		start := 20 + int(p[32]>>4)*4
+		if len(p) == start && p[33]&5 == 0 {
+			continue
+		}
+		if string(p[start:]) != "test" {
+			t.Fatal("TCP echo", p)
+		}
+		break
+	}
+}
