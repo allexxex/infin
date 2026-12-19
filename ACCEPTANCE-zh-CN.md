@@ -1,5 +1,17 @@
 # infin 验收记录
 
+## Windows x64 v0.3.13
+
+[GitHub Actions 构建与测试](https://github.com/allexxex/infin/actions/runs/50501556192) · [对应源码](https://github.com/allexxex/infin/tree/v0.3.13) · [发布文件](https://github.com/allexxex/infin/releases/tag/v0.3.13) · [网页导入教程](docs/WebImport.md)
+
+| 范围 | 已验证 | 边界 |
+| --- | --- | --- |
+| 公开构建 | Actions 编译 Windows 客户端、增强内核和 TUN 服务。251 项前端测试通过，控制器和服务通过 Go 测试，控制器通过 Go vet。 | 未接管用户的系统路由。 |
+| 网页唤起 | 在独立测试注册表项核对关联、打开命令和移除。用隔离的 WebView2 测试链接冷启动及转交给运行中的窗口，确认预览前不下载，取消不保存。 | 测试从应用收到链接开始，未修改日常浏览器的协议关联或测试其确认框。 |
+| 完整配置 | 两份教程示例和静态 HTML 链接通过客户端解析。核对节点、代理链、路由规则与 DNS 一次写入，保留已有订阅，支持不导入 DNS 并重新加载。 | 使用示例数据，WebView2 测试模拟网络和存储接口。 |
+| 背景和选路 | 模拟内核运行、切页及停止，核对概览背景随状态变化。用本地测试代理验证 Smart 链路。 | 未测试所有公网协议组合。 |
+| 发布与升级 | 附件的 SHA-256 与构建日志及清单一致。用发布 ZIP 测试解压和更新，只读核对 MSI。用客户端检查 v0.3.10 可识别两种更新包及其摘要，v0.3.13 不重复提示。 | 未覆盖安装。Windows 文件未签名。 |
+
 ## Windows x64 v0.3.10
 
 [GitHub Actions 构建与测试](https://github.com/allexxex/infin/actions/runs/50464595530) · [对应源码](https://github.com/allexxex/infin/tree/v0.3.10) · [发布文件](https://github.com/allexxex/infin/releases/tag/v0.3.10) · [策略文件指南](docs/Policy.md)
