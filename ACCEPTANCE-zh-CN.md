@@ -1,5 +1,16 @@
 # infin 验收记录
 
+## Windows x64 v0.3.9
+
+[GitHub Actions 构建与测试](https://github.com/allexxex/infin/actions/runs/50461608571) · [对应源码](https://github.com/allexxex/infin/tree/v0.3.9) · [发布文件](https://github.com/allexxex/infin/releases/tag/v0.3.9) · [复测命令](BUILD-zh-CN.md)
+
+| 范围 | 已验证 | 边界 |
+| --- | --- | --- |
+| 公开构建 | Actions 编译 Windows 客户端、控制器、增强内核和 TUN 服务。238 项前端测试通过，控制器和服务通过 Go 测试，控制器通过 Go vet。 | 测试环境未接管宿主机的系统路由。 |
+| TUN | 模拟网卡完成 TCP 握手、收发数据和 UDP 回环。覆盖单栈及双栈、IPv6 组播、网页域名交给节点解析、QUIC 回包地址还原及直连保留原地址。 | 域名还原依赖可识别的网页主机名。无法识别时保留原目标。 |
+| 配置兼容 | 旧版配置缺少新增字段时仍能读取订阅、节点与规则。校验失败时暂停写入，手动重读成功后恢复。 | 使用隔离存档复测，不覆盖现有配置。 |
+| 发布和升级 | Actions 使用实际 ZIP 测试解压、替换和回滚，只读检查 MSI 标识及版本。发布附件的 SHA-256 与构建日志、校验清单一致。上线后用客户端检查逻辑确认 v0.3.6 能识别 ZIP 和 MSI 更新，v0.3.9 不会重复提示。 | 未执行 MSI 覆盖安装。Windows 文件未签名。 |
+
 ## Windows x64 v0.3.6
 
 [GitHub Actions 构建与测试](https://github.com/allexxex/infin/actions/runs/50361149830) · [对应源码](https://github.com/allexxex/infin/tree/v0.3.6) · [发布文件](https://github.com/allexxex/infin/releases/tag/v0.3.6) · [复测命令](BUILD-zh-CN.md)

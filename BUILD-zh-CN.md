@@ -1,6 +1,6 @@
 # 构建 infin v0.3.9 · Windows x64
 
-只想安装或升级，请直接看 [Windows 使用指南](docs/Windows.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.9 公开构建记录](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.9)。
+只想安装或升级，请直接看 [Windows 使用指南](docs/Windows.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.9 公开构建记录](https://github.com/allexxex/infin/actions/runs/50461608571) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.9)。
 
 ## 准备环境
 

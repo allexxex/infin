@@ -53,7 +53,7 @@
 
 - [其他平台安装教程](TUTORIAL-zh-CN.md) · [独立控制台](控制台使用.md) · [Linux CLI](cli/README.md) · [OpenWrt](docs/OpenWrt-0.2.4.md)
 - [Smart 代理链与测速（v0.2.4）](docs/Smart-0.2.4.md) · [跨网互联](docs/跨网互联.md) · [HTTPS 调试](docs/HTTPS调试.md)
-- [v0.3.9 公开构建记录](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) · [构建说明](BUILD-zh-CN.md) · [验收范围](ACCEPTANCE-zh-CN.md)
+- [v0.3.9 公开构建记录](https://github.com/allexxex/infin/actions/runs/50461608571) · [构建说明](BUILD-zh-CN.md) · [验收范围](ACCEPTANCE-zh-CN.md)
 - [infin 源码](https://github.com/allexxex/infin/releases/download/v0.3.9/infin-0.3.9-source.zip) · [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.9/sing-box-1.14.9-source.tar.gz)
 
 ## 许可
