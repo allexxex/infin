@@ -318,7 +318,8 @@
        }
        for(const tag of g.outbounds)add(tag,true)
        if(g.type==='chain'){
-         requireValue(!g.filter&&!g.includes&&!g.externalId&&selected.size>=2,'链式代理至少需要两个不同的节点，不能使用正则')
+         requireValue(!g.filter&&!g.includes&&!g.externalId&&!g.includeAll&&!g.proxyScope&&selected.size>=2,'链式代理至少需要两个不同的节点，不能使用正则或自动添加成员')
+         requireValue(selected.size<=64,'链式代理最多支持 64 跳')
        }else{
          const inherited=[]
          requireValue(!g.includes||(Array.isArray(g.includes)&&g.includes.length<=64),'引用组列表无效')
@@ -448,8 +449,16 @@
     const kind=header.value.toLowerCase()
     const tag=configTag(header.name)
     if(kind==='subnet'||kind==='ssid')return networkGroup(tag,items,settings)
+    if(kind==='chain'||kind==='relay'){
+      requireValue(items.length>=2&&items.length<=64,'链式代理需要按顺序填写 2 至 64 个节点')
+      const outbounds=items.map(({name,value},index)=>{
+        requireValue(name===null&&validName(value)&&!value.includes('://'),'第 '+(index+1)+' 跳应填写节点名，包含等号时请加引号')
+        return value
+      })
+      return {tag,type:'chain',outbounds}
+    }
     const type=new Map([['smart','smart'],['select','selector'],['url-test','urltest'],['fallback','fallback'],['load-balance','load-balance']]).get(kind)
-    requireValue(type,'仅支持 smart、select、url-test、fallback、load-balance、subnet')
+    requireValue(type,'仅支持 smart、select、url-test、fallback、load-balance、chain、subnet')
     const standard=type!=='smart'&&type!=='selector'
     const g={tag,type,outbounds:[],interval:standard?600:300,tolerance:standard?100:50}
     if(standard)g.onDemand=true

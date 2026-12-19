@@ -74,7 +74,7 @@ function sgGraph(){
  const visible=model.mode===1?[hasGlobal?byTag.get(global):root]:
   all.filter(g=>g.index===-1?needsRoot:g.tag!==global||targets.has(global))
  if(!visible.length)visible.push(root)
- const graph={sources,root,visible,byTag,origins,error}
+ const graph={sources,root,visible,byTag,origins,error,built}
  state.key=key;state.rev=rev;state.graph=graph
  return graph
 }
@@ -160,6 +160,139 @@ function sgPreset(){
 }
 function sgCanEdit(){
  if(inlineWindows&&deskDraft())issue('请先保存或取消待编辑的策略。')
+}
+function sgChainRole(index,count){
+ return index===0?'入口':index===count-1?'出口':'中转'
+}
+function sgChainName(base,groups=model.groups){
+ const used=new Set([...groups,...list()].map(row=>row.tag.normalize('NFKC').toUpperCase()))
+ let tag=base
+ for(let j=2;used.has(tag.normalize('NFKC').toUpperCase());j++)tag=base+' '+j
+ return tag
+}
+function sgChainCandidate(index,name,hops,use){
+ const original=model.groups[index]
+ if(index!==-1&&original?.type!=='chain')issue('代理链已变更，请重新打开。')
+ const tag=original?.tag||name.trim()
+ if(!tag||tag.length>64||tag.includes('://'))issue('请填写 1 至 64 个字符的代理链名称。')
+ if(!original&&['global','全局'].includes(tag.toLowerCase()))issue('请使用独立的链名，再选择「用作全局出口」。')
+ if(hops.length<2||hops.length>64||hops.some(x=>!x))issue('请按顺序选择入口和出口节点。')
+ if(new Set(hops).size!==hops.length)issue('每一跳需要使用不同的节点。')
+ const chain={...original,type:'chain',tag,outbounds:hops.slice()}
+ const groups=model.groups.slice()
+ if(original)groups[index]=chain
+ else groups.push(chain)
+ const next={...model,groups}
+ if(use==='final')next.policy={...model.policy,final:tag}
+ else if(use==='global'){
+  const global=InfinGroups.globalTag(groups)||'Global'
+  const k=groups.findIndex(row=>row.tag===global)
+  const previous=groups[k]
+  if(k<0)groups.push({tag:global,type:'selector',outbounds:[tag],default:tag,filter:'.*'})
+  else if(global!==tag){
+   if(previous.type==='selector'){
+    groups[k]={...previous,default:tag,outbounds:[tag,...previous.outbounds.filter(n=>n!==tag)]}
+   }else{
+    // Keep the former strategy selectable, including all of its Smart settings.
+    const backup=sgChainName(global+' · 原策略',groups)
+    groups[k]={tag:global,type:'selector',outbounds:[tag,backup],default:tag}
+    groups.push({...previous,tag:backup})
+   }
+  }
+  next.studioGlobal={picked:global,auto:false,dynamic:''}
+  if(next.mode===1)Object.assign(next,next.studioGlobal)
+ }
+ try{
+  currentModel(next);selectionPlan(next)
+  if(next.strategyFiles){
+   next.strategyFiles=next.strategyFiles.map(f=>({...f}))
+   studioProfilesSync(next);studioProfilesValidate(next)
+  }
+  if(typeof spSize==='function')spSize(next)
+ }catch(e){issue(e.message||'请检查节点顺序和协议。')}
+ return {next,tag}
+}
+function sgChainEditor(index=-1){
+ if(typeof spGuard==='function')spGuard()
+ const initial=model,version=rev,rows=list()
+ const all=model.groups.map((g,k)=>({g,k})).filter(x=>x.g.type==='chain')
+ if(rows.length<2)issue('链式代理需要至少两个已启用的节点，请先添加订阅。')
+ if(index!==-1&&model.groups[index]?.type!=='chain')issue('请重新选择代理链。')
+ const header=all.length?'<label class="w-field"><span>管理代理链</span><select name="chain"><option value="-1">＋ 新建代理链</option>'+
+  all.map(({g,k})=>'<option value="'+k+'" '+(k===index?'selected':'')+'>'+esc(g.tag)+'</option>').join('')+'</select></label>':''
+ const prev=model.groups.find(g=>g.tag===InfinGroups.globalTag(model.groups))
+ const form=openDialog('链式代理',header+'<div class="sg-compose"></div>',data=>{
+  if(typeof spGuard==='function')spGuard()
+  if(initial!==model||version!==rev)issue('配置有变化，请重新打开代理链。')
+  const {next,tag}=sgChainCandidate(index,data.get('name'),data.getAll('hop'),data.get('use'))
+  Object.assign(model,next)
+  sgReset(sgState(),tag)
+  delays.delete(tag);measured.delete(tag)
+  markChanged('代理链已保存'+(stat.running?'，请在概览应用更改':''))
+ },'保存代理链')
+ const box=form.querySelector('.sg-compose')
+ const drafts=new Map()
+ function draw(hops){
+  const options=hops.map((hop,j)=>{
+   const button=(action,icon,label,disabled)=>'<button type="button" class="ico" data-step="'+j+'" data-move="'+action+'" title="'+label+'" aria-label="'+label+'第 '+(j+1)+' 跳"'+(disabled?' disabled':'')+'>'+i(icon,16)+'</button>'
+   const missing=hop&&!rows.some(x=>x.tag===hop)
+   return '<div class="sg-hop"><b>'+(j+1)+'</b><span>'+sgChainRole(j,hops.length)+'</span><select name="hop" aria-label="第 '+(j+1)+' 跳" required><option value="">选择节点</option>'+
+    (missing?'<option value="" selected>不可用 · '+esc(hop)+'</option>':'')+
+    rows.map(row=>'<option value="'+esc(row.tag)+'"'+(row.tag===hop?' selected':'')+'>'+esc(row.tag)+' · '+esc(row.source)+'</option>').join('')+
+    '</select>'+button('up','arrow-up','上移',!j)+button('down','arrow-down','下移',j===hops.length-1)+button('remove','x','移除',hops.length===2)+'</div>'
+  })
+  box.querySelector('.sg-steps').innerHTML=options.join('')
+  box.querySelector('[data-move=add]').disabled=hops.length>=Math.min(64,rows.length)
+ }
+ function show(){
+  const source=model.groups[index],draft=drafts.get(index)
+  const name=source?.tag||draft?.get('name')||sgChainName('Relay')
+  box.innerHTML='<label class="w-field"><span>代理链名称</span><input name="name" required maxlength="64" value="'+esc(name)+'"'+(source?' readonly':'')+'></label>'+
+   '<div class="sg-steps"></div><button type="button" data-move="add" class="work-btn">'+i('plus',15)+'添加一跳</button>'+
+   '<label class="w-field"><span>用途</span><select name="use"><option value="keep">'+(source?'保留当前用途':'仅添加到策略组')+'</option><option value="final">用作规则默认出口 · FINAL</option><option value="global">用作全局出口 · Global</option></select></label><p class="sg-purpose"></p>'
+  if(draft)form.elements.use.value=draft.get('use')
+  draw(draft?.getAll('hop')||source?.outbounds||['',''])
+  purpose()
+ }
+ function purpose(){
+  const use=form.elements.use.value
+  box.querySelector('.sg-purpose').textContent=use==='global'?
+   (prev&&prev.type!=='selector'&&prev!==model.groups[index]?'Global 将切为手动选择，原策略会保留为候选组。':'全局模式下使用这条代理链。')+'不会切换当前模式。':
+   use==='final'?'仅未命中其他规则的连接会使用这条代理链。':'按从上到下的顺序连接，最后一跳是网站看到的出口。可在路由规则中引用链名。'
+ }
+ form.onchange=e=>{
+  if(e.target.name==='chain'){
+   drafts.set(index,new FormData(form))
+   index=Number(e.target.value);show()
+  }else if(e.target.name==='use')purpose()
+ }
+ box.onclick=e=>{
+  const b=e.target.closest('[data-move]')
+  if(!b||b.disabled)return
+  const hops=new FormData(form).getAll('hop'),k=Number(b.dataset.step),action=b.dataset.move
+  if(action==='add')hops.push('')
+  else if(action==='remove')hops.splice(k,1)
+  else{
+   const other=k+(action==='up'?-1:1)
+   ;[hops[k],hops[other]]=[hops[other],hops[k]]
+  }
+  draw(hops)
+ }
+ show()
+}
+function sgChainView(graph,g){
+ const ms=delays.get(g.tag)
+ const delay=Number.isFinite(ms)?ms+' ms':typeof ms==='string'?ms:''
+ const usage=[]
+ if(model.policy.final===g.tag)usage.push('规则默认出口')
+ const global=graph.byTag.get(InfinGroups.globalTag(model.groups))
+ if(global===g||global?.default===g.tag)usage.push('全局出口')
+ return '<div class="sg-tools"><strong>'+esc(g.tag)+'</strong><small>'+esc(usage.join(' · ')||g.members.length+' 跳')+'</small><span class="sg-space"></span>'+
+  (delay?'<span>'+esc(delay)+'</span>':'')+mini('sg-chain-test','整链测速','gauge')+mini('sg-chain-edit','编辑代理链','pencil')+'</div>'+
+  '<ol class="sg-path">'+g.members.map((name,j)=>{
+   const row=graph.sources.get(name)
+   return '<li><b>'+(j+1)+'</b><span>'+sgChainRole(j,g.members.length)+'</span><div><strong>'+esc(name)+'</strong><small>'+esc(row?row.source+' · '+InfinCodec.protocolName(row.node):'节点不可用')+'</small></div></li>'
+  }).join('')+'</ol>'
 }
 function sgType(g,type,pick=''){
  if(!['selector','smart','urltest','fallback','load-balance'].includes(type))issue('请选择有效策略。')
@@ -309,6 +442,7 @@ function sgLine(g,snap,row){
  return '<div class="sg-line'+strength+(selected?' sg-chosen':'')+'" '+(item?'data-sg-item="'+k+'"':'')+'>'+line+(item?sgTrend(row):'<span></span>')+delay+favorite+more+'</div>'
 }
 function sgContents(graph,g){
+ if(g.type==='chain')return sgChainView(graph,g)
  const snap=sgSnapshot(g),state=sgState()
  const canReset=snap.stats?.pinned||snap.stats?.avoided?.length
  let pre=canReset?'<div class="sg-tools"><span>'+esc(snap.stats.pinned?'已临时固定 · '+snap.stats.pinned:'已暂避 '+snap.stats.avoided.length+' 条线路')+'</span><span class="sg-space"></span>'+mini('sg-reset','恢复自动','rotate-ccw')+'</div>':''
@@ -328,12 +462,12 @@ function studioGroupPage(){
   (model.mode===1?'<div class="w-stack">'+groupPage()+'<div id="w-groups"></div></div>':strategyPage())+'</div>'
  const quick=g.members.length&&!graph.error&&!['chain','subnet'].includes(g.type)
  const tools=model.mode===2?'':quick?mini('sg-type','调整策略','sliders-horizontal'):mini('sg-advanced','高级编辑','sliders-horizontal')
- const header='<div class="sg-nav">'+studioModes()+sgTabs(graph,g)+'<span class="sg-space"></span>'+tools+mini('sp-list','策略配置','file-text')+'</div>'
+ const header='<div class="sg-nav">'+studioModes()+sgTabs(graph,g)+'<span class="sg-space"></span>'+tools+mini('sg-chain','链式代理','link-2')+mini('sp-list','策略配置','file-text')+'</div>'
  let body
  if(model.mode===2)body='<div class="sg-empty">'+i('globe',25)+'<h3>当前使用直连</h3>'+mini('goto:4','查看连接','chevron-right')+'</div>'
  else if(graph.error)body='<div class="sg-empty">'+note(graph.error)+mini('sg-advanced','检查策略组','pencil')+'</div>'
  else if(!g.members.length)body='<div class="sg-empty">'+i('layers',27)+'<h3>暂无可用线路</h3>'+mini('goto:2','管理订阅','layers')+mini('add','手动添加','plus')+'</div>'
- else body=sgSwitch(g,state)+'<div id="sg-controls">'+(g.type==='smart'&&state.live?'':sgToolbar(g))+'</div><div id="w-probe-status" role="status">'+probeStatus()+'</div><div id="sg-list">'+sgContents(graph,g)+'</div>'
+ else body=sgSwitch(g,state)+'<div id="sg-controls">'+(g.type==='chain'||g.type==='smart'&&state.live?'':sgToolbar(g))+'</div><div id="w-probe-status" role="status">'+probeStatus()+'</div><div id="sg-list">'+sgContents(graph,g)+'</div>'
  return '<section id="sg-root" class="sg-page">'+header+body+'</section>'
 }
 function sgUpdate(node,html){
@@ -418,6 +552,13 @@ async function studioGroupAction(code){
  if(action==='default')return sgPreset()
  sgCanEdit()
  const state=sgState(),graph=sgGraph(),g=sgGroup(graph),snap=sgSnapshot(g)
+ if(action==='chain')return sgChainEditor()
+ if(action==='chain-edit'&&g.type==='chain')return sgChainEditor(g.index)
+ if(action==='chain-test'&&g.type==='chain'){
+  const node=graph.built.get(g.tag)
+  if(!node?.detour)issue('请先检查链式代理配置。')
+  return requestProbe('delay',[{tag:g.tag,node}])
+ }
  if(action==='advanced'||action==='back'){state.advanced=action==='advanced';return render()}
  if(action==='tab'&&graph.visible[k]){sgReset(state,graph.visible[k].tag);return render()}
  if(action==='type')return sgChooseType(g)

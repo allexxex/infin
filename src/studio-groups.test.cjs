@@ -21,12 +21,47 @@ function fixture(){
   'api=async (name,data)=>{calls.push({name,data});return name==="probe"?{results:data.names.map((name,j)=>({name,delay:j*40+20}))}:{ok:true}};',
   'openDialog=(title,body,submit)=>{dialogs.push({title,body,submit});return {querySelectorAll:()=>[]}};',
   'return {model,calls,dialogs,header:studioGroupHeader,home:studioMainRoute,page:studioGroupPage,act:studioGroupAction,dispatch,mode:studioSwitchMode,config:currentModel,plan:selectionPlan,',
-  'state:sgState,change:(t,p)=>sgType(sgGroup(sgGraph()),t,p),graph:sgGraph,',
+  'state:sgState,change:(t,p)=>sgType(sgGroup(sgGraph()),t,p),graph:sgGraph,chain:sgChainCandidate,',
   'live:(rt,s=[],d=false,issues={})=>{stat={running:true,pid:50};runtime=rt;strategyStats=s;dirty=d;readIssues=issues},',
   'clear:clearMeasurements,defaultType:sgDefault,checks:validateProfile}',
   '})()'
  ].join('\n'),ctx)
 }
+test('ordered chain routes through every selected node and probes the exit, never its individual hops',async()=>{
+ const p=fixture()
+ const {next,tag}=p.chain(-1,'Relay',['C','A','B'],'final')
+ assert.equal(p.model.groups.length,0)
+ Object.assign(p.model,next)
+ const spec=p.config(),hop=n=>spec.outbounds.find(o=>o.tag===n)
+ assert.equal(spec.route.final,tag)
+ assert.deepEqual([hop(tag).server_port,hop(hop(tag).detour).server_port,hop(hop(hop(tag).detour).detour).server_port],[10001,10000,10002])
+ assert.match(p.page(),/入口[\s\S]*?>C<[\s\S]*?中转[\s\S]*?>A<[\s\S]*?出口[\s\S]*?>B</)
+ assert.doesNotMatch(p.page(),/data-act="sg-sort"/)
+ await assert.rejects(p.act('sg-chain-test'),/启动并应用/)
+ p.live({})
+ await p.act('sg-chain-test')
+ assert.equal(p.calls.at(-1).data.name,'Relay')
+ const edited=p.chain(0,'Relay',['B','A'],'keep').next
+ assert.deepEqual([...edited.groups[0].outbounds],['B','A'])
+ assert.throws(()=>p.chain(-1,'Bad',['A','A'],'keep'),/不同/)
+ assert.throws(()=>p.chain(-1,'Bad',['A','Gone'],'keep'),/Gone/)
+ assert.throws(()=>p.chain(-1,'Bad',['A'],'keep'),/入口/)
+})
+test('global chain keeps the previous Smart policy selectable and leaves rule routing intact',()=>{
+ const p=fixture()
+ p.model.groups=[{...smart,tag:'Global'}]
+ p.model.policy.final='DIRECT'
+ p.mode(1)
+ const {next}=p.chain(-1,'Relay',['B','C'],'global')
+ Object.assign(p.model,next)
+ assert.equal(p.config().route.final,'PROXY')
+ assert.equal(p.config().outbounds.find(o=>o.tag==='PROXY').default,'Global')
+ assert.equal(p.model.groups[0].default,'Relay')
+ assert.equal(p.model.groups[2].type,'smart')
+ assert.equal(p.model.groups[0].outbounds[1],p.model.groups[2].tag)
+ p.mode(0)
+ assert.equal(p.config().route.final,'DIRECT')
+})
 test('rule, global, and direct have distinct effective exits, without changing rules',async()=>{
  const p=fixture()
  p.model.dynamic='smart'

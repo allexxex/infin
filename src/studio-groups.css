@@ -4,6 +4,24 @@
 .studio .sg-page .sg-space{flex:1;min-width:0}
 .studio .sg-nav .work-btn,.studio .sg-page .sg-tabs button{font-size:13px;min-height:34px;padding:0 10px;white-space:nowrap}
 .studio .sg-nav [data-act=sg-type]{color:var(--sub);border:none;background:none}
+.studio .sg-nav [data-act=sg-chain]{color:var(--accent);background:transparent;border-color:var(--line)}
+.studio .sg-path{list-style:none;margin:4px 0;padding:0 16px;background:var(--pale);border-radius:16px}
+.studio .sg-path li,.studio .sg-hop{display:grid;position:relative;grid-template-columns:28px auto minmax(0,1fr);align-items:center;gap:12px;color:var(--sub);font-size:13px}
+.studio .sg-path li{padding:16px 0}
+.studio .sg-path li>div{display:grid;gap:4px;overflow-wrap:anywhere}
+.studio .sg-path strong{font-size:15px;color:var(--text);font-weight:550}
+.studio .sg-path small{font-size:12px}
+.studio :is(.sg-hop,.sg-path li)>b{width:28px;height:28px;display:grid;place-items:center;color:var(--accent);font-weight:600;border:1px solid currentColor;border-radius:50%;box-sizing:border-box}
+.studio :is(.sg-hop,.sg-path li):last-child>b{background:var(--accent);color:var(--p);border-color:var(--accent)}
+.studio :is(.sg-hop,.sg-path li):not(:last-child)::after{content:'';position:absolute;left:13px;top:calc(50% + 18px);height:calc(100% - 36px);width:2px;background:var(--line)}
+.studio .sg-hop{grid-template-columns:28px auto minmax(0,1fr) repeat(3,28px);gap:8px;padding:9px 0}
+.studio .sg-hop select{width:100%;min-width:0;min-height:38px;border:1px solid var(--line);border-radius:10px;color:var(--text);background:var(--p);font:inherit;padding:0 8px;text-overflow:ellipsis}
+.studio .sg-hop .ico{min-width:0;width:28px;height:28px;color:var(--sub);border-radius:8px}
+.studio .sg-hop .ico:disabled{opacity:.24;cursor:default}
+.studio .sg-hop .ico:enabled:hover{background:var(--pale);color:var(--accent)}
+.studio .sg-compose [data-move=add]{margin:4px 0 10px 36px;color:var(--accent)}
+.studio .sg-purpose{font-size:13px;color:var(--sub);margin:6px 0}
+@media(max-width:520px){.studio .sg-hop{gap:4px;grid-template-columns:28px minmax(0,1fr) repeat(3,28px)}.studio .sg-hop>span{display:none}}
 .studio .sg-nav [data-act=sp-list]{background:var(--pale);border:none;color:var(--text);padding:0 14px}
 .studio .sg-nav .work-btn:hover{color:var(--accent)}
 .studio .sg-nav .sg-tabs{gap:4px;padding-left:10px;border-left:1px solid var(--line);flex-wrap:wrap}

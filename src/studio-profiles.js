@@ -37,6 +37,7 @@ const spField=value=>{
 }
 function spGroupLine(g,state){
  const tag=g.sourceTag||g.tag
+ if(g.type==='chain')return spField(tag)+' = chain, '+g.outbounds.map(spField).join(', ')
  const data=[({selector:'select',urltest:'url-test'})[g.type]||g.type]
  const ref=name=>state.groups.find(x=>x.tag===name)?.sourceTag||name
  const option=(k,v)=>data.push(k+'='+spField(v))
@@ -172,14 +173,14 @@ function studioProfilesSync(state){
 }
 
 // Lossless fallback for pre-existing local policies with no Surge equivalent
-// (chain groups, disabled rules or custom scheduling).
+// (disabled rules or custom scheduling).
 function spNativeRaw(state){
  const {rules,final,finalNotice,dnsFailed}=state.policy
  const groups=state.groups.map(({externalTags,proxyTags,...g})=>g)
  return JSON.stringify({kind:'infin-strategy-v1',groups,rules,final,finalNotice,dnsFailed},null,2)
 }
 function spNeedsNative(state){
- return state.groups.some(g=>g.type==='chain'||g.type==='smart'&&!g.scheduled||
+ return state.groups.some(g=>g.type==='smart'&&!g.scheduled||
   ['urltest','fallback','load-balance'].includes(g.type)&&!g.onDemand||g.proxyScope||g.externalId)||
    state.policy.rules.some(r=>!r.enabled)
 }

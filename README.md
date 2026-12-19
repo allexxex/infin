@@ -4,24 +4,24 @@
 <p align="center">基于 sing-box 的代理客户端。用订阅管理节点，用策略文件配置分流，让 Smart 按站点和协议选择线路。</p>
 
 <p align="center">
-  <a href="https://github.com/allexxex/infin/releases/download/v0.3.9/infin-0.3.9-windows-x64-portable.zip"><strong>下载免安装版 ZIP</strong></a>　·　
-  <a href="https://github.com/allexxex/infin/releases/download/v0.3.9/infin-0.3.9-windows-x64.msi"><strong>下载安装版 MSI</strong></a>　·　
+  <a href="https://github.com/allexxex/infin/releases/download/v0.3.10/infin-0.3.10-windows-x64-portable.zip"><strong>下载免安装版 ZIP</strong></a>　·　
+  <a href="https://github.com/allexxex/infin/releases/download/v0.3.10/infin-0.3.10-windows-x64.msi"><strong>下载安装版 MSI</strong></a>　·　
   <a href="docs/Windows.md">Windows 使用指南</a>　·　
-  <a href="https://github.com/allexxex/infin/releases/tag/v0.3.9">发布说明</a>
+  <a href="https://github.com/allexxex/infin/releases/tag/v0.3.10">发布说明</a>
 </p>
 
-> **v0.3.9 仅提供 Windows x64 版。** 由于维护精力有限，现阶段优先开发 Windows。其他平台仍提供 [v0.2.4 下载与安装说明](TUTORIAL-zh-CN.md#其他平台)。
+> **v0.3.10 仅提供 Windows x64 版。** 由于维护精力有限，现阶段优先开发 Windows。其他平台仍提供 [v0.2.4 下载与安装说明](TUTORIAL-zh-CN.md#其他平台)。
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="预览/windows-light.png">
   <img src="预览/windows-dark.png" alt="infin Windows 概览。可直接开启系统代理或 TUN 模式，切换规则、全局和直连，查看流量与活跃连接。">
 </picture>
 
-**v0.3.9 更新**　修复 TUN 已连接但部分网页打不开、仅接管 IPv4 时服务断连，以及旧配置和订阅加载失败的问题。[查看更新说明](docs/0.3.9.md)
+**v0.3.10 更新**　新增链式代理，可调整节点顺序、指定出口和测整条链的延迟。[查看更新说明](docs/0.3.10.md) · [策略文件写法](docs/Policy.md)
 
 ## 第一次使用
 
-支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。两个包都含增强内核和可选的 TUN 服务，均未签名。下载后请核对 [SHA-256 清单](https://github.com/allexxex/infin/releases/download/v0.3.9/SHA256SUMS.txt)。
+支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。两个包都含增强内核和可选的 TUN 服务，均未签名。下载后请核对 [SHA-256 清单](https://github.com/allexxex/infin/releases/download/v0.3.10/SHA256SUMS.txt)。
 
 1. **打开客户端。** 免安装版完整解压后双击 `infin.exe`，安装版运行 MSI 后从开始菜单打开。任选一种即可。
 2. **添加订阅。** 在「订阅」粘贴 HTTPS 地址、导入文件或手动输入。支持 Clash 和 Shadowrocket 等常见格式，只提取支持的节点，保留本机策略、路由规则和 DNS。
@@ -36,15 +36,36 @@
 | 看 Smart 选了哪条线路 | 在「策略组 → 选路实况」查看最近成功和近期常用的线路。不同站点可能走不同出口。 |
 | 固定节点或测速 | 在 Smart 组的「组内线路」点节点名，确认切到手动选择。可以单测延迟、一键测速，右键可选更多方式。 |
 | 换一整套规则 | 在「策略组 → 策略配置」导入或新建文件。多份文件可共存，每次启用一份，订阅独立保留。 |
+| 让连接按顺序经过多个节点 | 在「策略组 → 链式代理」选择入口和出口，可添加中转节点，应用后可整链测速。 |
 | 全部流量使用同一个组 | 定义 `Global` 组，在「概览」切到全局模式。切回规则模式后恢复分流。 |
 | 让规则适应节点改名 | 用 `REGEX(日本\|新加坡)` 按节点名筛选候选。订阅更新导致指定节点缺失或正则无匹配时，会提示受影响的规则并保留原订阅。 |
 
 [策略文件示例](docs/Windows.md#按站点和节点名称分流) · [TUN、DNS 与局域网共享](docs/Windows.md#tundns-和局域网共享) · [常见问题](docs/Windows.md#常见问题)
 
+## 策略文件怎么写
+
+先添加订阅，再到「策略组 → 策略配置 → 新建配置」，粘贴下方内容，点「检查」后「保存并启用」。也可以直接[下载入门配置](https://raw.githubusercontent.com/allexxex/infin/v0.3.10/docs/policy.conf)后用「文件导入」。
+
+```ini
+[Proxy Group]
+Smart = smart, include-all-proxies=true
+Global = select, include-all-proxies=true
+
+[Rule]
+RULE-SET,LAN,DIRECT,no-resolve
+FINAL,Smart
+```
+
+`[Proxy Group]` 定义选路方式。规则模式按 `[Rule]` 从上到下匹配，上例让局域网直连，其余流量由 `FINAL,Smart` 交给 Smart。全局模式直接用 `Global`，可以手选节点。
+
+想让某个网站走两跳，在 `[Proxy Group]` 中加 `Relay = chain, HK-01, JP-01`，把两个名字换成实际节点名。在 `FINAL` 前加 `DOMAIN-SUFFIX,example.org,Relay`，该网站和子域名就会按这个顺序走两跳。
+
+[完整写法与排错](docs/Policy.md) · [按节点名筛选地区](docs/Policy.md#按节点名筛选地区) · [链式代理示例](docs/Policy.md#链式代理)
+
 ## 更新与迁移
 
 - **从 v0.3.5 或更早版本升级**　先在「设置 → 安全与备份」导出加密备份，再按原安装方式手动升级一次。若提示「infin 已在运行」，等可以断开连接时从旧版托盘选择「停止并退出」，再点「重试」。
-- **从 v0.3.6 起**　「设置 → 应用更新」默认每天检查 GitHub 稳定版。选择「一键更新」并确认后才会下载。重启会断开当前连接，已保存的配置、订阅和策略会保留。[查看更新和备份说明](docs/0.3.9.md#以后如何更新)
+- **从 v0.3.6 起**　「设置 → 应用更新」默认每天检查 GitHub 稳定版。选择「一键更新」并确认后才会下载。重启会断开当前连接，已保存的配置、订阅和策略会保留。[查看更新和备份说明](docs/Windows.md#更新与迁移)
 - **换电脑或 Windows 账户**　用「安全与备份」导出并恢复加密备份。免安装版的配置也保存在用户账户下，只复制程序目录无法迁移订阅。
 
 请勿在公开 Issue 中附上订阅链接、二维码、令牌或含明文凭据的运行方案。
@@ -53,8 +74,8 @@
 
 - [其他平台安装教程](TUTORIAL-zh-CN.md) · [独立控制台](控制台使用.md) · [Linux CLI](cli/README.md) · [OpenWrt](docs/OpenWrt-0.2.4.md)
 - [Smart 代理链与测速（v0.2.4）](docs/Smart-0.2.4.md) · [跨网互联](docs/跨网互联.md) · [HTTPS 调试](docs/HTTPS调试.md)
-- [v0.3.9 公开构建记录](https://github.com/allexxex/infin/actions/runs/50461608571) · [构建说明](BUILD-zh-CN.md) · [验收范围](ACCEPTANCE-zh-CN.md)
-- [infin 源码](https://github.com/allexxex/infin/releases/download/v0.3.9/infin-0.3.9-source.zip) · [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.9/sing-box-1.14.9-source.tar.gz)
+- [v0.3.10 公开构建记录](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) · [构建说明](BUILD-zh-CN.md) · [验收范围](ACCEPTANCE-zh-CN.md)
+- [infin 源码](https://github.com/allexxex/infin/releases/download/v0.3.10/infin-0.3.10-source.zip) · [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.10/sing-box-1.14.9-source.tar.gz)
 
 ## 许可
 

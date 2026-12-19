@@ -92,7 +92,7 @@ inline bool stagePrevious(){
     if(FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles,KF_FLAG_DEFAULT,nullptr,&base)))return false;
     const wstring shell=wstring(base)+L"\\PowerShell\\7\\pwsh.exe";
     CoTaskMemFree(base);
-    wstring cmd=L"\""+shell+L"\" -NoProfile -NonInteractive -File \""+helper+L"\" -Rollback -NextLaunch -From 0.3.9";
+    wstring cmd=L"\""+shell+L"\" -NoProfile -NonInteractive -File \""+helper+L"\" -Rollback -NextLaunch -From 0.3.10";
     STARTUPINFOW si{sizeof(si)};
     PROCESS_INFORMATION pi{};
     if(!CreateProcessW(shell.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,root.c_str(),&si,&pi))return false;

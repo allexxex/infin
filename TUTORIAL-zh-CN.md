@@ -2,18 +2,18 @@
 
 ## Windows x64
 
-**v0.3.9 仅提供 Windows 版。** 由于维护精力有限，现阶段优先开发 Windows。支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
+**v0.3.10 仅提供 Windows 版。** 由于维护精力有限，现阶段优先开发 Windows。支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
 
 | 安装方式 | 操作 |
 | --- | --- |
-| [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.9/infin-0.3.9-windows-x64-portable.zip) | 完整解压到新目录，双击 `infin.exe`，保留同目录的 `app` 和 `notices`。 |
-| [安装版 MSI](https://github.com/allexxex/infin/releases/download/v0.3.9/infin-0.3.9-windows-x64.msi) | 运行 MSI，安装到当前用户，从开始菜单启动。 |
+| [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.10/infin-0.3.10-windows-x64-portable.zip) | 完整解压到新目录，双击 `infin.exe`，保留同目录的 `app` 和 `notices`。 |
+| [安装版 MSI](https://github.com/allexxex/infin/releases/download/v0.3.10/infin-0.3.10-windows-x64.msi) | 运行 MSI，安装到当前用户，从开始菜单启动。 |
 
-两个包均未签名，选择一个即可。在下载目录打开 PowerShell，运行与所选文件对应的命令，将结果与 [v0.3.9 校验清单](https://github.com/allexxex/infin/releases/download/v0.3.9/SHA256SUMS.txt)中同名文件的摘要逐位核对。
+两个包均未签名，选择一个即可。在下载目录打开 PowerShell，运行与所选文件对应的命令，将结果与 [v0.3.10 校验清单](https://github.com/allexxex/infin/releases/download/v0.3.10/SHA256SUMS.txt)中同名文件的摘要逐位核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\infin-0.3.9-windows-x64-portable.zip
-Get-FileHash -Algorithm SHA256 .\infin-0.3.9-windows-x64.msi
+Get-FileHash -Algorithm SHA256 .\infin-0.3.10-windows-x64-portable.zip
+Get-FileHash -Algorithm SHA256 .\infin-0.3.10-windows-x64.msi
 ```
 
 **第一次使用**　在「订阅」添加节点并启用订阅，回到「概览」点亮「系统代理」或「TUN 模式」。浏览网页后，在「连接」确认出口。要更换规则，进入「策略组 → 策略配置」。[查看完整步骤和示例](docs/Windows.md)

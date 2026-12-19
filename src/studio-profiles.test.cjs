@@ -27,6 +27,32 @@ function setup(){
  })()`,{URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,i:()=>'',document:{querySelector:()=>null},location:{search:'?console'}})
 }
 const nodes='[Proxy]\nA = socks5,127.0.0.1,9001\nB = socks5,127.0.0.1,9002'
+test('published policy examples load, compile and survive a profile reload',async()=>{
+ const read=name=>readFileSync(join(__dirname,'..',name),'utf8').replaceAll('\r\n','\n')
+ const starter=read('docs/policy.conf').trim()
+ const examples=name=>[...read(name).matchAll(/^```ini\n([\s\S]*?)\n```/gm)].map(m=>m[1])
+ const guide=examples('docs/Policy.md')
+ assert.equal(guide.length,4)
+ assert.equal(guide[0],starter)
+ assert.ok(examples('README.md').includes(starter))
+ assert.ok(examples('docs/0.3.10.md').includes(guide[3]))
+ for(const [index,raw] of guide.entries()){
+  const a=setup()
+  a.initial(nodes.replace('A =','HK-01 =').replace('B =','JP-01 ='))
+  const text=raw.startsWith('[Rule]')?starter.split('[Rule]')[0]+raw:raw
+  await a.insert('example',text)
+  a.activate(1)
+  a.reload()
+  const cfg=a.config
+  assert.equal(cfg.route.final,index===1?'DIRECT':'Smart')
+  if(index===2)assert.deepEqual([...a.plans().find(p=>p.tag==='Asia').outbounds],['JP-01'])
+  if(index===3){
+   const exit=cfg.outbounds.find(o=>o.tag==='Relay')
+   assert.equal(exit.server_port,9002)
+   assert.equal(cfg.outbounds.find(o=>o.tag===exit.detour).server_port,9001)
+  }
+ }
+})
 const one='[Proxy Group]\n日常 = select,A,B\n全局 = select,B,A\n\n[Rule]\nDOMAIN-SUFFIX,github.com,DIRECT\nFINAL,日常'
 const two='[Proxy Group]\n影音 = smart,include-all-proxies=true\n\n[Rule]\nDOMAIN-SUFFIX,youtube.com,影音\nFINAL,DIRECT'
 test('rule and FINAL filters share a Smart group, match names only and survive visual edits',async()=>{
@@ -214,6 +240,22 @@ test('source content cannot escape the text editor or inject markup',()=>{
  assert.ok(!html.includes('<img'))
  assert.ok(!html.includes('<b>test'))
  assert.ok(html.includes('&lt;/textarea&gt;'))
+})
+test('chain and relay policy text keep hop order through visual edits and file switches',async()=>{
+ const a=setup()
+ a.initial(nodes)
+ const raw='[Proxy Group]\nRelay = chain, A, B\nGlobal = select, Relay, A\n[Rule]\nFINAL,Relay'
+ await a.insert('Chain',raw)
+ const s=a.activate(1)
+ assert.equal(s.groups[0].type,'chain')
+ assert.deepEqual([...s.groups[0].outbounds],['A','B'])
+ s.groups[0].outbounds.reverse()
+ a.sync()
+ assert.match(a.library.files[1].raw,/Relay = chain, B, A/)
+ a.activate(0)
+ assert.deepEqual([...a.activate(1).groups[0].outbounds],['B','A'])
+ await a.insert('Alias',raw.replace('= chain','= relay'))
+ assert.equal(a.activate(2).groups[0].type,'chain')
 })
 test('an existing local chain or disabled rule can be reselected losslessly',async()=>{
  const a=setup(),state=a.initial(nodes)
