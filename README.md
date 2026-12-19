@@ -3,6 +3,13 @@
 
 <p align="center">基于 sing-box 的代理客户端。用订阅管理节点，用策略文件配置分流，让 Smart 按站点和协议选择线路。</p>
 
+> [!IMPORTANT]
+> **用途声明与免责声明**
+>
+> Infin 是开源网络配置工具，用于管理用户自行配置且有权使用的网络连接。本项目不面向中国大陆提供「翻墙」业务，不提供、销售或代购代理节点、账号、订阅或跨境网络接入服务。
+>
+> 请遵守使用地适用的法律法规及相关网络服务条款，不得使用本项目从事违法活动。第三方节点和订阅不由本项目运营或担保。
+
 <p align="center">
   <a href="https://github.com/allexxex/infin/releases/download/v0.3.13/infin-0.3.13-windows-x64-portable.zip"><strong>下载免安装版 ZIP</strong></a>　·　
   <a href="https://github.com/allexxex/infin/releases/download/v0.3.13/infin-0.3.13-windows-x64.msi"><strong>下载安装版 MSI</strong></a>　·　
