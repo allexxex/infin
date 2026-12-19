@@ -17,6 +17,7 @@ public:
     void visible(bool on);
     void focus();
     void script(const std::wstring& js);
+    bool message(const std::wstring& text);
     void close();
 private:
     struct State;

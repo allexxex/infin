@@ -599,7 +599,9 @@ function abortProbe(){
 }
 async function probeChunk(job,chunk){
  const modern=job.network!==undefined
- if(job.running&&!modern&&!job.direct&&['delay','bandwidth'].includes(job.kind)){
+ // A Smart chain exit is a live selector, not an isolated physical node.
+ // Address the whole managed path through the controller's delay endpoint.
+ if(job.running&&!job.direct&&(!modern&&['delay','bandwidth'].includes(job.kind)||job.kind==='delay'&&chunk.length===1&&chunk[0].chainSelector)){
   return Promise.all(chunk.map(r=>api(job.kind,{name:r.tag}).catch(()=>null)))
  }
  const names=chunk.map(r=>r.tag)

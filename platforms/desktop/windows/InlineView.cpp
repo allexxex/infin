@@ -386,6 +386,12 @@ void InlineView::focus() {
 void InlineView::script(const wstring& js) {
     if (state && state->active && state->web) state->web->ExecuteScript(js.c_str(),nullptr);
 }
+bool InlineView::message(const wstring& text) {
+    Text source;
+    return state && state->active && state->web &&
+        SUCCEEDED(state->web->get_Source(&source.data)) && state->isPage(source.value()) &&
+        SUCCEEDED(state->web->PostWebMessageAsString(text.c_str()));
+}
 void InlineView::close() {
     auto old=std::move(state);
     if (old) old->close();

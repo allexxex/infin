@@ -1391,6 +1391,17 @@ body:not(.dark) .desk.inline {--ink:#17263f;--muted:#65758f;--line:#e1e7f1;--blu
 .ipol .ip-title:is(:has([data-act="mesh"]),:has([data-act="https-debug"])) h2{margin-right:auto}
 
 /* Windows client. The existing editors, tester and runtime share one shell. */
+/* Keep the viewport centered while navigating between short and long pages.
+   Leave the document scrollable and keep normal scrollbars inside editors. */
+html:has(>body.studio){scrollbar-gutter:stable both-edges}
+@media (forced-colors:none){
+ html:has(>body.studio){overflow-y:scroll}
+ html:has(>body.studio)::-webkit-scrollbar{width:8px;background:transparent}
+ html:has(>body.studio)::-webkit-scrollbar-track{background:transparent}
+ html:has(>body.studio)::-webkit-scrollbar-thumb{background:transparent;border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+ html:has(>body.studio)::-webkit-scrollbar-thumb:hover{background-color:rgba(132,142,166,.55)}
+ html:has(>body.studio)::-webkit-scrollbar-thumb:active{background-color:rgba(132,142,166,.85)}
+}
 body.studio {
  color-scheme:light;
  --paper:light-dark(#fff,#181b23);--text:light-dark(#19243b,#f7f8fd);--sub:light-dark(#667084,#afb8cc);--line:light-dark(#e8ebf2,#303542);--off:light-dark(#e2e6ef,#404659);--pale:light-dark(#f3f5f9,#232832);--accent:light-dark(#4959d2,#a9afff);--wash:light-dark(#56a7f0,#8ad5ef);--green:light-dark(#139674,#55d5ae);--rad:17px;--gut:clamp(18px,3.6cqw,38px);
@@ -1400,7 +1411,8 @@ body.studio {
 }
 body.studio.dark{color-scheme:dark;--stars:.9;--p:var(--paper);--ink:var(--text);--muted:var(--sub);--teal:var(--green);--blue:var(--accent);--soft:var(--pale);--bg:var(--paper)}
 body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--line:light-dark(#e8ebf2,#303542);--blue:var(--accent);--bg:var(--paper);background:var(--paper);max-width:1550px;margin:auto}
-.studio .w-root .w-main{margin:0;min-width:0}
+/* Contain the translated article without creating a nested scroll container. */
+.studio .w-root .w-main{margin:0;min-width:0;overflow:clip}
 .studio .desk .w-main article{padding:0 var(--gut) 26px;max-width:none}
 .studio .st-top,.studio .st-top nav,.studio .st-top .st-right,.studio .st-power,.studio .st-eyebrow,.studio .st-desc,.studio .st-controls,.studio .st-bottom,.studio .st-change,.studio .st-traffic small,.studio .st-settings,.studio .st-quick,.studio .st-lock{display:flex;align-items:center;gap:10px}
 .studio .st-top{height:72px;gap:clamp(18px,4.5vw,65px);padding:0 var(--gut);background:var(--paper);position:sticky;top:0;z-index:35}
@@ -1432,6 +1444,14 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-hero:not(.st-tall) .st-land>svg{width:86%;height:113%;top:-7%;min-width:500px;mask-image:linear-gradient(90deg,transparent,#000 22%)}
 .studio .st-hero:not(.st-tall) .st-land:after{background:linear-gradient(90deg,var(--mist),color-mix(in srgb,var(--mist) 94%,transparent) 24%,transparent 65%)}
 .studio .st-land .stars{opacity:var(--stars)}
+/* Keep the current landscape when the core starts, and crossfade to a
+   separate, cool palette. The old layer retains its own colors until hidden. */
+.studio .st-land[data-pic][data-live=on]{
+ --az:light-dark(#63bdd2,#093353);--lilac:light-dark(#ade5d8,#147384);--blush:light-dark(#fff0b9,#73bea6);
+ --sun:light-dark(#fffce2,#fff5d0);--gold:light-dark(#f8daa1,#67adac);--peak:light-dark(#518fa5,#247c89);
+ --ridge:light-dark(#418696,#14566c);--hill:light-dark(#69acaf,#1d6078);--trees:light-dark(#296376,#0f3851);
+ --ink:light-dark(#16485d,#092337);--waterfall:light-dark(#518f9f,#177284);--mist:light-dark(#e5f7f4,#0d2437)
+}
 .studio .st-copy{min-width:0;max-width:52%}
 .studio .st-info{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
 .studio .st-copy h1,.studio .st-copy span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -17303,7 +17323,7 @@ const InfinProxyProfile=(()=>{
 
   const kinds=new Map([['selector','手动选择'],['subnet','按网络选择 · Subnet'],['urltest','自动优选 · URLTest'],['fallback','故障转移 · Fallback'],['load-balance','负载均衡 · Load Balance'],['smart','智能优选 · Smart'],['chain','链式代理']])
   const nested=t=>t==='selector'||t==='urltest'
-  const canReference=(parent,child)=>nested(parent)&&nested(child)||['selector','subnet'].includes(parent)&&['smart','fallback','load-balance','chain','urltest','selector','subnet'].includes(child)
+  const canReference=(parent,child)=>parent==='chain'?child==='smart':nested(parent)&&nested(child)||['selector','subnet'].includes(parent)&&['smart','fallback','load-balance','chain','urltest','selector','subnet'].includes(child)
   const managed=t=>['fallback','load-balance','smart'].includes(t)
 
   // Only check syntax in the editor. Never run a user expression on names
@@ -17566,9 +17586,16 @@ const InfinProxyProfile=(()=>{
          if(index.has(relay))resolve(index.get(relay))
        }
        const selected=new Set()
+       let smartIndex=-1
        let preferred=g.default
        function add(tag,explicit=false){
          const child=index.get(tag)
+         if(g.type==='chain'&&child){
+           requireValue(child.type==='smart','第 '+(selected.size+1)+' 跳只能引用节点或 Smart 组')
+           requireValue(smartIndex<0,'每条代理链只能有一端使用 Smart，请固定另一端')
+           smartIndex=selected.size
+           requireValue(!smartIndex||smartIndex===g.outbounds.length-1,'Smart 只能放在入口或出口，中转请使用固定节点')
+         }
          if(!explicit&&g.type==='smart'&&g.physicalOnly===true&&(child||tag==='DIRECT'))return
          if(child&&g.type==='smart')throw new Error('Smart 只能直接使用节点，不能引用其他策略组')
          const direct=tag==='DIRECT'&&g.type==='selector'&&g.allowDirect||g.type==='subnet'&&['DIRECT','REJECT'].includes(tag)
@@ -17624,6 +17651,14 @@ const InfinProxyProfile=(()=>{
        requireValue(g.timeoutMS===undefined||Number.isInteger(g.timeoutMS)&&g.timeoutMS>0&&g.timeoutMS<=600000&&g.onDemand,'可用性上限须为 0.001 至 600 秒')
        requireValue(!g.strategy||g.type==='load-balance'&&['persistent','random','round-robin'].includes(g.strategy),'不支持的负载均衡方式')
        const spec={tag:g.tag,type:g.type,outbounds,default:(g.type==='selector'||g.type==='subnet')&&preferred||outbounds[0],interval:g.scheduled?300:g.interval,tolerance:g.tolerance}
+       if(smartIndex>=0){
+         const smart=resolve(index.get(outbounds[smartIndex]))
+         requireValue(smart.outbounds.every(n=>names.has(n)),'链内 Smart 组只能使用原始节点，不能再设置前置代理')
+         const members=smart.outbounds.filter(n=>!selected.has(n))
+         requireValue(members.length,'Smart 组「'+smart.tag+'」排除固定节点后没有可用候选，请调整筛选条件或更换固定节点')
+         spec.smartIndex=smartIndex
+         spec.smart={...smart,outbounds:members,default:members[0]}
+       }
        if(subnet)spec.subnet=subnet
        if(weight)spec.priority=weight
        for(const k of ['strategy','timeoutMS','onDemand','scheduled','noAlert','evaluateBeforeUse'])if(g[k])spec[k]=g[k]
@@ -17633,22 +17668,53 @@ const InfinProxyProfile=(()=>{
     }
     return resolve
   }
-  function expand(groups,tags,derived,positions){
+  function expand(groups,tags,derived=new Map(),positions){
     const resolve=graph(groups,tags,derived)
-    return Array.from(groups,(g,i)=>{
+    const resolved=Array.from(groups,(g,i)=>{
       try{return resolve(g)}
       catch(err){
         const line=positions?.get(g)
         throw new Error((line?'第 '+line+' 行 · ':'')+`策略组「${typeof g?.tag==='string'?g.tag:i+1}」${err.message}`)
       }
     })
+    // The host's plans and the core configuration must agree on the exact
+    // private tags. Resolve every group before allocating any chain names.
+    const taken=new Set([...reserved,...tags,...resolved.map(g=>g.tag),...derived.keys()].map(key))
+    function allocate(base){
+      let name=base
+      while(taken.has(key(name)))name+='_'
+      taken.add(key(name))
+      return name
+    }
+    for(const g of resolved)if(g.type==='chain'){
+      g.steps=g.outbounds.map((n,i)=>i===g.outbounds.length-1?g.tag:allocate(g.tag+' · hop '+(i+1)))
+      if(!g.smart)continue
+      const i=g.smartIndex
+      // Entry selection is scoped to this path. Exit selection instead
+      // measures a private copy of each exit through the fixed prefix.
+      g.smart.tag=g.steps[i]
+      if(i){
+        const detour=g.steps[i-1]
+        g.smart.outbounds=g.smart.outbounds.map(source=>{
+          requireValue(derived.size<5000,'前置代理派生节点超过 5000 个')
+          const name=allocate(source+' (via '+detour+')')
+          derived.set(name,{source,detour})
+          return name
+        })
+        g.smart.default=g.smart.outbounds[0]
+      }
+    }
+    return resolved
+  }
+  function managedPlans(resolved){
+    return resolved.flatMap(g=>g.smart?[g.smart]:managed(g.type)||g.onDemand?[g]:[])
   }
   function plan(groups=[],tags=[]){
-    return expand(groups,tags).filter(g=>managed(g.type)||g.onDemand)
+    return managedPlans(expand(groups,tags))
   }
   function originTags(groups=[],tags=[]){
     const derived=new Map()
-    if(groups.some(g=>g.underlyingProxy!==undefined))expand(groups,tags,derived)
+    if(groups.some(g=>g.underlyingProxy!==undefined||g.type==='chain'))expand(groups,tags,derived)
     return new Map([...derived].map(([tag,info])=>[tag,info.source]))
   }
 
@@ -17721,7 +17787,7 @@ const InfinProxyProfile=(()=>{
       requireValue(items.length>=2&&items.length<=64,'链式代理需要按顺序填写 2 至 64 个节点')
       const outbounds=items.map(({name,value},index)=>{
         requireValue(name===null&&validName(value)&&!value.includes('://'),'第 '+(index+1)+' 跳应填写节点名，包含等号时请加引号')
-        return value
+        return configTag(value)
       })
       return {tag,type:'chain',outbounds}
     }
@@ -17905,7 +17971,8 @@ const InfinProxyProfile=(()=>{
         requireValue(g.outbounds.length||g.filter||g.includes?.length||g.externalId,at+'没有可用节点，请至少添加一个代理节点')
       }
     }
-    const plans=expand(merged,tags,undefined,positions).filter(g=>managed(g.type)||g.onDemand)
+    const plans=managedPlans(expand(merged,tags,undefined,positions))
+    requireValue(plans.length<=48,'含链内 Smart 在内，最多使用 48 个动态组')
     requireValue(plans.every(g=>g.outbounds.length<=1024),'每个动态组最多 1024 个节点')
     return {added,merged,alias,...(notes.length?{notes}: {})}
   }
@@ -17921,7 +17988,7 @@ const InfinProxyProfile=(()=>{
     const rows=nodes.concat(extra)
     if(!rows.some(n=>n.detour!==undefined))return
     const entries=new Map(rows.map(n=>[n.tag,n]))
-    const smart=new Map(resolved.filter(g=>g.type==='smart').map(g=>[g.tag,g.outbounds.length]))
+    const smart=new Map(managedPlans(resolved).filter(g=>g.type==='smart').map(g=>[g.tag,g.outbounds.length]))
     let replicas=0
     for(const n of rows)replicas+=smart.get(n.detour)||0
     requireValue(replicas<=4096,'Smart 前置代理组合超过 4096 个，请缩小前置组或出口组的范围')
@@ -17968,30 +18035,33 @@ const InfinProxyProfile=(()=>{
   function build(groups=[],tags=[],nodes=[]){
     const derived=new Map(),resolved=expand(groups,tags,derived)
     const sources=new Map(nodes.map(n=>[n.tag,n]))
-    const occupied=new Set([...reserved,...tags.map(key),...resolved.map(g=>key(g.tag)),...[...derived.keys()].map(key)])
     const extra=resolved.flatMap(g=>{
       const {tag,type,outbounds,interval,tolerance}=g
       if(type==='chain'){
         let previous=''
         return outbounds.map((name,i)=>{
+          const id=g.steps[i]
+          if(i===g.smartIndex){
+            for(const member of g.smart.outbounds){
+              const node=sources.get(i?derived.get(member).source:member)
+              requireValue(node&&!node.detour&&!node.bind_interface&&!node.bind_address&&!node.routing_mark,'Smart 候选「'+(node?.tag||member)+'」已设置其他拨号路径或不可用，请调整候选范围')
+              requireValue(!i||node.type!=='wireguard','WireGuard 只能作为入口，请从 Smart 出口候选中排除')
+            }
+            previous=id
+            return {type:'selector',tag:id,outbounds:g.smart.outbounds,default:g.smart.default}
+          }
           const source=sources.get(name)
           requireValue(source&&(source.type==='wireguard'&&i===0||['socks','http','vmess','vless','shadowsocks','hysteria2','tuic','trojan','anytls','ssh','snell'].includes(source.type)&&source.server&&source.server_port),`链式代理「${tag}」缺少支持的节点配置`)
           requireValue(!source.detour&&!source.bind_interface&&!source.bind_address&&!source.routing_mark,`节点「${name}」已设置其他拨号路径，无法串联`)
-          let id=tag
-          if(i<outbounds.length-1){
-            id=`${tag} · hop ${i+1}`
-            while(occupied.has(key(id)))id+='_'
-            occupied.add(key(id))
-          }
           const copy={...source,tag:id}
-          if(i){
+          if(i&&i-1!==g.smartIndex){
             const prev=sources.get(outbounds[i-1])
             const udp=source.type==='hysteria2'||source.type==='tuic'||source.transport?.type==='quic'||['masque','trust-h3'].includes(source.infin_connect)
             const onlyTCP=prev.type==='ssh'||prev.type==='http'&&!prev.infin_udp||prev.network==='tcp'||(prev.type==='socks'&&['4','4a'].includes(prev.version))
             requireValue(!udp||!onlyTCP,`节点「${name}」需要前一跳支持 UDP`)
             requireValue(udp||prev.network!=='udp',`节点「${name}」需要前一跳支持 TCP`)
-            copy.detour=previous
           }
+          if(i)copy.detour=previous
           previous=id
           return copy
         })
@@ -18289,7 +18359,7 @@ const InfinProxyProfile=(()=>{
         if(all.has(previous))pref.value=previous
         pref.disabled=!all.size
         summary.textContent=`已选 ${selected.size} · 共 ${all.size}`
-        details.textContent=chain?'按连接顺序添加节点，第一跳连接下一跳，最后一跳访问目标。':managed(type.value)?'由 infin 为新连接选择出口。单独导出 JSON 时仅保留手动选择器。':manual.hidden?'运行时将通过选中的节点定期访问 '+testURL+'，按延迟自动选择出口。':'手动选择可引用 Smart、URLTest 或其他手动选择组。'
+        details.textContent=chain?'按连接顺序添加节点，可在入口或出口选一个 Smart 组。Smart 会排除链内固定节点。':managed(type.value)?'由 infin 为新连接选择出口。单独导出 JSON 时仅保留手动选择器。':manual.hidden?'运行时将通过选中的节点定期访问 '+testURL+'，按延迟自动选择出口。':'手动选择可引用 Smart、URLTest 或其他手动选择组。'
         if(type.value==='smart'||!testBox.hidden){
           if(type.value==='smart'&&schedule.checked)details.textContent+=weight.evaluate.checked?' 启动时预热，首次使用会等待首轮检测完成。':' 本组独立定时检测已开启。'
           else if(!testBox.hidden&&sample.checked)details.textContent='首次使用时检测，结果到期后等新连接再检测。'
@@ -19395,6 +19465,7 @@ async function deskAction(code){
  finally{pane.pending--}
 }
 function deskBridge(){
+ if(typeof studioWebBridge==='function'&&studioEnabled())studioWebBridge()
  window.infinSwitch=deskNavigate
  window.infinProfiles=()=>{
   if(!pane.ready||deskBlocked()||deskDraft()||vaultBlob&&!lockKey)return
@@ -22974,9 +23045,12 @@ function mountain(el){
  },180);
 }
  mountain(sky)
- function art(v){
- if(sky.dataset.pic===v)return;
- sky.dataset.pic=v;
+ function art(scene){
+ if(sky.dataset.scene===scene)return
+ const [v,live]=scene.split('/')
+ sky.dataset.scene=scene
+ sky.dataset.pic=v
+ sky.dataset.live=live
  sky.querySelector('.gate').style.opacity=['home','more'].includes(v)?1:0;
  let shape='';
  if(v==='nodes'){
@@ -23020,7 +23094,7 @@ function mountain(el){
  for(const layer of layers)observer.observe(layer.querySelector('svg'))
  second.style.opacity=0
  return value=>{
-  if(sky.dataset.pic===value)return
+  if(sky.dataset.scene===value)return
   if(!sky.dataset.pic||matchMedia('(prefers-reduced-motion:reduce)').matches){
    art(value);return
   }
@@ -23088,7 +23162,7 @@ function studioTraffic(){
  return speed('下载','arrow-down',historyDown,'accent')+speed('上传','arrow-up',historyUp,'green')+'<button data-act="goto:4"><div><small>活跃连接 '+i('chevron-right',14)+'</small><strong>'+(live?liveRows().length:0)+'</strong></div></button>'
 }
 function studioOverview(){
- return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button><button data-act="st-share">'+i('radio-tower',15)+'代理共享'+(stat.share?' · 已开启':'')+'</button><button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
+ return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button><button data-act="st-share">'+i('radio-tower',15)+'代理共享'+(stat.share?' · 已开启':'')+'</button><button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
 }
 function studioSettings(){
  return '<div class="st-settings" aria-label="设置分类">'+studioSections.map(n=>'<button data-act="goto:'+n+'" aria-pressed="'+(n===tab)+'">'+i(symbols[n],16)+studioLabel(n)+'</button>').join('')+'</div>'
@@ -23123,7 +23197,6 @@ function studioMount(app){
  studioIndicator()
  const hero=$('.st-hero'),page=app.querySelector('article')
  hero.classList.toggle('st-tall',tab===0&&!studioLocked())
- studioArt(({0:'home',2:'subs',3:'teams',4:'sessions',5:'rules'})[tab]||'more')
  const locked=studioLocked()&&tab!==10&&tab!==11
  if(locked)page.innerHTML='<div class="st-lock">'+mini('unlock','解锁配置','lock-keyhole','primary')+mini('goto:10','管理备份')+(stat.running?mini('stop','停止代理'):'')+'</div>'
  else{
@@ -23152,6 +23225,8 @@ function studioReady(){
 }
 function studioSync(){
  if(!$('.st-copy'))return
+ const scene=({0:'home',2:'subs',3:'teams',4:'sessions',5:'rules'})[tab]||'more'
+ studioArt?.(scene+'/'+(connected&&stat.running?'on':'off'))
  if(typeof studioAppUpdateSync==='function')studioAppUpdateSync()
  studioUpdate('.st-info',studioHero())
  if($('.st-copy time'))$('.st-copy time').textContent=studioClock()
@@ -23645,9 +23720,9 @@ const spField=value=>{
 }
 function spGroupLine(g,state){
  const tag=g.sourceTag||g.tag
- if(g.type==='chain')return spField(tag)+' = chain, '+g.outbounds.map(spField).join(', ')
  const data=[({selector:'select',urltest:'url-test'})[g.type]||g.type]
  const ref=name=>state.groups.find(x=>x.tag===name)?.sourceTag||name
+ if(g.type==='chain')return spField(tag)+' = chain, '+g.outbounds.map(t=>spField(ref(t))).join(', ')
  const option=(k,v)=>data.push(k+'='+spField(v))
  if(g.type==='subnet'){
   option('default',ref(g.default))
@@ -24258,7 +24333,9 @@ function studioSubsPage(){
  // The host keeps #app and replaces its contents. A stable handler is added once.
  $('#app')?.addEventListener('change',studioSubSelect)
  const rows=model.profiles.filter(p=>!p.strategyOwned)
+ const owned=model.profiles.filter(p=>p.strategyOwned)
  const header='<header class="ss-head"><h2>我的订阅</h2><div class="w-actions">'+
+  mini('sub-web','网页导入','globe')+
   mini('resources','更新记录','history')+
   (rows.some(p=>p.enabled&&p.url&&!p.sourceEdited)?mini('sub-sync','全部更新','refresh-cw'):'')+
   mini('sub-new:url','添加订阅','plus','primary')+'</div></header>'
@@ -24281,11 +24358,13 @@ function studioSubsPage(){
   return '<div class="ss-row"><div class="ss-feed">'+source+'</div>'+timing+tools+retry+'</div>'
  }).join('')
  const quick=Object.entries(studioSubModes).map(([k,[ic,title,tip]])=>'<button type="button" data-act="sub-new:'+k+'"><span class="ss-icon">'+i(ic,18)+'</span><span>'+title+'<small>'+tip+'</small></span></button>').join('')
- return '<section class="ss-page">'+header+body+'<div class="ss-guide">'+i('shield-check',16)+
+ const managed=owned.length?'<div class="ss-guide">'+i('layers',16)+'<span>当前策略文件还提供 '+owned.reduce((n,p)=>n+p.nodes.length,0)+' 个节点。切换策略文件时会一同切换。</span>'+mini('sp-list','管理策略文件')+'</div>':''
+ return '<section class="ss-page">'+header+body+managed+'<div class="ss-guide">'+i('shield-check',16)+
   '<span>支持 Clash 和 Shadowrocket 订阅。仅同步节点，保留当前策略和 DNS。</span>'+mini('sub-legacy','更多导入方式')+'</div>'+
   '<div class="ss-create">'+quick+'</div></section>'
 }
 async function studioSubsAction(code){
+ if(code==='sub-web')return studioWebSettings()
  const [action,arg]=code.split(':'),j=Number(arg),p=model.profiles[j]
  if(p?.strategyOwned)issue('此来源由策略文件管理，请在策略配置中修改。')
  if(action==='sub-sync'){
@@ -24495,6 +24574,118 @@ function studioSubEditor(p,kind){
 }
 
 ;
+// A protocol activation carries an HTTPS address, never executable content.
+// The first dialog authorizes the fetch. The last one commits only its preview.
+function webImportSource(input){
+ const fail=()=>issue('导入链接无效。请使用 infin://import?url=… 或公网 HTTPS 配置文件。')
+ if(typeof input!=='string'||input.length>8192||/[\x00-\x1f\x7f\\#]/.test(input))fail()
+ let url=input,name=''
+ if(!/^https:\/\//i.test(input)){
+  if(!/^infin:\/\/import\/?\?/.test(input)||/%(?![\da-f]{2})/i.test(input))fail()
+  const params=new URLSearchParams(input.slice(input.indexOf('?')+1))
+  if(params.getAll('url').length!==1||params.getAll('name').length>1||[...params.keys()].some(k=>k!=='url'&&k!=='name'))fail()
+  url=params.get('url');name=params.get('name')||''
+ }
+ if(/[\ufffd\u202a-\u202e\u2066-\u2069]/.test(url+name))fail()
+ try{url=InfinPolicy.publicURL(url)}catch{fail()}
+ const host=new URL(url).host
+ return {url,host,name:spFileName(name||new URL(url).hostname.slice(0,86))}
+}
+function webImportEntry(source,raw){
+ spCheckText(raw)
+ if(!/^\s*\[\s*(?:proxy\s+group|rule)\s*\]/im.test(raw))issue('网页导入需要含 [Proxy Group] 或 [Rule] 的完整配置。普通订阅请使用「添加订阅」。')
+ const names=new Set(spLibrary().files.map(f=>f.name.toLowerCase()))
+ const stem=source.name.replace(/\.(?:txt|conf|ini|json)$/i,'').slice(0,100)
+ let name=source.name
+ for(let n=2;names.has(name.toLowerCase());n++)name=stem+' '+n+'.conf'
+ return spFileList({...spNew('url'),name,url:source.url,raw})
+}
+function webImportOptions(next,batch,withDNS){
+ if(!withDNS||!batch.dnsProfile?.text)return next
+ const candidate={...next,policy:{...next.policy,dnsProfile:batch.dnsProfile.text}}
+ currentModel(candidate);spSize(candidate)
+ return candidate
+}
+function webImportPreview(source,raw,downloads){
+ const {files,index}=webImportEntry(source,raw)
+ const {next,batch}=spPrepare(model,files,index,downloads)
+ spSize(next)
+ const file=files[index],dns=batch.dnsProfile?.text
+ const count=next.profiles.filter(p=>p.strategyOwned).reduce((n,p)=>n+p.nodes.length,0)
+ const {allowTun,allowSystemProxy}=importRuntime(next)
+ const info='<div class="w-stack">'+note(source.host+' · '+file.name)+
+  '<strong>文件提供 '+count+' 个节点 · '+next.groups.length+' 个策略组 · '+(next.policy.rules.length+1)+' 条规则</strong>'+
+  note('另存为新策略并启用。原策略文件及独立订阅会保留。'+(model.mode===0?'':'当前模式不变，切回规则模式后使用分流规则。'))+
+  (batch.ignored?.length?note('未支持的配置段仅保留原文。'):'')+
+  (batch.smartProbe?note('保留当前测速设置。'):'')+
+  (dns?'<div><pre class="w-source">'+esc(dns)+'</pre>'+checked('dns','同时使用上面的 DNS 和域名映射',true)+
+    note('此设置会影响整个工作区，切换策略后仍然生效。取消勾选可保留当前 DNS。')+'</div>':note('未指定 DNS，保留当前解析设置。'))+
+  (stat.running?note('应用会重启内核并中断现有连接。')+(allowTun?checked('tun','确认继续使用 TUN'):'')+
+   (allowSystemProxy?checked('sys','确认继续使用系统代理'):''):'')+'</div>'
+ return {next,batch,info,file}
+}
+function studioWebOpen(input){
+ spGuard()
+ if(studioJob||deskDraft()||spPending||pane.leaving||$('dialog[open]'))issue('请先处理当前编辑或对话框，再打开导入链接。')
+ const source=webImportSource(input)
+ const original=model,generation=rev,active=stat.running?stat.pid:0
+ const guard=()=>{
+  spGuard()
+  if(model!==original||rev!==generation||studioJob||pane.leaving||active!==(stat.running?stat.pid:0))issue('配置或运行状态已变化，请重新打开链接。')
+ }
+ const intro=note('配置来源 · '+source.host)+note('文件名 · '+source.name)+
+  note('仅从信任的来源读取。读取后可预览节点、规则和 DNS，外部订阅和规则集会单独征求确认。')
+ openDialog('导入到 infin',intro,async()=>{
+  guard()
+  const raw=await getRemote(source.url)
+  guard()
+  spCheckText(raw)
+  const {requests}=profileReferences(raw)
+  if(!await spReadGrant(requests))return false
+  guard()
+  const downloads=await downloadSources(requests)
+  guard()
+  const {next,batch,info,file}=webImportPreview(source,raw,downloads)
+  openDialog('确认导入',info,async data=>{
+   guard()
+   const candidate=webImportOptions(next,batch,data.has('dns'))
+   await applyPrepared(candidate,data,active,null,'网页配置「'+file.name+'」')
+   if(model===candidate)spShow()
+  },active?'导入并应用':'确认导入')
+ },'读取并预览')
+}
+function studioWebBridge(){
+ window.chrome?.webview?.addEventListener?.('message',event=>{
+  const value=event.data
+  if(typeof value!=='string')return
+  if(value.startsWith('web:state:')){
+   const btn=$('dialog[open] [data-web-toggle]')
+   if(!btn)return
+   const state=value.slice(10)
+   btn.disabled=!['on','off','other'].includes(state)
+   btn.dataset.webToggle=state==='on'?'disable':'enable'
+   btn.textContent=state==='on'?'关闭网页唤起':state==='other'?'改用当前版本':state==='off'?'开启网页唤起':'协议已被占用'
+  }else if(value.startsWith('infin://')){
+   try{studioWebOpen(value)}catch(e){say(problem(e))}
+  }
+ })
+}
+function studioWebSettings(){
+ const form=openDialog('网页导入','<div class="w-stack">'+
+  '<div class="w-split"><strong>允许从网页打开 infin</strong><button type="button" class="work-btn" data-web-toggle disabled>正在检查</button></div>'+
+  note('仅为当前 Windows 用户关联此版本。打开链接后，先确认来源，再预览并导入。移动免安装目录后需重新关联。')+
+  '<label class="w-field"><span>也可以直接粘贴完整配置地址或唤起链接</span><input name="source" type="password" placeholder="https://… 或 infin://import?…" required autocomplete="off" spellcheck="false"></label></div>',data=>{
+   const input=data.get('source').trim()
+   webImportSource(input)
+   form.closest('dialog').close()
+   studioWebOpen(input)
+  },'下一步')
+ const btn=form.querySelector('[data-web-toggle]')
+ btn.onclick=()=>deskPost('web:'+btn.dataset.webToggle)
+ deskPost('web:state')
+}
+
+;
 // Windows Studio. The view projects real workspaces, sing-box selectors, and
 // host-managed strategy snapshots. No measurements or samples are persisted.
 const sgNames={selector:'手动选择',smart:'Smart 选路',urltest:'自动测速',fallback:'故障转移','load-balance':'负载均衡',chain:'链式代理',subnet:'按网络选择'}
@@ -24563,7 +24754,10 @@ function sgGraph(){
  }catch(ex){error=ex.message||'请检查策略组成员。'}
  const groups=model.groups.map((g,index)=>{
   const spec=built.get(g.tag)
-  return {tag:g.tag,index,type:g.type,onDemand:g.onDemand,members:spec?.outbounds||g.outbounds,default:spec?.default||g.default}
+  // For a Smart exit the compiled selector lists private exit replicas.
+  // The chain editor always represents the original, ordered hops.
+  const members=g.type==='chain'?g.outbounds:spec?.outbounds||g.outbounds
+  return {tag:g.tag,index,type:g.type,onDemand:g.onDemand,members,default:spec?.default||g.default}
  })
  const all=[root,...groups],byTag=new Map(all.map(g=>[g.tag,g]))
  // A complete file may route directly to a named default. Do not offer
@@ -24667,7 +24861,7 @@ function sgChainName(base,groups=model.groups){
  for(let j=2;used.has(tag.normalize('NFKC').toUpperCase());j++)tag=base+' '+j
  return tag
 }
-function sgChainCandidate(index,name,hops,use){
+function sgChainCandidate(index,name,hops,use,newSmart=''){
  const original=model.groups[index]
  if(index!==-1&&original?.type!=='chain')issue('代理链已变更，请重新打开。')
  const tag=original?.tag||name.trim()
@@ -24679,6 +24873,9 @@ function sgChainCandidate(index,name,hops,use){
  const groups=model.groups.slice()
  if(original)groups[index]=chain
  else groups.push(chain)
+ if(newSmart&&hops.includes(newSmart)){
+  groups.push({tag:newSmart,type:'smart',outbounds:[],filter:'.*',interval:300,tolerance:50,scheduled:true})
+ }
  const next={...model,groups}
  if(use==='final')next.policy={...model.policy,final:tag}
  else if(use==='global'){
@@ -24692,6 +24889,9 @@ function sgChainCandidate(index,name,hops,use){
    }else{
     // Keep the former strategy selectable, including all of its Smart settings.
     const backup=sgChainName(global+' · 原策略',groups)
+    if(previous.type==='smart')groups.forEach((g,j)=>{
+     if(g.type==='chain'&&g.outbounds.includes(global))groups[j]={...g,outbounds:g.outbounds.map(n=>n===global?backup:n)}
+    })
     groups[k]={tag:global,type:'selector',outbounds:[tag,backup],default:tag}
     groups.push({...previous,tag:backup})
    }
@@ -24713,6 +24913,10 @@ function sgChainEditor(index=-1){
  if(typeof spGuard==='function')spGuard()
  const initial=model,version=rev,rows=list()
  const all=model.groups.map((g,k)=>({g,k})).filter(x=>x.g.type==='chain')
+ const graph=sgGraph()
+ const smart=new Map(model.groups.filter(g=>g.type==='smart'&&!g.underlyingProxy&&!g.ruleRegex).map(g=>[g.tag,graph.byTag.get(g.tag).members]))
+ const newSmart=[...smart.values()].some(names=>names.length===rows.length&&names.every(n=>graph.sources.has(n)&&!graph.origins.has(n)))?'':sgChainName('Smart')
+ if(newSmart)smart.set(newSmart,rows.map(r=>r.tag))
  if(rows.length<2)issue('链式代理需要至少两个已启用的节点，请先添加订阅。')
  if(index!==-1&&model.groups[index]?.type!=='chain')issue('请重新选择代理链。')
  const header=all.length?'<label class="w-field"><span>管理代理链</span><select name="chain"><option value="-1">＋ 新建代理链</option>'+
@@ -24721,7 +24925,7 @@ function sgChainEditor(index=-1){
  const form=openDialog('链式代理',header+'<div class="sg-compose"></div>',data=>{
   if(typeof spGuard==='function')spGuard()
   if(initial!==model||version!==rev)issue('配置有变化，请重新打开代理链。')
-  const {next,tag}=sgChainCandidate(index,data.get('name'),data.getAll('hop'),data.get('use'))
+  const {next,tag}=sgChainCandidate(index,data.get('name'),data.getAll('hop'),data.get('use'),newSmart)
   Object.assign(model,next)
   sgReset(sgState(),tag)
   delays.delete(tag);measured.delete(tag)
@@ -24729,23 +24933,41 @@ function sgChainEditor(index=-1){
  },'保存代理链')
  const box=form.querySelector('.sg-compose')
  const drafts=new Map()
+ function smartHint(){
+  const hops=new FormData(form).getAll('hop')
+  const index=hops.findIndex(h=>smart.has(h))
+  const status=box.querySelector('.sg-smart-hint')
+  const selected=hops[index]
+  const count=index<0?0:smart.get(selected).filter(n=>!hops.includes(n)).length
+  status.textContent=index<0?'入口或出口可选 Smart 自动选路，另一端固定。':
+   hops.filter(h=>smart.has(h)).length>1?'每条代理链只能有一端使用 Smart。':
+   index!==0&&index!==hops.length-1?'请把 Smart 移到入口或出口。':
+   (selected===newSmart?'将新建「'+selected+'」组。':'')+sgChainRole(index,hops.length)+'自动选路 · 排除固定节点后剩余 '+count+' 个候选。'
+  for(const [j,sel] of [...box.querySelectorAll('[name=hop]')].entries()){
+   const automatic=sel.querySelector('optgroup[data-smart]')
+   if(automatic)automatic.disabled=index>=0&&j!==index&&!smart.has(hops[j])
+  }
+ }
  function draw(hops){
   const options=hops.map((hop,j)=>{
    const button=(action,icon,label,disabled)=>'<button type="button" class="ico" data-step="'+j+'" data-move="'+action+'" title="'+label+'" aria-label="'+label+'第 '+(j+1)+' 跳"'+(disabled?' disabled':'')+'>'+i(icon,16)+'</button>'
-   const missing=hop&&!rows.some(x=>x.tag===hop)
+   const missing=hop&&!smart.has(hop)&&!rows.some(x=>x.tag===hop)
+   const automatic=j===0||j===hops.length-1||smart.has(hop)?
+    '<optgroup data-smart label="Smart 自动选路">'+[...smart.keys()].map(tag=>'<option value="'+esc(tag)+'"'+(tag===hop?' selected':'')+'>'+esc(tag)+(tag===newSmart?' · 全部节点（新建组）':' · 自动选择')+'</option>').join('')+'</optgroup>':''
    return '<div class="sg-hop"><b>'+(j+1)+'</b><span>'+sgChainRole(j,hops.length)+'</span><select name="hop" aria-label="第 '+(j+1)+' 跳" required><option value="">选择节点</option>'+
-    (missing?'<option value="" selected>不可用 · '+esc(hop)+'</option>':'')+
+    (missing?'<option value="" selected>不可用 · '+esc(hop)+'</option>':'')+automatic+'<optgroup label="固定节点">'+
     rows.map(row=>'<option value="'+esc(row.tag)+'"'+(row.tag===hop?' selected':'')+'>'+esc(row.tag)+' · '+esc(row.source)+'</option>').join('')+
-    '</select>'+button('up','arrow-up','上移',!j)+button('down','arrow-down','下移',j===hops.length-1)+button('remove','x','移除',hops.length===2)+'</div>'
+    '</optgroup></select>'+button('up','arrow-up','上移',!j)+button('down','arrow-down','下移',j===hops.length-1)+button('remove','x','移除',hops.length===2)+'</div>'
   })
   box.querySelector('.sg-steps').innerHTML=options.join('')
   box.querySelector('[data-move=add]').disabled=hops.length>=Math.min(64,rows.length)
+  smartHint()
  }
  function show(){
   const source=model.groups[index],draft=drafts.get(index)
   const name=source?.tag||draft?.get('name')||sgChainName('Relay')
   box.innerHTML='<label class="w-field"><span>代理链名称</span><input name="name" required maxlength="64" value="'+esc(name)+'"'+(source?' readonly':'')+'></label>'+
-   '<div class="sg-steps"></div><button type="button" data-move="add" class="work-btn">'+i('plus',15)+'添加一跳</button>'+
+   '<p class="sg-smart-hint sg-purpose" role="status"></p><div class="sg-steps"></div><button type="button" data-move="add" class="work-btn">'+i('plus',15)+'添加一跳</button>'+
    '<label class="w-field"><span>用途</span><select name="use"><option value="keep">'+(source?'保留当前用途':'仅添加到策略组')+'</option><option value="final">用作规则默认出口 · FINAL</option><option value="global">用作全局出口 · Global</option></select></label><p class="sg-purpose"></p>'
   if(draft)form.elements.use.value=draft.get('use')
   draw(draft?.getAll('hop')||source?.outbounds||['',''])
@@ -24762,12 +24984,13 @@ function sgChainEditor(index=-1){
    drafts.set(index,new FormData(form))
    index=Number(e.target.value);show()
   }else if(e.target.name==='use')purpose()
+  else if(e.target.name==='hop')smartHint()
  }
  box.onclick=e=>{
   const b=e.target.closest('[data-move]')
   if(!b||b.disabled)return
   const hops=new FormData(form).getAll('hop'),k=Number(b.dataset.step),action=b.dataset.move
-  if(action==='add')hops.push('')
+  if(action==='add')hops.splice(smart.has(hops.at(-1))?hops.length-1:hops.length,0,'')
   else if(action==='remove')hops.splice(k,1)
   else{
    const other=k+(action==='up'?-1:1)
@@ -24787,6 +25010,14 @@ function sgChainView(graph,g){
  return '<div class="sg-tools"><strong>'+esc(g.tag)+'</strong><small>'+esc(usage.join(' · ')||g.members.length+' 跳')+'</small><span class="sg-space"></span>'+
   (delay?'<span>'+esc(delay)+'</span>':'')+mini('sg-chain-test','整链测速','gauge')+mini('sg-chain-edit','编辑代理链','pencil')+'</div>'+
   '<ol class="sg-path">'+g.members.map((name,j)=>{
+   if(graph.byTag.get(name)?.type==='smart'){
+    let hop=graph.built.get(g.tag)
+    for(let k=g.members.length-1;k>j;k--)hop=graph.built.get(hop?.detour)
+    const snap=sgSnapshot({tag:hop?.tag,type:'smart',members:hop?.outbounds||[]})
+    const current=graph.origins.get(snap.current)||snap.current
+    const detail=current?'最近成功 · '+current:(hop?.outbounds?.length||0)+' 个候选 · '+(snap.pending||'等待新连接')
+    return '<li><b>'+(j+1)+'</b><span>'+sgChainRole(j,g.members.length)+'</span><div><strong>'+esc(name)+' · 自动选择</strong><small>'+esc(detail)+'</small></div></li>'
+   }
    const row=graph.sources.get(name)
    return '<li><b>'+(j+1)+'</b><span>'+sgChainRole(j,g.members.length)+'</span><div><strong>'+esc(name)+'</strong><small>'+esc(row?row.source+' · '+InfinCodec.protocolName(row.node):'节点不可用')+'</small></div></li>'
   }).join('')+'</ol>'
@@ -25053,6 +25284,10 @@ async function studioGroupAction(code){
  if(action==='chain-edit'&&g.type==='chain')return sgChainEditor(g.index)
  if(action==='chain-test'&&g.type==='chain'){
   const node=graph.built.get(g.tag)
+  if(node?.type==='selector'){
+   if(!stat.running||dirty)issue('请先启动并应用配置，再进行整链测速。')
+   return requestProbe('delay',[{tag:g.tag,node,chainSelector:true}])
+  }
   if(!node?.detour)issue('请先检查链式代理配置。')
   return requestProbe('delay',[{tag:g.tag,node}])
  }
@@ -25868,7 +26103,9 @@ function abortProbe(){
 }
 async function probeChunk(job,chunk){
  const modern=job.network!==undefined
- if(job.running&&!modern&&!job.direct&&['delay','bandwidth'].includes(job.kind)){
+ // A Smart chain exit is a live selector, not an isolated physical node.
+ // Address the whole managed path through the controller's delay endpoint.
+ if(job.running&&!job.direct&&(!modern&&['delay','bandwidth'].includes(job.kind)||job.kind==='delay'&&chunk.length===1&&chunk[0].chainSelector)){
   return Promise.all(chunk.map(r=>api(job.kind,{name:r.tag}).catch(()=>null)))
  }
  const names=chunk.map(r=>r.tag)

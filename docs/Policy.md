@@ -1,8 +1,8 @@
 # infin 策略文件怎么写
 
-适用于 Windows v0.3.10。订阅提供节点，策略文件决定哪些连接走哪些节点。一份文件可以同时定义多个策略组和一套规则。可以保存多份文件，每次启用一份。
+适用于 Windows v0.3.13 及以上。订阅提供节点，策略文件决定哪些连接走哪些节点。一份文件可以同时定义多个策略组和一套规则。可以保存多份文件，每次启用一份。
 
-[下载入门配置](https://raw.githubusercontent.com/allexxex/infin/v0.3.10/docs/policy.conf) · [按地区筛选](#按节点名筛选地区) · [串联节点](#链式代理) · [排查错误](#检查和排错)
+[下载入门配置](https://raw.githubusercontent.com/allexxex/infin/v0.3.13/docs/policy.conf) · [按地区筛选](#按节点名筛选地区) · [串联节点](#链式代理) · [排查错误](#检查和排错)
 
 ## 从一份可用的配置开始
 
@@ -90,7 +90,25 @@ FINAL,Smart
 - **再加一跳**　改为 `Relay = chain, HK-01, SG-02, JP-01`。支持 2 至 64 个不同的节点，别名 `relay` 也可导入。含逗号或等号的节点名请用英文双引号包住。
 - **未命中规则也走链**　将最后一行改为 `FINAL,Relay`。这会保留上方的直连例外。
 - **全局走链**　在「概览」切到全局模式，在 `Global` 中选 `Relay`。仅定义一个链式组不会让其他流量自动经过它。
-- **验证链路**　应用配置并启动内核，在该链的详情里点「整链测速」。每一跳都要可达。链中不要填其他组、重复节点或正则。若下一跳使用 Hysteria2 或 TUIC，前一跳须支持 UDP。
+- **验证链路**　应用配置并启动内核，在该链的详情里点「整链测速」。每一跳都要可达。请勿重复使用同一个节点。若下一跳使用 Hysteria2 或 TUIC，前一跳须支持 UDP。
+
+### 让 Smart 自动选择入口或出口
+
+Windows v0.3.11 起，在「策略组 → 链式代理」的入口或出口下拉框中选择 Smart 组。每条链只允许一端自动选路，中转使用固定节点。链内的 Smart 会排除所有固定节点，原组仍保留原来的候选。未选出可用节点时不会绕过固定跳直连。
+
+```ini
+[Proxy Group]
+Smart = smart, include-all-proxies=true
+FixedExit = chain, Smart, JP-01
+FixedEntry = chain, JP-01, Smart
+
+[Rule]
+DOMAIN-SUFFIX,example.org,FixedExit
+DOMAIN-SUFFIX,example.net,FixedEntry
+FINAL,Smart
+```
+
+把 `JP-01` 换成实际节点名。访问 `example.org` 时，Smart 选择前往固定出口的入口。访问 `example.net` 时，先连接固定入口，Smart 再为目标站点选择出口。若只想从特定地区选路，可给 Smart 组加 `policy-regex-filter`。详情里显示最近一次成功的选择，后续连接可能不同。
 
 ## 检查和排错
 

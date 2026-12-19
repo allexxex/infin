@@ -1,4 +1,15 @@
 /* Windows client. The existing editors, tester and runtime share one shell. */
+/* Keep the viewport centered while navigating between short and long pages.
+   Leave the document scrollable and keep normal scrollbars inside editors. */
+html:has(>body.studio){scrollbar-gutter:stable both-edges}
+@media (forced-colors:none){
+ html:has(>body.studio){overflow-y:scroll}
+ html:has(>body.studio)::-webkit-scrollbar{width:8px;background:transparent}
+ html:has(>body.studio)::-webkit-scrollbar-track{background:transparent}
+ html:has(>body.studio)::-webkit-scrollbar-thumb{background:transparent;border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+ html:has(>body.studio)::-webkit-scrollbar-thumb:hover{background-color:rgba(132,142,166,.55)}
+ html:has(>body.studio)::-webkit-scrollbar-thumb:active{background-color:rgba(132,142,166,.85)}
+}
 body.studio {
  color-scheme:light;
  --paper:light-dark(#fff,#181b23);--text:light-dark(#19243b,#f7f8fd);--sub:light-dark(#667084,#afb8cc);--line:light-dark(#e8ebf2,#303542);--off:light-dark(#e2e6ef,#404659);--pale:light-dark(#f3f5f9,#232832);--accent:light-dark(#4959d2,#a9afff);--wash:light-dark(#56a7f0,#8ad5ef);--green:light-dark(#139674,#55d5ae);--rad:17px;--gut:clamp(18px,3.6cqw,38px);
@@ -8,7 +19,8 @@ body.studio {
 }
 body.studio.dark{color-scheme:dark;--stars:.9;--p:var(--paper);--ink:var(--text);--muted:var(--sub);--teal:var(--green);--blue:var(--accent);--soft:var(--pale);--bg:var(--paper)}
 body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--line:light-dark(#e8ebf2,#303542);--blue:var(--accent);--bg:var(--paper);background:var(--paper);max-width:1550px;margin:auto}
-.studio .w-root .w-main{margin:0;min-width:0}
+/* Contain the translated article without creating a nested scroll container. */
+.studio .w-root .w-main{margin:0;min-width:0;overflow:clip}
 .studio .desk .w-main article{padding:0 var(--gut) 26px;max-width:none}
 .studio .st-top,.studio .st-top nav,.studio .st-top .st-right,.studio .st-power,.studio .st-eyebrow,.studio .st-desc,.studio .st-controls,.studio .st-bottom,.studio .st-change,.studio .st-traffic small,.studio .st-settings,.studio .st-quick,.studio .st-lock{display:flex;align-items:center;gap:10px}
 .studio .st-top{height:72px;gap:clamp(18px,4.5vw,65px);padding:0 var(--gut);background:var(--paper);position:sticky;top:0;z-index:35}
@@ -40,6 +52,14 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-hero:not(.st-tall) .st-land>svg{width:86%;height:113%;top:-7%;min-width:500px;mask-image:linear-gradient(90deg,transparent,#000 22%)}
 .studio .st-hero:not(.st-tall) .st-land:after{background:linear-gradient(90deg,var(--mist),color-mix(in srgb,var(--mist) 94%,transparent) 24%,transparent 65%)}
 .studio .st-land .stars{opacity:var(--stars)}
+/* Keep the current landscape when the core starts, and crossfade to a
+   separate, cool palette. The old layer retains its own colors until hidden. */
+.studio .st-land[data-pic][data-live=on]{
+ --az:light-dark(#63bdd2,#093353);--lilac:light-dark(#ade5d8,#147384);--blush:light-dark(#fff0b9,#73bea6);
+ --sun:light-dark(#fffce2,#fff5d0);--gold:light-dark(#f8daa1,#67adac);--peak:light-dark(#518fa5,#247c89);
+ --ridge:light-dark(#418696,#14566c);--hill:light-dark(#69acaf,#1d6078);--trees:light-dark(#296376,#0f3851);
+ --ink:light-dark(#16485d,#092337);--waterfall:light-dark(#518f9f,#177284);--mist:light-dark(#e5f7f4,#0d2437)
+}
 .studio .st-copy{min-width:0;max-width:52%}
 .studio .st-info{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
 .studio .st-copy h1,.studio .st-copy span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}

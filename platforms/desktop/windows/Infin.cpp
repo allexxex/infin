@@ -11,6 +11,7 @@
 #include <iphlpapi.h>
 #include <netioapi.h>
 #include "NetworkNotice.hpp"
+#include "WebImport.hpp"
 
 constexpr wchar_t cls[]=L"infin.native.main";
 constexpr UINT WM_TRAY=WM_APP+4, WM_REOPEN=WM_APP+5, WM_INLINE=WM_APP+6, WM_PATH_CHANGED=WM_APP+7;
@@ -66,7 +67,7 @@ Version fileVersion(const wstring& path){
     vector<BYTE> data(bytes);
     return GetFileVersionInfoW(path.c_str(),0,bytes,data.data())?versionOf(data.data()):0;
 }
-bool acquire(Handle& single,bool silent,bool testing){
+bool acquire(Handle& single,bool silent,bool testing,const wstring& uri){
     for(int wait=0;;){
         single.h=CreateMutexW(nullptr,FALSE,L"Local\\infin.desktop.v1");
         if(single.h&&GetLastError()!=ERROR_ALREADY_EXISTS)return true;
@@ -84,6 +85,10 @@ bool acquire(Handle& single,bool silent,bool testing){
         bool samePath=!other.empty()&&CompareStringOrdinal(other.c_str(),-1,here.c_str(),-1,TRUE)==CSTR_EQUAL;
         if(samePath&&current&&running==current){
             AllowSetForegroundWindow(pid);
+            if(!uri.empty()){
+                if(!webimport::send(prev,uri))MessageBoxW(nullptr,L"请先处理已打开的导入，或等待 infin 就绪后重试。",L"infin",MB_OK|MB_ICONINFORMATION);
+                return false;
+            }
             if(PostMessageW(prev,WM_REOPEN,0,0))return false;
         }
         // Pre-marker builds can be identified for display only. Never activate one.
@@ -107,6 +112,10 @@ struct Application {
     Worker worker;
     View view;
     InlineView surface;
+    wstring importURI;
+    void deliverImport(){
+        if(inlineReady&&!importURI.empty()&&surface.message(importURI))importURI.clear();
+    }
     bool inlineReady=false,pollFailed=false,waitingForWindow=false;
     wstring trayNetwork=L"unknown";
     bool darkTitle=false;
@@ -524,6 +533,17 @@ struct Application {
             }
         }
         if(s==L"error"){failPane();return;}
+        if(inlineReady&&(s==L"web:state"||s==L"web:enable"||s==L"web:disable")){
+            const auto exe=instance::imagePath(GetCurrentProcess());
+            if(s!=L"web:state"&&view.page==2){
+                const bool enable=s==L"web:enable";
+                if(confirm(enable?L"允许网页通过 infin:// 打开此版本？仅关联当前 Windows 用户。读取和应用配置仍需确认。":
+                                  L"关闭当前版本的网页唤起？已导入的配置不受影响。")&&!webimport::toggle(exe,enable))
+                    info(L"无法更改网页唤起，请检查当前用户的协议关联。");
+            }
+            surface.message(L"web:state:"+webimport::status(exe));
+            return;
+        }
         if(s==L"quit"){quit();return;}
         if(s==L"allow:quit"){quit(true);return;}
         if(s==L"allow:update"&&deferred>=0){
@@ -556,6 +576,7 @@ struct Application {
                     int next=std::exchange(wanted,-1);
                     if(next>=0&&next!=tab)switchPane(next);
                 }
+                deliverImport();
                 return;
             }
             if(s==L"native:"+n&&(tab==0||tab==1||tab==4||tab==8)){
@@ -913,7 +934,15 @@ LRESULT CALLBACK windowProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
             else if(wp>='1'&&wp<='5')app.activate(int(wp-'1'));
         }
         return 0;
-    case WM_REOPEN:if(!app.quitting)app.raise();return 0;
+    case WM_COPYDATA:{
+        if(app.quitting||app.testing||!app.importURI.empty())return 0;
+        auto uri=webimport::receive(reinterpret_cast<const COPYDATASTRUCT*>(lp));
+        if(uri.empty())return 0;
+        app.importURI=std::move(uri);
+        PostMessageW(w,WM_REOPEN,0,0);
+        return 1;
+    }
+    case WM_REOPEN:if(!app.quitting){app.raise();app.deliverImport();}return 0;
     case WM_TRAY:
         if(lp==WM_LBUTTONUP||lp==NIN_BALLOONUSERCLICK)app.raise();
         if(lp==WM_RBUTTONUP)app.menu();return 0;
@@ -934,7 +963,11 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR args,int show){
     const bool silent=wcscmp(args,L"--silent")==0;
     app.testing=wcscmp(args,L"--self-test")==0;
     Handle single;
-    if(!instance::acquire(single,silent,app.testing))return app.testing?4:0;
+    if(!webimport::argument(app.importURI)){
+        MessageBoxW(nullptr,L"网页导入链接无效，请联系配置提供者。",L"infin",MB_OK|MB_ICONWARNING);
+        return 2;
+    }
+    if(!instance::acquire(single,silent,app.testing,app.importURI))return app.testing?4:0;
     GdiplusStartupInput gd;ULONG_PTR gdToken;
     if(GdiplusStartup(&gdToken,&gd,nullptr)!=Ok)return 5;
     WNDCLASSW wc={};wc.hInstance=h;wc.lpfnWndProc=windowProc;wc.lpszClassName=cls;

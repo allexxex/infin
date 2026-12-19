@@ -47,6 +47,66 @@ test('ordered chain routes through every selected node and probes the exit, neve
  assert.throws(()=>p.chain(-1,'Bad',['A','Gone'],'keep'),/Gone/)
  assert.throws(()=>p.chain(-1,'Bad',['A'],'keep'),/入口/)
 })
+test('a Smart entry has its own plan, excludes every fixed hop and follows new subscriptions',()=>{
+ const p=fixture()
+ Object.assign(p.model,p.chain(-1,'Path',['Smart','B','C'],'final','Smart').next)
+ const route=p.config().outbounds,exit=route.find(x=>x.tag==='Path')
+ const middle=route.find(x=>x.tag===exit.detour),entry=route.find(x=>x.tag===middle.detour)
+ assert.equal(exit.server_port,10002)
+ assert.equal(middle.server_port,10001)
+ assert.deepEqual([...entry.outbounds],['A'])
+ assert.deepEqual([...p.plan().find(x=>x.tag===entry.tag).outbounds],['A'])
+ assert.deepEqual([...p.plan().find(x=>x.tag==='Smart').outbounds],['A','B','C'])
+ p.live({},[{type:'smart',tag:entry.tag,members:[{name:'A'}],last:'A'}])
+ assert.match(p.page(),/入口[\s\S]*?Smart · 自动选择[\s\S]*?最近成功 · A/)
+ p.model.profiles[0].nodes[0].tag='New'
+ assert.deepEqual([...p.plan().find(x=>x.tag===entry.tag).outbounds],['New'])
+})
+test('a Smart exit routes every candidate through the fixed prefix and probes the live chain',async()=>{
+ const p=fixture()
+ p.model.groups=[{...smart,outbounds:['A','B','C']}]
+ Object.assign(p.model,p.chain(-1,'Path',['A','Smart'],'final').next)
+ const cfg=p.config(),row=n=>cfg.outbounds.find(x=>x.tag===n),plan=p.plan().find(x=>x.tag==='Path')
+ assert.equal(plan.type,'smart')
+ assert.deepEqual([...row('Path').outbounds],[...plan.outbounds])
+ assert.deepEqual(Array.from(plan.outbounds,n=>row(n).server_port),[10001,10002])
+ for(const name of plan.outbounds)assert.equal(row(row(name).detour).server_port,10000)
+ assert.equal(row('B').detour,undefined)
+ assert.deepEqual([...p.graph().byTag.get('Path').members],['A','Smart'])
+ await assert.rejects(p.act('sg-chain-test'),/启动并应用/)
+ p.live({},[{type:'smart',tag:'Path',members:plan.outbounds.map(name=>({name})),last:plan.outbounds[1]}])
+ assert.match(p.page(),/出口[\s\S]*?Smart · 自动选择[\s\S]*?最近成功 · C/)
+ await p.act('sg-chain-test')
+ assert.equal(p.calls.at(-1).data.name,'Path')
+ const rerouted=p.chain(1,'Path',['B','Smart'],'keep').next
+ assert.deepEqual([...rerouted.groups[1].outbounds],['B','Smart'])
+})
+test('Smart hop rejects an empty pool, ambiguous positions, nested dial paths and bad transports',()=>{
+ const p=fixture()
+ p.model.groups=[smart,{...smart,tag:'Other'}]
+ const chain=hops=>p.chain(-1,'Path',hops,'final')
+ assert.throws(()=>chain(['Smart','A','B']),/没有可用候选/)
+ assert.throws(()=>chain(['Smart','Other']),/一端/)
+ assert.throws(()=>chain(['A','Smart','B']),/入口或出口/)
+ p.model.groups[1]={...smart,tag:'Other',type:'selector',default:'A'}
+ assert.throws(()=>chain(['A','Other']),/只能引用节点或 Smart/)
+ p.model.profiles[0].nodes[0].detour='B'
+ assert.throws(()=>chain(['Smart','C']),/其他拨号路径/)
+ delete p.model.profiles[0].nodes[0].detour
+ p.model.profiles[0].nodes[0].type='http'
+ p.model.profiles[0].nodes[2].type='hysteria2'
+ assert.throws(()=>chain(['Smart','C']),/UDP/)
+})
+test('global Smart may supply one endpoint when the chain takes over Global',()=>{
+ const p=fixture()
+ p.model.groups=[{...smart,tag:'Global'}]
+ Object.assign(p.model,p.chain(-1,'Relay',['Global','A'],'global').next)
+ p.mode(1)
+ assert.equal(p.model.groups[0].default,'Relay')
+ assert.equal(p.model.groups[1].outbounds[0],p.model.groups[2].tag)
+ assert.equal(p.config().outbounds.find(n=>n.tag==='PROXY').default,'Global')
+ assert.deepEqual([...p.plan().find(n=>n.tag==='Relay · hop 1').outbounds],['B'])
+})
 test('global chain keeps the previous Smart policy selectable and leaves rule routing intact',()=>{
  const p=fixture()
  p.model.groups=[{...smart,tag:'Global'}]

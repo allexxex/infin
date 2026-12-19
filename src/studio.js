@@ -28,9 +28,12 @@ function mountain(el){
  },180);
 }
  mountain(sky)
- function art(v){
- if(sky.dataset.pic===v)return;
- sky.dataset.pic=v;
+ function art(scene){
+ if(sky.dataset.scene===scene)return
+ const [v,live]=scene.split('/')
+ sky.dataset.scene=scene
+ sky.dataset.pic=v
+ sky.dataset.live=live
  sky.querySelector('.gate').style.opacity=['home','more'].includes(v)?1:0;
  let shape='';
  if(v==='nodes'){
@@ -74,7 +77,7 @@ function mountain(el){
  for(const layer of layers)observer.observe(layer.querySelector('svg'))
  second.style.opacity=0
  return value=>{
-  if(sky.dataset.pic===value)return
+  if(sky.dataset.scene===value)return
   if(!sky.dataset.pic||matchMedia('(prefers-reduced-motion:reduce)').matches){
    art(value);return
   }
@@ -142,7 +145,7 @@ function studioTraffic(){
  return speed('下载','arrow-down',historyDown,'accent')+speed('上传','arrow-up',historyUp,'green')+'<button data-act="goto:4"><div><small>活跃连接 '+i('chevron-right',14)+'</small><strong>'+(live?liveRows().length:0)+'</strong></div></button>'
 }
 function studioOverview(){
- return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button><button data-act="st-share">'+i('radio-tower',15)+'代理共享'+(stat.share?' · 已开启':'')+'</button><button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
+ return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button><button data-act="st-share">'+i('radio-tower',15)+'代理共享'+(stat.share?' · 已开启':'')+'</button><button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
 }
 function studioSettings(){
  return '<div class="st-settings" aria-label="设置分类">'+studioSections.map(n=>'<button data-act="goto:'+n+'" aria-pressed="'+(n===tab)+'">'+i(symbols[n],16)+studioLabel(n)+'</button>').join('')+'</div>'
@@ -177,7 +180,6 @@ function studioMount(app){
  studioIndicator()
  const hero=$('.st-hero'),page=app.querySelector('article')
  hero.classList.toggle('st-tall',tab===0&&!studioLocked())
- studioArt(({0:'home',2:'subs',3:'teams',4:'sessions',5:'rules'})[tab]||'more')
  const locked=studioLocked()&&tab!==10&&tab!==11
  if(locked)page.innerHTML='<div class="st-lock">'+mini('unlock','解锁配置','lock-keyhole','primary')+mini('goto:10','管理备份')+(stat.running?mini('stop','停止代理'):'')+'</div>'
  else{
@@ -206,6 +208,8 @@ function studioReady(){
 }
 function studioSync(){
  if(!$('.st-copy'))return
+ const scene=({0:'home',2:'subs',3:'teams',4:'sessions',5:'rules'})[tab]||'more'
+ studioArt?.(scene+'/'+(connected&&stat.running?'on':'off'))
  if(typeof studioAppUpdateSync==='function')studioAppUpdateSync()
  studioUpdate('.st-info',studioHero())
  if($('.st-copy time'))$('.st-copy time').textContent=studioClock()

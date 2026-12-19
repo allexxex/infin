@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 const {runInNewContext}=require('node:vm')
-const files=['policy','desktop','codec','proxy-profile','groups','surge-rules','profile-import','resource-sync','strategy-config','studio-profiles','workspace']
+const files=['policy','desktop','codec','proxy-profile','groups','surge-rules','profile-import','resource-sync','strategy-config','studio-profiles','studio-web','workspace']
 const source=files.map(f=>readFileSync(join(__dirname,f+'.js'),'utf8')).join('\n;\n').replace('return {active,init}','')
 function setup(){
  return runInNewContext('(()=>{\n'+source+`
@@ -21,18 +21,82 @@ function setup(){
   plans:()=>selectionPlan(model),
   reload:()=>model=validateProfile(JSON.parse(JSON.stringify(model))),
   validate:validateProfile,
+  link:webImportSource,web:webImportPreview,options:webImportOptions,
+  adopt:next=>{model=validateProfile(JSON.parse(JSON.stringify(next)))},
   render:()=>studioProfilesPage(),
   display:(raw,name)=>{spEdit={...spNew('local'),raw,name};return studioProfilesPage()}
  }
  })()`,{URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,i:()=>'',document:{querySelector:()=>null},location:{search:'?console'}})
 }
 const nodes='[Proxy]\nA = socks5,127.0.0.1,9001\nB = socks5,127.0.0.1,9002'
+const webSample=readFileSync(join(__dirname,'../docs/web-import.conf'),'utf8').trim()
+test('both web import tutorial examples and the static HTML link use the live parser',()=>{
+ const doc=readFileSync(join(__dirname,'../docs/WebImport.md'),'utf8').replaceAll('\r\n','\n')
+ const [direct,external]=[...doc.matchAll(/^```ini\n([\s\S]*?)\n```/gm)].map(m=>m[1])
+ assert.equal(direct,webSample)
+ const a=setup(),url=doc.match(/href="(infin:\/\/import\?[^"]+)"/)[1].replaceAll('&amp;','&')
+ const source=a.link(url)
+ assert.equal(source.url,'https://example.org/team.conf')
+ assert.equal(source.name,'Team.conf')
+ const downloads=new Map([['https://example.org/nodes',nodes]])
+ const {next}=a.web(source,external,downloads)
+ assert.equal(next.profiles[0].nodes.length,2)
+ assert.equal(next.profiles[0].seconds,86400)
+ assert.equal(next.policy.final,'Smart')
+})
+test('web activation accepts only an unambiguous public HTTPS configuration URL',()=>{
+ const a=setup()
+ const url='https://example.org/team.conf?first=1&second=2'
+ const prefix='infin://import?url=',link=prefix+encodeURIComponent(url)
+ assert.equal(a.link(link).url,url)
+ assert.equal(a.link(link+'&name='+encodeURIComponent('工作')).name,'工作.conf')
+ assert.equal(a.link(url).host,'example.org')
+ for(const bad of ['','file:///tmp/a','https://127.0.0.1/a','http://example.org','https://user@example.org','https://example.org/#part','https://[::1]/','https://intranet.local/'])
+  assert.throws(()=>a.link(prefix+encodeURIComponent(bad)))
+ for(const bad of ['infin://node/a','infin://import@other/?url=x',link+'&url=other',link+'&apply=1',link+'&name=a&name=b',link+'&name=..%2Fother',link+'#x',link+'%GG',link+'a'.repeat(8200)])assert.throws(()=>a.link(bad))
+})
+test('web import previews a single transaction, preserves old sources, supports DNS opt-out and reload',()=>{
+ const a=setup()
+ a.initial(nodes)
+ const source=a.link('https://example.org/sample.conf?private-ID')
+ const before=JSON.stringify(a.state)
+ const {next,batch,info}=a.web(source,webSample,new Map())
+ assert.equal(JSON.stringify(a.state),before)
+ assert.doesNotMatch(info,/private-ID/)
+ assert.match(info,/3 个节点/)
+ assert.equal(next.strategyFiles.length,2)
+ assert.equal(next.profiles.filter(p=>p.strategyOwned).length,1)
+ assert.equal(next.profiles[0].nodes[0].tag,'A')
+ assert.equal(next.policy.final,'Smart')
+ assert.equal(next.policy.rules.length,2)
+ assert.equal(a.options(next,batch,false).policy.dnsProfile,a.state.policy.dnsProfile)
+ const saved=a.options(next,batch,true)
+ assert.match(saved.policy.dnsProfile,/dns-server = 1.1.1.1/)
+ assert.equal(saved.system,a.state.system)
+ assert.equal(saved.policy.tun,a.state.policy.tun)
+ a.adopt(saved)
+ assert.equal(a.state.activeStrategy,1)
+ assert.equal(a.web(source,webSample,new Map()).file.name,'example.org 2.conf')
+ assert.equal(a.activate(0).profiles.length,1)
+ assert.match(a.state.policy.dnsProfile,/9.9.9.9/)
+})
+test('web configuration also works on a fresh workspace and never commits failed references',()=>{
+ const a=setup(),source=a.link('https://example.org/file')
+ const before=JSON.stringify(a.state)
+ assert.throws(()=>a.web(source,nodes,new Map()),/普通订阅/)
+ assert.throws(()=>a.web(source,webSample.replace('FINAL,Smart','FINAL,Missing'),new Map()))
+ assert.equal(before,JSON.stringify(a.state))
+ const {next,batch}=a.web(source,webSample,new Map())
+ a.adopt(a.options(next,batch,true))
+ assert.equal(a.config.route.final,'Smart')
+ assert.equal(a.state.profiles[0].nodes.length,3)
+})
 test('published policy examples load, compile and survive a profile reload',async()=>{
  const read=name=>readFileSync(join(__dirname,'..',name),'utf8').replaceAll('\r\n','\n')
  const starter=read('docs/policy.conf').trim()
  const examples=name=>[...read(name).matchAll(/^```ini\n([\s\S]*?)\n```/gm)].map(m=>m[1])
  const guide=examples('docs/Policy.md')
- assert.equal(guide.length,4)
+ assert.equal(guide.length,5)
  assert.equal(guide[0],starter)
  assert.ok(examples('README.md').includes(starter))
  assert.ok(examples('docs/0.3.10.md').includes(guide[3]))
@@ -59,6 +123,13 @@ test('published policy examples load, compile and survive a profile reload',asyn
    const exit=cfg.outbounds.find(o=>o.tag==='Relay')
    assert.equal(exit.server_port,9002)
    assert.equal(cfg.outbounds.find(o=>o.tag===exit.detour).server_port,9001)
+  }
+  if(index===4){
+   const get=tag=>cfg.outbounds.find(n=>n.tag===tag)
+   assert.deepEqual([...get(get('FixedExit').detour).outbounds],['HK-01'])
+   const exit=get(get('FixedEntry').outbounds[0])
+   assert.equal(exit.server_port,9001)
+   assert.equal(get(exit.detour).server_port,9002)
   }
  }
 })
@@ -265,6 +336,24 @@ test('chain and relay policy text keep hop order through visual edits and file s
  assert.deepEqual([...a.activate(1).groups[0].outbounds],['B','A'])
  await a.insert('Alias',raw.replace('= chain','= relay'))
  assert.equal(a.activate(2).groups[0].type,'chain')
+})
+test('Smart chain endpoints round-trip as group names, with independent filtered candidates',async()=>{
+ const a=setup()
+ a.initial(nodes+'\nC = socks5,127.0.0.1,9003')
+ const raw='[Proxy Group]\nPath = chain, Pool, A\nPool = smart, include-all-proxies=true, policy-regex-filter="^(A|B)$"\n[Rule]\nFINAL,Path'
+ await a.insert('Auto',raw)
+ const s=a.activate(1)
+ assert.deepEqual([...a.plans().find(g=>g.tag==='Path · hop 1').outbounds],['B'])
+ s.groups[0].outbounds.reverse()
+ a.sync()
+ assert.match(a.library.files[1].raw,/Path = chain, A, Pool/)
+ a.activate(0)
+ a.activate(1)
+ a.reload()
+ assert.deepEqual([...a.state.groups[0].outbounds],['A','Pool'])
+ const names=a.plans().find(g=>g.tag==='Path').outbounds
+ assert.equal(names.length,1)
+ assert.equal(a.config.outbounds.find(o=>o.tag===names[0]).server_port,9002)
 })
 test('an existing local chain or disabled rule can be reselected losslessly',async()=>{
  const a=setup(),state=a.initial(nodes)

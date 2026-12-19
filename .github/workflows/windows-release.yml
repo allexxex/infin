@@ -66,5 +66,5 @@ jobs:
           (cd dist && sha256sum --check SHA256SUMS.txt)
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           gh release create "v$VERSION" dist/* --draft --target "$GITHUB_SHA" \
-            --title "infin v$VERSION · 仅 Windows x64 · 链式代理与策略文件指南" \
+            --title "infin v$VERSION · 仅 Windows x64 · 网页导入与 Smart 代理链" \
             --notes-file "docs/$VERSION.md"

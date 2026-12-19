@@ -66,7 +66,10 @@ function sgGraph(){
  }catch(ex){error=ex.message||'请检查策略组成员。'}
  const groups=model.groups.map((g,index)=>{
   const spec=built.get(g.tag)
-  return {tag:g.tag,index,type:g.type,onDemand:g.onDemand,members:spec?.outbounds||g.outbounds,default:spec?.default||g.default}
+  // For a Smart exit the compiled selector lists private exit replicas.
+  // The chain editor always represents the original, ordered hops.
+  const members=g.type==='chain'?g.outbounds:spec?.outbounds||g.outbounds
+  return {tag:g.tag,index,type:g.type,onDemand:g.onDemand,members,default:spec?.default||g.default}
  })
  const all=[root,...groups],byTag=new Map(all.map(g=>[g.tag,g]))
  // A complete file may route directly to a named default. Do not offer
@@ -170,7 +173,7 @@ function sgChainName(base,groups=model.groups){
  for(let j=2;used.has(tag.normalize('NFKC').toUpperCase());j++)tag=base+' '+j
  return tag
 }
-function sgChainCandidate(index,name,hops,use){
+function sgChainCandidate(index,name,hops,use,newSmart=''){
  const original=model.groups[index]
  if(index!==-1&&original?.type!=='chain')issue('代理链已变更，请重新打开。')
  const tag=original?.tag||name.trim()
@@ -182,6 +185,9 @@ function sgChainCandidate(index,name,hops,use){
  const groups=model.groups.slice()
  if(original)groups[index]=chain
  else groups.push(chain)
+ if(newSmart&&hops.includes(newSmart)){
+  groups.push({tag:newSmart,type:'smart',outbounds:[],filter:'.*',interval:300,tolerance:50,scheduled:true})
+ }
  const next={...model,groups}
  if(use==='final')next.policy={...model.policy,final:tag}
  else if(use==='global'){
@@ -195,6 +201,9 @@ function sgChainCandidate(index,name,hops,use){
    }else{
     // Keep the former strategy selectable, including all of its Smart settings.
     const backup=sgChainName(global+' · 原策略',groups)
+    if(previous.type==='smart')groups.forEach((g,j)=>{
+     if(g.type==='chain'&&g.outbounds.includes(global))groups[j]={...g,outbounds:g.outbounds.map(n=>n===global?backup:n)}
+    })
     groups[k]={tag:global,type:'selector',outbounds:[tag,backup],default:tag}
     groups.push({...previous,tag:backup})
    }
@@ -216,6 +225,10 @@ function sgChainEditor(index=-1){
  if(typeof spGuard==='function')spGuard()
  const initial=model,version=rev,rows=list()
  const all=model.groups.map((g,k)=>({g,k})).filter(x=>x.g.type==='chain')
+ const graph=sgGraph()
+ const smart=new Map(model.groups.filter(g=>g.type==='smart'&&!g.underlyingProxy&&!g.ruleRegex).map(g=>[g.tag,graph.byTag.get(g.tag).members]))
+ const newSmart=[...smart.values()].some(names=>names.length===rows.length&&names.every(n=>graph.sources.has(n)&&!graph.origins.has(n)))?'':sgChainName('Smart')
+ if(newSmart)smart.set(newSmart,rows.map(r=>r.tag))
  if(rows.length<2)issue('链式代理需要至少两个已启用的节点，请先添加订阅。')
  if(index!==-1&&model.groups[index]?.type!=='chain')issue('请重新选择代理链。')
  const header=all.length?'<label class="w-field"><span>管理代理链</span><select name="chain"><option value="-1">＋ 新建代理链</option>'+
@@ -224,7 +237,7 @@ function sgChainEditor(index=-1){
  const form=openDialog('链式代理',header+'<div class="sg-compose"></div>',data=>{
   if(typeof spGuard==='function')spGuard()
   if(initial!==model||version!==rev)issue('配置有变化，请重新打开代理链。')
-  const {next,tag}=sgChainCandidate(index,data.get('name'),data.getAll('hop'),data.get('use'))
+  const {next,tag}=sgChainCandidate(index,data.get('name'),data.getAll('hop'),data.get('use'),newSmart)
   Object.assign(model,next)
   sgReset(sgState(),tag)
   delays.delete(tag);measured.delete(tag)
@@ -232,23 +245,41 @@ function sgChainEditor(index=-1){
  },'保存代理链')
  const box=form.querySelector('.sg-compose')
  const drafts=new Map()
+ function smartHint(){
+  const hops=new FormData(form).getAll('hop')
+  const index=hops.findIndex(h=>smart.has(h))
+  const status=box.querySelector('.sg-smart-hint')
+  const selected=hops[index]
+  const count=index<0?0:smart.get(selected).filter(n=>!hops.includes(n)).length
+  status.textContent=index<0?'入口或出口可选 Smart 自动选路，另一端固定。':
+   hops.filter(h=>smart.has(h)).length>1?'每条代理链只能有一端使用 Smart。':
+   index!==0&&index!==hops.length-1?'请把 Smart 移到入口或出口。':
+   (selected===newSmart?'将新建「'+selected+'」组。':'')+sgChainRole(index,hops.length)+'自动选路 · 排除固定节点后剩余 '+count+' 个候选。'
+  for(const [j,sel] of [...box.querySelectorAll('[name=hop]')].entries()){
+   const automatic=sel.querySelector('optgroup[data-smart]')
+   if(automatic)automatic.disabled=index>=0&&j!==index&&!smart.has(hops[j])
+  }
+ }
  function draw(hops){
   const options=hops.map((hop,j)=>{
    const button=(action,icon,label,disabled)=>'<button type="button" class="ico" data-step="'+j+'" data-move="'+action+'" title="'+label+'" aria-label="'+label+'第 '+(j+1)+' 跳"'+(disabled?' disabled':'')+'>'+i(icon,16)+'</button>'
-   const missing=hop&&!rows.some(x=>x.tag===hop)
+   const missing=hop&&!smart.has(hop)&&!rows.some(x=>x.tag===hop)
+   const automatic=j===0||j===hops.length-1||smart.has(hop)?
+    '<optgroup data-smart label="Smart 自动选路">'+[...smart.keys()].map(tag=>'<option value="'+esc(tag)+'"'+(tag===hop?' selected':'')+'>'+esc(tag)+(tag===newSmart?' · 全部节点（新建组）':' · 自动选择')+'</option>').join('')+'</optgroup>':''
    return '<div class="sg-hop"><b>'+(j+1)+'</b><span>'+sgChainRole(j,hops.length)+'</span><select name="hop" aria-label="第 '+(j+1)+' 跳" required><option value="">选择节点</option>'+
-    (missing?'<option value="" selected>不可用 · '+esc(hop)+'</option>':'')+
+    (missing?'<option value="" selected>不可用 · '+esc(hop)+'</option>':'')+automatic+'<optgroup label="固定节点">'+
     rows.map(row=>'<option value="'+esc(row.tag)+'"'+(row.tag===hop?' selected':'')+'>'+esc(row.tag)+' · '+esc(row.source)+'</option>').join('')+
-    '</select>'+button('up','arrow-up','上移',!j)+button('down','arrow-down','下移',j===hops.length-1)+button('remove','x','移除',hops.length===2)+'</div>'
+    '</optgroup></select>'+button('up','arrow-up','上移',!j)+button('down','arrow-down','下移',j===hops.length-1)+button('remove','x','移除',hops.length===2)+'</div>'
   })
   box.querySelector('.sg-steps').innerHTML=options.join('')
   box.querySelector('[data-move=add]').disabled=hops.length>=Math.min(64,rows.length)
+  smartHint()
  }
  function show(){
   const source=model.groups[index],draft=drafts.get(index)
   const name=source?.tag||draft?.get('name')||sgChainName('Relay')
   box.innerHTML='<label class="w-field"><span>代理链名称</span><input name="name" required maxlength="64" value="'+esc(name)+'"'+(source?' readonly':'')+'></label>'+
-   '<div class="sg-steps"></div><button type="button" data-move="add" class="work-btn">'+i('plus',15)+'添加一跳</button>'+
+   '<p class="sg-smart-hint sg-purpose" role="status"></p><div class="sg-steps"></div><button type="button" data-move="add" class="work-btn">'+i('plus',15)+'添加一跳</button>'+
    '<label class="w-field"><span>用途</span><select name="use"><option value="keep">'+(source?'保留当前用途':'仅添加到策略组')+'</option><option value="final">用作规则默认出口 · FINAL</option><option value="global">用作全局出口 · Global</option></select></label><p class="sg-purpose"></p>'
   if(draft)form.elements.use.value=draft.get('use')
   draw(draft?.getAll('hop')||source?.outbounds||['',''])
@@ -265,12 +296,13 @@ function sgChainEditor(index=-1){
    drafts.set(index,new FormData(form))
    index=Number(e.target.value);show()
   }else if(e.target.name==='use')purpose()
+  else if(e.target.name==='hop')smartHint()
  }
  box.onclick=e=>{
   const b=e.target.closest('[data-move]')
   if(!b||b.disabled)return
   const hops=new FormData(form).getAll('hop'),k=Number(b.dataset.step),action=b.dataset.move
-  if(action==='add')hops.push('')
+  if(action==='add')hops.splice(smart.has(hops.at(-1))?hops.length-1:hops.length,0,'')
   else if(action==='remove')hops.splice(k,1)
   else{
    const other=k+(action==='up'?-1:1)
@@ -290,6 +322,14 @@ function sgChainView(graph,g){
  return '<div class="sg-tools"><strong>'+esc(g.tag)+'</strong><small>'+esc(usage.join(' · ')||g.members.length+' 跳')+'</small><span class="sg-space"></span>'+
   (delay?'<span>'+esc(delay)+'</span>':'')+mini('sg-chain-test','整链测速','gauge')+mini('sg-chain-edit','编辑代理链','pencil')+'</div>'+
   '<ol class="sg-path">'+g.members.map((name,j)=>{
+   if(graph.byTag.get(name)?.type==='smart'){
+    let hop=graph.built.get(g.tag)
+    for(let k=g.members.length-1;k>j;k--)hop=graph.built.get(hop?.detour)
+    const snap=sgSnapshot({tag:hop?.tag,type:'smart',members:hop?.outbounds||[]})
+    const current=graph.origins.get(snap.current)||snap.current
+    const detail=current?'最近成功 · '+current:(hop?.outbounds?.length||0)+' 个候选 · '+(snap.pending||'等待新连接')
+    return '<li><b>'+(j+1)+'</b><span>'+sgChainRole(j,g.members.length)+'</span><div><strong>'+esc(name)+' · 自动选择</strong><small>'+esc(detail)+'</small></div></li>'
+   }
    const row=graph.sources.get(name)
    return '<li><b>'+(j+1)+'</b><span>'+sgChainRole(j,g.members.length)+'</span><div><strong>'+esc(name)+'</strong><small>'+esc(row?row.source+' · '+InfinCodec.protocolName(row.node):'节点不可用')+'</small></div></li>'
   }).join('')+'</ol>'
@@ -556,6 +596,10 @@ async function studioGroupAction(code){
  if(action==='chain-edit'&&g.type==='chain')return sgChainEditor(g.index)
  if(action==='chain-test'&&g.type==='chain'){
   const node=graph.built.get(g.tag)
+  if(node?.type==='selector'){
+   if(!stat.running||dirty)issue('请先启动并应用配置，再进行整链测速。')
+   return requestProbe('delay',[{tag:g.tag,node,chainSelector:true}])
+  }
   if(!node?.detour)issue('请先检查链式代理配置。')
   return requestProbe('delay',[{tag:g.tag,node}])
  }

@@ -37,9 +37,9 @@ const spField=value=>{
 }
 function spGroupLine(g,state){
  const tag=g.sourceTag||g.tag
- if(g.type==='chain')return spField(tag)+' = chain, '+g.outbounds.map(spField).join(', ')
  const data=[({selector:'select',urltest:'url-test'})[g.type]||g.type]
  const ref=name=>state.groups.find(x=>x.tag===name)?.sourceTag||name
+ if(g.type==='chain')return spField(tag)+' = chain, '+g.outbounds.map(t=>spField(ref(t))).join(', ')
  const option=(k,v)=>data.push(k+'='+spField(v))
  if(g.type==='subnet'){
   option('default',ref(g.default))

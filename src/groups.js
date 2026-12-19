@@ -35,7 +35,7 @@
 
   const kinds=new Map([['selector','手动选择'],['subnet','按网络选择 · Subnet'],['urltest','自动优选 · URLTest'],['fallback','故障转移 · Fallback'],['load-balance','负载均衡 · Load Balance'],['smart','智能优选 · Smart'],['chain','链式代理']])
   const nested=t=>t==='selector'||t==='urltest'
-  const canReference=(parent,child)=>nested(parent)&&nested(child)||['selector','subnet'].includes(parent)&&['smart','fallback','load-balance','chain','urltest','selector','subnet'].includes(child)
+  const canReference=(parent,child)=>parent==='chain'?child==='smart':nested(parent)&&nested(child)||['selector','subnet'].includes(parent)&&['smart','fallback','load-balance','chain','urltest','selector','subnet'].includes(child)
   const managed=t=>['fallback','load-balance','smart'].includes(t)
 
   // Only check syntax in the editor. Never run a user expression on names
@@ -298,9 +298,16 @@
          if(index.has(relay))resolve(index.get(relay))
        }
        const selected=new Set()
+       let smartIndex=-1
        let preferred=g.default
        function add(tag,explicit=false){
          const child=index.get(tag)
+         if(g.type==='chain'&&child){
+           requireValue(child.type==='smart','第 '+(selected.size+1)+' 跳只能引用节点或 Smart 组')
+           requireValue(smartIndex<0,'每条代理链只能有一端使用 Smart，请固定另一端')
+           smartIndex=selected.size
+           requireValue(!smartIndex||smartIndex===g.outbounds.length-1,'Smart 只能放在入口或出口，中转请使用固定节点')
+         }
          if(!explicit&&g.type==='smart'&&g.physicalOnly===true&&(child||tag==='DIRECT'))return
          if(child&&g.type==='smart')throw new Error('Smart 只能直接使用节点，不能引用其他策略组')
          const direct=tag==='DIRECT'&&g.type==='selector'&&g.allowDirect||g.type==='subnet'&&['DIRECT','REJECT'].includes(tag)
@@ -356,6 +363,14 @@
        requireValue(g.timeoutMS===undefined||Number.isInteger(g.timeoutMS)&&g.timeoutMS>0&&g.timeoutMS<=600000&&g.onDemand,'可用性上限须为 0.001 至 600 秒')
        requireValue(!g.strategy||g.type==='load-balance'&&['persistent','random','round-robin'].includes(g.strategy),'不支持的负载均衡方式')
        const spec={tag:g.tag,type:g.type,outbounds,default:(g.type==='selector'||g.type==='subnet')&&preferred||outbounds[0],interval:g.scheduled?300:g.interval,tolerance:g.tolerance}
+       if(smartIndex>=0){
+         const smart=resolve(index.get(outbounds[smartIndex]))
+         requireValue(smart.outbounds.every(n=>names.has(n)),'链内 Smart 组只能使用原始节点，不能再设置前置代理')
+         const members=smart.outbounds.filter(n=>!selected.has(n))
+         requireValue(members.length,'Smart 组「'+smart.tag+'」排除固定节点后没有可用候选，请调整筛选条件或更换固定节点')
+         spec.smartIndex=smartIndex
+         spec.smart={...smart,outbounds:members,default:members[0]}
+       }
        if(subnet)spec.subnet=subnet
        if(weight)spec.priority=weight
        for(const k of ['strategy','timeoutMS','onDemand','scheduled','noAlert','evaluateBeforeUse'])if(g[k])spec[k]=g[k]
@@ -365,22 +380,53 @@
     }
     return resolve
   }
-  function expand(groups,tags,derived,positions){
+  function expand(groups,tags,derived=new Map(),positions){
     const resolve=graph(groups,tags,derived)
-    return Array.from(groups,(g,i)=>{
+    const resolved=Array.from(groups,(g,i)=>{
       try{return resolve(g)}
       catch(err){
         const line=positions?.get(g)
         throw new Error((line?'第 '+line+' 行 · ':'')+`策略组「${typeof g?.tag==='string'?g.tag:i+1}」${err.message}`)
       }
     })
+    // The host's plans and the core configuration must agree on the exact
+    // private tags. Resolve every group before allocating any chain names.
+    const taken=new Set([...reserved,...tags,...resolved.map(g=>g.tag),...derived.keys()].map(key))
+    function allocate(base){
+      let name=base
+      while(taken.has(key(name)))name+='_'
+      taken.add(key(name))
+      return name
+    }
+    for(const g of resolved)if(g.type==='chain'){
+      g.steps=g.outbounds.map((n,i)=>i===g.outbounds.length-1?g.tag:allocate(g.tag+' · hop '+(i+1)))
+      if(!g.smart)continue
+      const i=g.smartIndex
+      // Entry selection is scoped to this path. Exit selection instead
+      // measures a private copy of each exit through the fixed prefix.
+      g.smart.tag=g.steps[i]
+      if(i){
+        const detour=g.steps[i-1]
+        g.smart.outbounds=g.smart.outbounds.map(source=>{
+          requireValue(derived.size<5000,'前置代理派生节点超过 5000 个')
+          const name=allocate(source+' (via '+detour+')')
+          derived.set(name,{source,detour})
+          return name
+        })
+        g.smart.default=g.smart.outbounds[0]
+      }
+    }
+    return resolved
+  }
+  function managedPlans(resolved){
+    return resolved.flatMap(g=>g.smart?[g.smart]:managed(g.type)||g.onDemand?[g]:[])
   }
   function plan(groups=[],tags=[]){
-    return expand(groups,tags).filter(g=>managed(g.type)||g.onDemand)
+    return managedPlans(expand(groups,tags))
   }
   function originTags(groups=[],tags=[]){
     const derived=new Map()
-    if(groups.some(g=>g.underlyingProxy!==undefined))expand(groups,tags,derived)
+    if(groups.some(g=>g.underlyingProxy!==undefined||g.type==='chain'))expand(groups,tags,derived)
     return new Map([...derived].map(([tag,info])=>[tag,info.source]))
   }
 
@@ -453,7 +499,7 @@
       requireValue(items.length>=2&&items.length<=64,'链式代理需要按顺序填写 2 至 64 个节点')
       const outbounds=items.map(({name,value},index)=>{
         requireValue(name===null&&validName(value)&&!value.includes('://'),'第 '+(index+1)+' 跳应填写节点名，包含等号时请加引号')
-        return value
+        return configTag(value)
       })
       return {tag,type:'chain',outbounds}
     }
@@ -637,7 +683,8 @@
         requireValue(g.outbounds.length||g.filter||g.includes?.length||g.externalId,at+'没有可用节点，请至少添加一个代理节点')
       }
     }
-    const plans=expand(merged,tags,undefined,positions).filter(g=>managed(g.type)||g.onDemand)
+    const plans=managedPlans(expand(merged,tags,undefined,positions))
+    requireValue(plans.length<=48,'含链内 Smart 在内，最多使用 48 个动态组')
     requireValue(plans.every(g=>g.outbounds.length<=1024),'每个动态组最多 1024 个节点')
     return {added,merged,alias,...(notes.length?{notes}: {})}
   }
@@ -653,7 +700,7 @@
     const rows=nodes.concat(extra)
     if(!rows.some(n=>n.detour!==undefined))return
     const entries=new Map(rows.map(n=>[n.tag,n]))
-    const smart=new Map(resolved.filter(g=>g.type==='smart').map(g=>[g.tag,g.outbounds.length]))
+    const smart=new Map(managedPlans(resolved).filter(g=>g.type==='smart').map(g=>[g.tag,g.outbounds.length]))
     let replicas=0
     for(const n of rows)replicas+=smart.get(n.detour)||0
     requireValue(replicas<=4096,'Smart 前置代理组合超过 4096 个，请缩小前置组或出口组的范围')
@@ -700,30 +747,33 @@
   function build(groups=[],tags=[],nodes=[]){
     const derived=new Map(),resolved=expand(groups,tags,derived)
     const sources=new Map(nodes.map(n=>[n.tag,n]))
-    const occupied=new Set([...reserved,...tags.map(key),...resolved.map(g=>key(g.tag)),...[...derived.keys()].map(key)])
     const extra=resolved.flatMap(g=>{
       const {tag,type,outbounds,interval,tolerance}=g
       if(type==='chain'){
         let previous=''
         return outbounds.map((name,i)=>{
+          const id=g.steps[i]
+          if(i===g.smartIndex){
+            for(const member of g.smart.outbounds){
+              const node=sources.get(i?derived.get(member).source:member)
+              requireValue(node&&!node.detour&&!node.bind_interface&&!node.bind_address&&!node.routing_mark,'Smart 候选「'+(node?.tag||member)+'」已设置其他拨号路径或不可用，请调整候选范围')
+              requireValue(!i||node.type!=='wireguard','WireGuard 只能作为入口，请从 Smart 出口候选中排除')
+            }
+            previous=id
+            return {type:'selector',tag:id,outbounds:g.smart.outbounds,default:g.smart.default}
+          }
           const source=sources.get(name)
           requireValue(source&&(source.type==='wireguard'&&i===0||['socks','http','vmess','vless','shadowsocks','hysteria2','tuic','trojan','anytls','ssh','snell'].includes(source.type)&&source.server&&source.server_port),`链式代理「${tag}」缺少支持的节点配置`)
           requireValue(!source.detour&&!source.bind_interface&&!source.bind_address&&!source.routing_mark,`节点「${name}」已设置其他拨号路径，无法串联`)
-          let id=tag
-          if(i<outbounds.length-1){
-            id=`${tag} · hop ${i+1}`
-            while(occupied.has(key(id)))id+='_'
-            occupied.add(key(id))
-          }
           const copy={...source,tag:id}
-          if(i){
+          if(i&&i-1!==g.smartIndex){
             const prev=sources.get(outbounds[i-1])
             const udp=source.type==='hysteria2'||source.type==='tuic'||source.transport?.type==='quic'||['masque','trust-h3'].includes(source.infin_connect)
             const onlyTCP=prev.type==='ssh'||prev.type==='http'&&!prev.infin_udp||prev.network==='tcp'||(prev.type==='socks'&&['4','4a'].includes(prev.version))
             requireValue(!udp||!onlyTCP,`节点「${name}」需要前一跳支持 UDP`)
             requireValue(udp||prev.network!=='udp',`节点「${name}」需要前一跳支持 TCP`)
-            copy.detour=previous
           }
+          if(i)copy.detour=previous
           previous=id
           return copy
         })
@@ -1021,7 +1071,7 @@
         if(all.has(previous))pref.value=previous
         pref.disabled=!all.size
         summary.textContent=`已选 ${selected.size} · 共 ${all.size}`
-        details.textContent=chain?'按连接顺序添加节点，第一跳连接下一跳，最后一跳访问目标。':managed(type.value)?'由 infin 为新连接选择出口。单独导出 JSON 时仅保留手动选择器。':manual.hidden?'运行时将通过选中的节点定期访问 '+testURL+'，按延迟自动选择出口。':'手动选择可引用 Smart、URLTest 或其他手动选择组。'
+        details.textContent=chain?'按连接顺序添加节点，可在入口或出口选一个 Smart 组。Smart 会排除链内固定节点。':managed(type.value)?'由 infin 为新连接选择出口。单独导出 JSON 时仅保留手动选择器。':manual.hidden?'运行时将通过选中的节点定期访问 '+testURL+'，按延迟自动选择出口。':'手动选择可引用 Smart、URLTest 或其他手动选择组。'
         if(type.value==='smart'||!testBox.hidden){
           if(type.value==='smart'&&schedule.checked)details.textContent+=weight.evaluate.checked?' 启动时预热，首次使用会等待首轮检测完成。':' 本组独立定时检测已开启。'
           else if(!testBox.hidden&&sample.checked)details.textContent='首次使用时检测，结果到期后等新连接再检测。'

@@ -273,6 +273,7 @@ async function deskAction(code){
  finally{pane.pending--}
 }
 function deskBridge(){
+ if(typeof studioWebBridge==='function'&&studioEnabled())studioWebBridge()
  window.infinSwitch=deskNavigate
  window.infinProfiles=()=>{
   if(!pane.ready||deskBlocked()||deskDraft()||vaultBlob&&!lockKey)return

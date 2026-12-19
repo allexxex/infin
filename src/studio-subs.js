@@ -89,7 +89,9 @@ function studioSubsPage(){
  // The host keeps #app and replaces its contents. A stable handler is added once.
  $('#app')?.addEventListener('change',studioSubSelect)
  const rows=model.profiles.filter(p=>!p.strategyOwned)
+ const owned=model.profiles.filter(p=>p.strategyOwned)
  const header='<header class="ss-head"><h2>我的订阅</h2><div class="w-actions">'+
+  mini('sub-web','网页导入','globe')+
   mini('resources','更新记录','history')+
   (rows.some(p=>p.enabled&&p.url&&!p.sourceEdited)?mini('sub-sync','全部更新','refresh-cw'):'')+
   mini('sub-new:url','添加订阅','plus','primary')+'</div></header>'
@@ -112,11 +114,13 @@ function studioSubsPage(){
   return '<div class="ss-row"><div class="ss-feed">'+source+'</div>'+timing+tools+retry+'</div>'
  }).join('')
  const quick=Object.entries(studioSubModes).map(([k,[ic,title,tip]])=>'<button type="button" data-act="sub-new:'+k+'"><span class="ss-icon">'+i(ic,18)+'</span><span>'+title+'<small>'+tip+'</small></span></button>').join('')
- return '<section class="ss-page">'+header+body+'<div class="ss-guide">'+i('shield-check',16)+
+ const managed=owned.length?'<div class="ss-guide">'+i('layers',16)+'<span>当前策略文件还提供 '+owned.reduce((n,p)=>n+p.nodes.length,0)+' 个节点。切换策略文件时会一同切换。</span>'+mini('sp-list','管理策略文件')+'</div>':''
+ return '<section class="ss-page">'+header+body+managed+'<div class="ss-guide">'+i('shield-check',16)+
   '<span>支持 Clash 和 Shadowrocket 订阅。仅同步节点，保留当前策略和 DNS。</span>'+mini('sub-legacy','更多导入方式')+'</div>'+
   '<div class="ss-create">'+quick+'</div></section>'
 }
 async function studioSubsAction(code){
+ if(code==='sub-web')return studioWebSettings()
  const [action,arg]=code.split(':'),j=Number(arg),p=model.profiles[j]
  if(p?.strategyOwned)issue('此来源由策略文件管理，请在策略配置中修改。')
  if(action==='sub-sync'){
