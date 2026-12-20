@@ -2,7 +2,9 @@
 
 ## Windows x64 和 macOS 通用版 v0.3.14
 
-[公开构建](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) 分别在 Windows 和 macOS 执行。Windows 检查内核、服务、客户端和两个安装格式。macOS 运行 Swift 测试和类型检查，核对本机控制台握手、回环通信、解压后的签名及双架构，未安装服务。两端同时检查更新元数据和清单，草稿只在构建与摘要校验通过后创建。
+[公开构建](https://github.com/allexxex/infin/actions/runs/50612136836) 分别在 Windows 和 macOS 执行。Windows 检查内核、服务、客户端和两个安装格式。macOS 运行 Swift 测试和类型检查，核对本机控制台握手、回环通信、解压后的签名及双架构，未安装服务。两端同时检查更新元数据和清单，草稿只在构建与摘要校验通过后创建。
+
+发布后已通过公开 GitHub Releases 接口复测。Windows v0.3.13 的更新代码正确选择并校验 ZIP 和 MSI，隔离测试通过免安装目录替换、回滚与 MSI 只读检查。Mac 版的更新代码在 Windows 测试环境中选中并校验通用 ZIP，未在 Mac 上实际操作菜单下载。六个附件的 SHA-256 均与构建日志一致。
 
 Mac R7 试用反馈确认保留系统 DNS 时 TUN 已恢复流量。CI 不接管真实网络，也不覆盖系统安装器授权、应用替换、在线升级重启或多台设备的实际网络。
 

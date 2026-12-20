@@ -17,9 +17,9 @@
 
 [公开构建与源码复现](../../BUILD-zh-CN.md) · [本版测试范围](../../ACCEPTANCE-zh-CN.md) · [旧版 Windows 操作说明](https://github.com/allexxex/infin/blob/v0.2.4/platforms/desktop/README.md)
 
-## macOS · v0.2.4
+## macOS · v0.3.14
 
-解压通用套件，使用 macOS 13 或更新系统，先执行 `sh build.sh --check`，再执行 `sh build.sh --launch`。需要 Apple 开发工具，当前提供 AppKit 源码和两种架构的本机程序。详见 [macOS 说明](macos/README.md)。
+解压通用 ZIP，将 `infin.app` 移入「应用程序」。旧版需手动升级一次，之后可在「∞ → 检查 infin 应用更新」下载并校验。更换应用后，如需 TUN，请在新版菜单中修复一次本机服务。另提供本地编译套件。详见 [macOS 说明](macos/README.md)。
 
 ## Linux 图形桌面 · v0.2.4
 
