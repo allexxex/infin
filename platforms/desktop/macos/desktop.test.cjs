@@ -111,7 +111,8 @@ test('macOS build masks only a duplicate CLT SwiftBridging map, for both Swift a
 },t=>{
  const {mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync}=require('node:fs')
  const {execFileSync,spawnSync}=require('node:child_process')
- const temp=mkdtempSync(join(require('node:os').tmpdir(),'infin mac test '))
+ // The shell resolves /var to /private/var on macOS when computing PWD.
+ const temp=require('node:fs').realpathSync(mkdtempSync(join(require('node:os').tmpdir(),'infin mac test ')))
  t.after(()=>rmSync(temp,{recursive:true,force:true}))
  const dir=temp.replaceAll('\\','/')
  const script=file('build.sh').replaceAll('\r','')
