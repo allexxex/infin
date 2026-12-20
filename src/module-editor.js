@@ -155,7 +155,7 @@ function editModule(j,snapshot,example=false){
  }
 }
 async function moduleAction(action,j){
- if(inlineWindows&&deskDraft())issue('请先保存或取消当前编辑。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消当前编辑。')
  const snapshot=moduleSnapshot()
  if(action==='mod-add'||action==='mod-example')return editModule(-1,snapshot,action==='mod-example')
  const records=[...(model.modules||[])],rec=records[j]

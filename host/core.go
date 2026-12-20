@@ -45,6 +45,19 @@ type configRequest struct {
 
 var attachLinkMonitor func(*target)
 
+// Darwin authorizes one adapter before interrupting the current connection.
+// Other platforms continue to manage their own TUN lifetimes.
+var acquireTunAdapter func(context.Context, *console, *target, map[string]any) error
+var configureDesktopTun func(map[string]any) string
+
+const (
+	// Until the native menu sends a verified state, never initiate a prompt.
+	macTunNotInstalled = iota
+	macTunPending
+	macTunRegistered
+	macTunTemporary
+)
+
 type target struct {
 	linkState             func() (string, int64)
 	hot                   routeState
@@ -55,6 +68,12 @@ type target struct {
 	mixedPort             int
 	systemProxy, tun      bool
 	tunService, strictTun bool
+	tunAdapter            *os.File
+	tunProfile            string
+	tunEgress             string
+	tunDNSLease           *os.File
+	tunReady              func(context.Context) error
+	tunLog                io.Writer
 }
 type process struct {
 	*target
@@ -68,6 +87,7 @@ type console struct {
 	onStopping          func(*process)
 	enhanced            bool
 	tunBridge           bool
+	macTunMode          atomic.Uint32
 	tunChanging         atomic.Bool
 	op                  operationGate
 	mu                  sync.Mutex
@@ -288,6 +308,9 @@ func prepare(in configRequest) (*target, error) {
 	t := &target{address: ln.Addr().String(), secret: "infin-v1-" + randomToken(), port: port, mixedPort: mixedPort, pool: newPool(), probe: in.Probe}
 	t.systemProxy, t.tun = systemProxy, tun
 	t.strictTun = strictTun
+	if tun && configureDesktopTun != nil {
+		t.tunEgress = configureDesktopTun(m)
+	}
 	if err := t.hot.capture(in); err != nil {
 		t.dispose()
 		return nil, errors.New("配置快照无效")
@@ -325,6 +348,12 @@ func prepare(in configRequest) (*target, error) {
 	return t, nil
 }
 func (t *target) dispose() {
+	if t != nil && t.tunDNSLease != nil {
+		_ = t.tunDNSLease.Close()
+	}
+	if t != nil && t.tunAdapter != nil {
+		_ = t.tunAdapter.Close()
+	}
 	if t != nil && t.pool != nil {
 		t.pool.cancel()
 	}
@@ -371,6 +400,11 @@ func (t *target) command(ctx context.Context, core, action string) *exec.Cmd {
 			service = "1"
 		}
 		cmd.Env = append(cmd.Environ(), "INFIN_TUN_SERVICE="+service)
+	}
+	if t.tunAdapter != nil && action == "run" {
+		cmd.ExtraFiles = []*os.File{t.tunAdapter}
+		cmd.Env = append(cmd.Environ(), "INFIN_MAC_UTUN=3")
+		cmd.Stdout, cmd.Stderr = t.tunLog, t.tunLog
 	}
 	return cmd
 }
@@ -446,6 +480,9 @@ func (t *target) launchError() error {
 		return err
 	}
 	if t.tun {
+		if t.tunAdapter != nil {
+			return errors.New("Mac 已授权虚拟网卡，但内核未能接管。请切换到随附增强内核，检查端口及其他 VPN")
+		}
 		if t.tunService {
 			return errors.New("无法建立 TUN 服务连接，请在网络设置中检查服务状态和虚拟网卡")
 		}
@@ -508,6 +545,13 @@ func (c *console) launch(parent context.Context, t *target) error {
 			response, err := t.call(ctx, http.MethodGet, "/version", nil)
 			var info struct{ Version string }
 			if err == nil && json.Unmarshal(response, &info) == nil && info.Version == "sing-box "+c.version && ctx.Err() == nil {
+				if t.tunReady != nil {
+					if err := t.tunReady(ctx); err != nil {
+						_ = p.cmd.Process.Kill()
+						<-p.done
+						return err
+					}
+				}
 				c.mu.Lock()
 				select {
 				case <-p.done:
@@ -630,6 +674,19 @@ func (c *console) applyIfCurrent(ctx context.Context, in configRequest, start bo
 	if !startStage(ctx, "starting") {
 		t.dispose()
 		return errStartCancelled
+	}
+	if t.tun && acquireTunAdapter != nil {
+		if err := acquireTunAdapter(ctx, c, t, in.Config); err != nil {
+			t.dispose()
+			return err
+		}
+		if ctx.Err() != nil || expected != nil && c.current() != expected {
+			t.dispose()
+			if ctx.Err() != nil {
+				return errStartCancelled
+			}
+			return errCoreChanged
+		}
 	}
 	old := c.stopCurrent()
 	if expected != nil && old == nil {

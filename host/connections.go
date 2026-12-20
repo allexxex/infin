@@ -59,6 +59,12 @@ func (p *process) connections(ctx context.Context, closed bool) (map[string]any,
 		visible = append(visible, v)
 	}
 	out["connections"] = visible
+	delete(out, "tunIssue")
+	if d, ok := p.tunLog.(interface{ LastIssue() string }); ok && !closed {
+		if msg := d.LastIssue(); msg != "" {
+			out["tunIssue"] = msg
+		}
+	}
 	out["enhanced"] = p.hot.enabled
 	out["generation"] = p.hot.revision.Load()
 	return out, nil

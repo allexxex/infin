@@ -166,7 +166,7 @@ function sourceRefreshGuard(p,isRule,automatic){
  return ()=>{
   const rows=isRule?model.policy.ruleSets:model.profiles
   if(owner!==model||generation!==rev||!rows.includes(p)||stored!==JSON.stringify(p)||
-    automatic&&!(isRule?scheduledSet(p):deskScheduled(p))||inlineWindows&&deskEditing()||
+    automatic&&!(isRule?scheduledSet(p):deskScheduled(p))||studioDesktop&&deskEditing()||
     automatic&&!inlineWindows&&(busy||document.querySelector('dialog[open]'))){
    lastFetch.delete(p)
    if(!automatic)say('配置正在编辑或已变化，请保存后重新刷新。')
@@ -222,7 +222,7 @@ async function refreshModule(p){
  if(!scheduledModule(p)||refreshing.has(p))return
  const owner=model,generation=rev,original=JSON.stringify(p),pid=stat.running?stat.pid:0
  const stale=()=>owner!==model||generation!==rev||original!==JSON.stringify(p)||!model.modules?.includes(p)||
-  (stat.running?stat.pid:0)!==pid||busy||inlineWindows&&deskEditing()||!inlineWindows&&document.querySelector('dialog[open]')
+  (stat.running?stat.pid:0)!==pid||busy||studioDesktop&&deskEditing()||!inlineWindows&&document.querySelector('dialog[open]')
  const label=InfinModules.scan(p.text).name
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'
@@ -259,7 +259,7 @@ async function refreshModule(p){
 }
 async function refreshRuleSet(p,automatic=false){
  if(!p||!['surge','domains'].includes(p.format)||!p.url||refreshing.has(p))return
- if(inlineWindows&&deskEditing()){if(!automatic)say('请先保存或取消当前规则。');return}
+ if(studioDesktop&&deskEditing()){if(!automatic)say('请先保存或取消当前规则。');return}
  const stale=sourceRefreshGuard(p,true,automatic)
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'

@@ -96,14 +96,15 @@ function studioWebBridge(){
 }
 function studioWebSettings(){
  const form=openDialog('网页导入','<div class="w-stack">'+
-  '<div class="w-split"><strong>允许从网页打开 infin</strong><button type="button" class="work-btn" data-web-toggle disabled>正在检查</button></div>'+
-  note('仅为当前 Windows 用户关联此版本。打开链接后，先确认来源，再预览并导入。移动免安装目录后需重新关联。')+
+  (inlineWindows?'<div class="w-split"><strong>允许从网页打开 infin</strong><button type="button" class="work-btn" data-web-toggle disabled>正在检查</button></div>'+
+  note('仅为当前 Windows 用户关联此版本。打开链接后，先确认来源，再预览并导入。移动免安装目录后需重新关联。'):note('浏览器未能打开 infin 时，可在下方粘贴配置地址或完整链接。核对来源后可预览节点、策略、规则和 DNS。'))+
   '<label class="w-field"><span>也可以直接粘贴完整配置地址或唤起链接</span><input name="source" type="password" placeholder="https://… 或 infin://import?…" required autocomplete="off" spellcheck="false"></label></div>',data=>{
    const input=data.get('source').trim()
    webImportSource(input)
    form.closest('dialog').close()
    studioWebOpen(input)
   },'下一步')
+ if(!inlineWindows)return
  const btn=form.querySelector('[data-web-toggle]')
  btn.onclick=()=>deskPost('web:'+btn.dataset.webToggle)
  deskPost('web:state')

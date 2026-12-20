@@ -71,10 +71,19 @@ struct DesktopSupportTests {
             check(UI.requestedCore(command: code, channel: UI.channel,
                                    privateWorld: true, active: true, trustedEditor: true) == nil)
         }
-        check(UI.navigation.count == 12)
-        for index in 0...11 { check(UI.pageIndex(index) == index) }
+        check(UI.acceptsImport("infin://import?url=https%3A%2F%2Fexample.org"))
+        check(UI.acceptsImport("infin://import/?url=test"))
+        for bad in ["file:///tmp/file", "infin://start?url=test", "infin://import?x=#",
+                    "infin://import?x=\"", "infin://import?x=\\", "infin://import?x= ",
+                    "infin://import?" + String(repeating: "a", count: 8192)] {
+            check(!UI.acceptsImport(bad))
+        }
+        check(UI.navigation.count == 11)
+        for (index, page) in [0, 3, 2, 4, 5, 7, 6, 8, 10, 11, 9].enumerated() {
+            check(UI.pageIndex(index) == page)
+        }
         check(UI.pageIndex(-1) == nil)
-        check(UI.pageIndex(12) == nil)
+        check(UI.pageIndex(11) == nil)
         check(UI.shouldFocusExisting(candidate: 20, current: 25, launched: false, terminated: false))
         check(UI.shouldFocusExisting(candidate: 29, current: 25, launched: true, terminated: false))
         check(!UI.shouldFocusExisting(candidate: 25, current: 25, launched: true, terminated: false))

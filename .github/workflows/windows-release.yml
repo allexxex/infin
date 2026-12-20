@@ -1,5 +1,5 @@
-name: Windows x64
-run-name: Windows x64 · ${{ inputs.draft && 'release candidate' || 'build and test' }}
+name: Desktop release
+run-name: Windows x64 + macOS Universal · ${{ inputs.draft && 'release candidate' || 'build and test' }}
 on:
   workflow_dispatch:
     inputs:
@@ -40,9 +40,34 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Compile macOS Universal, run isolated tests and verify distribution
+        run: bash .github/build-macos.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: infin-macos-universal
+          path: ${{ runner.temp }}/infin-macos-dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   draft:
     if: inputs.draft && github.ref == 'refs/heads/main' && github.repository == 'allexxex/infin'
-    needs: build
+    needs: [build, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -55,6 +80,10 @@ jobs:
         with:
           name: infin-windows-x64
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: infin-macos-universal
+          path: dist
       - name: Verify artifacts and create an unpublished GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,8 +92,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          (cd dist && sha256sum --check SHA256SUMS.txt)
+          for file in windows-x64-portable.zip windows-x64.msi macos-universal.zip macos-local.tar.gz source.zip; do
+            test -s "dist/infin-$VERSION-$file"
+          done
+          (cd dist
+           sed -i 's/\r$//' SHA256SUMS.txt
+           cat mac-sha256.txt >> SHA256SUMS.txt
+           rm mac-sha256.txt
+           sha256sum --check --strict SHA256SUMS.txt)
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           gh release create "v$VERSION" dist/* --draft --target "$GITHUB_SHA" \
-            --title "infin v$VERSION · 仅 Windows x64 · 网页导入与 Smart 代理链" \
+            --title "infin v$VERSION · Windows x64 与 macOS 通用版" \
             --notes-file "docs/$VERSION.md"

@@ -2,7 +2,7 @@
 // which network options the running sing-box instance actually took over.
 let studioJob=null,studioNetworkError=''
 const studioNetNames={system:'系统代理',tun:'TUN 模式',local:'本机端口'}
-const studioStages={queued:'正在准备配置',checking:'正在校验配置',starting:'正在启动内核',restoring:'正在恢复原来的连接',saving:'正在保存配置',cancelling:'正在取消'}
+const studioStages={queued:'正在准备配置',checking:'正在校验配置',authorizingMacTun:'请在 macOS 授权框中确认创建临时 TUN 网卡',starting:'正在启动内核',restoring:'正在恢复原来的连接',saving:'正在保存配置',cancelling:'正在取消'}
 // Service installation is independent of both the saved workspace and the
 // running tunnel. Never infer either network state from installation alone.
 let studioTunInfo=null,studioTunQuery=null,studioTunError='',studioTunGuide=''
@@ -49,7 +49,7 @@ function studioTunPanel(){
   '<div class="st-tun-actions">'+tools+'<button type="button" class="st-tun-refresh" title="刷新服务状态" aria-label="刷新服务状态" data-act="st-tun-refresh"'+(studioTunQuery||studioJob?' disabled':'')+'>'+i('refresh-cw',15)+'</button></div>'
 }
 function studioSyncTunPanel(){
- if(tab===7&&!studioLocked())studioUpdate('.st-tun-service',studioTunPanel())
+ if(inlineWindows&&tab===7&&!studioLocked())studioUpdate('.st-tun-service',studioTunPanel())
 }
 function studioReadTunService(){
  if(studioTunQuery)return studioTunQuery
@@ -148,7 +148,7 @@ function studioNetworkSync(){
   el.setAttribute('aria-checked',String(on))
   el.disabled=!!studioJob
   el.title=on?'关闭'+studioNetNames[key]:(live?'切换会中断当前连接。':'')+
-   (key==='tun'?'通过虚拟网卡接管系统路由。首次安装 TUN 服务需要管理员确认。':'将 Windows 系统代理指向 infin')
+   (key==='tun'?(inlineWindows?'通过虚拟网卡接管系统路由。首次安装 TUN 服务需要管理员确认。':'虚拟网卡将接管系统路由，需要系统网络权限。'):'将系统代理指向 infin')
  }
  for(const el of document.querySelectorAll('.studioModes button')){
   el.disabled=!!studioJob
@@ -237,12 +237,12 @@ async function studioStartNetwork(job,mode){
   Object.assign(model,next)
   if(changed)sgReset(sgState())
   if(nativeStore){rev++;deskWriteError=false;deskStorageStatus()}
-  else if(lockKey)await save()
+  else if(lockKey||portableDesktop)await save()
  }
  log(job.pid&&job.pid===stat.pid?'已应用更改':studioNetNames[job.target]+'已开启')
 }
 async function studioRunNetwork(target,mode=model.mode,serviceAction=''){
- if(studioJob||busy)return
+ if(studioJob||busy||serviceAction&&!inlineWindows)return
  if(!connected||readIssues.status)issue('暂时无法确认内核状态，请稍后重试。')
  if(!target&&!stat.running&&!serviceAction)return
  if(target){
@@ -275,7 +275,7 @@ async function studioRunNetwork(target,mode=model.mode,serviceAction=''){
     issue('TUN 服务已就绪。配置或连接已变化，请重新开启 TUN。')
    job.serviceAction='';job.label='正在开启 TUN 模式';studioSync()
   }
-  if(target==='tun'){
+  if(target==='tun'&&inlineWindows){
    const info=serviceAction?studioTunInfo:await Promise.race([studioReadTunService(),job.unsent])
    if(job.cancelling)return
    if(!info.elevated){
@@ -307,7 +307,7 @@ async function studioRunNetwork(target,mode=model.mode,serviceAction=''){
   clearInterval(timer);studioJob=null;busy=false
   if(tab===0||tab===11||tab===3&&!studioProfilesOpen()&&!deskDraft())render()
   else deskSync()
-  if(tab===7&&!studioTunInfo&&!studioTunError)studioRefreshTunService()
+  if(inlineWindows&&tab===7&&!studioTunInfo&&!studioTunError)studioRefreshTunService()
   void poll()
  }
 }
@@ -316,6 +316,7 @@ function studioIsNetworkAction(code){
   (stat.running&&/^mode:[012]$/.test(code))
 }
 function studioNetworkAction(code){
+ if(!inlineWindows&&code.startsWith('st-tun-'))return
  if(code==='st-cancel')return studioCancelNetwork()
  if(code==='st-dismiss'){studioNetworkError='';studioNetworkSync();return}
  if(studioJob)return

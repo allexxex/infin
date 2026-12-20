@@ -3,7 +3,17 @@ const path = require('node:path')
 process.chdir(__dirname)
 const read = file => fs.readFileSync(file,'utf8')
 const sources = names => names.map(f=>read('src/'+f)).join('\n;\n')
-function styles(name){return read('src/'+name+'.css')}
+// Older WKWebView and WebKitGTK builds discard light-dark() colors.
+// Resolve the two palettes with the same body class as the theme switch.
+function styles(name){
+ const light=[],dark=[]
+ const css=read('src/'+name+'.css').replace(/light-dark\((#[a-f\d]+),(#[a-f\d]+)\)/gi,(_,day,night)=>{
+  const id='--'+name+'-tone-'+light.length
+  light.push(id+':'+day);dark.push(id+':'+night)
+  return 'var('+id+')'
+ })
+ return light.length?'body.studio{'+light.join(';')+'}body.studio.dark{'+dark.join(';')+'}\n'+css:css
+}
 const css = ['infin','adaptive','router','tv','terminal','policy','workspace','groups','desktop','services','studio','studio-profiles','studio-subs','studio-groups'].map(styles).join('\n').replace('FONT_DATA', fs.readFileSync('assets/manrope.woff2').toString('base64'))
 
 const {mark,styles:designs,atSize,defaultDesign}=require('./src/identity.cjs')

@@ -81,22 +81,83 @@ test('macOS bridge remains in a private WKContentWorld and requires explicit nat
  assert.match(support,/static let channel = "infinMacKernel"/)
  assert.doesNotMatch(source,/messageHandlers\.infinMacKernel/)
 })
-test('all twelve macOS menu destinations match the embedded workspace',()=>{
+test('macOS menu follows Studio navigation with one destination for groups and nodes',()=>{
  const titles=JSON.parse(support.match(/static let navigation = (\[[\s\S]*?\])/)[1])
- const web=JSON.parse(workspace.match(/const names=(\[.*?\])/)[1].replaceAll("'",'"'))
- assert.deepEqual(titles,web)
- assert.equal(web.length,12)
+ const ids=JSON.parse(support.match(/static let destinations = (\[.*?\])/)[1])
+ const studio=file('../../../src/studio.js')
+ const nav=JSON.parse(studio.match(/const studioNav=(\[.*?\])/)[1])
+ const settings=JSON.parse(studio.match(/const studioSections=(\[.*?\])/)[1])
+ assert.deepEqual(ids,[...nav,...settings,9])
+ const web=runInNewContext('const inlineWindows=false;'+workspace.match(/^const names=.*$/m)[0]+';'+studio.match(/^const studioLabel=.*$/m)[0]+';studioLabel')
+ assert.deepEqual(titles,ids.map(web))
  assert.match(menu,/for \(index, title\) in DesktopSupport\.navigation\.enumerated\(\)/)
  assert.match(menu,/guard let page = DesktopSupport\.pageIndex\(item.tag\)/)
 })
-test('menu derives actual proxy state from current controls, never from process readiness',()=>{
+test('menu reads the current proxy state only in the main loaded editor',()=>{
  const script=menu.match(/let check = """\s*(\(\(\) => \{[\s\S]*?\}\)\(\))\s*"""/)[1]
- for(const [actions,expected] of [[['stop','start'],'running'],[['start'],'stopped'],[['unlock'],'locked'],[['stop','unlock'],'running'],[['goto:11'],'missing'],[['reconnect'],'']]){
-   const window={};window.top=window
-   const panel={querySelector:s=>actions.some(a=>s==='[data-act="'+a+'"]')}
-   const ctx={window,document:{querySelector:s=>s==='#desk-power'?panel:null},location:{hash:''}}
-   assert.equal(runInNewContext(script,ctx),expected)
+ for(const state of ['running','stopped','locked','missing','']){
+   const window={infinDesktop:{state:()=>state}};window.top=window
+   const ctx={window,location:{hash:''}}
+   assert.equal(runInNewContext(script,ctx),state)
    ctx.location.hash='#unconsumed'
    assert.equal(runInNewContext(script,ctx),'')
+   ctx.location.hash='';window.top={}
+   assert.equal(runInNewContext(script,ctx),'')
+ }
+})
+
+test('macOS build masks only a duplicate CLT SwiftBridging map, for both Swift and Clang', {
+ skip: process.platform==='win32'&&!process.env.INFIN_TEST_SH
+},t=>{
+ const {mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync}=require('node:fs')
+ const {execFileSync,spawnSync}=require('node:child_process')
+ const temp=mkdtempSync(join(require('node:os').tmpdir(),'infin mac test '))
+ t.after(()=>rmSync(temp,{recursive:true,force:true}))
+ const dir=temp.replaceAll('\\','/')
+ const script=file('build.sh').replaceAll('\r','')
+ const helpers=script.slice(script.indexOf('\noverlay=\n'),script.indexOf('\nprepare_swift_overlay\n'))
+ assert.match(helpers,/compile_swift\(\)/)
+ assert.equal(script.match(/xcrun swiftc /g).length,1)
+ const stub=[
+  'set -eu','work="$PWD"','sdk="$PWD/SDK"',
+  'xcrun() { if [ "$1" = --find ]; then echo "$INFIN_TEST_CC_PATH"; else printf "%s\\n" "$@" > "$work/flags"; fi; }',
+  helpers,'clt_swift="$PWD/headers"','prepare_swift_overlay',
+  'compile_swift -target arm64-apple-macosx13.0 "sample input.swift"'
+ ].join('\n')
+ const map='module SwiftBridging {\n header "bridging"\n}\n'
+ mkdirSync(dir+'/headers')
+ writeFileSync(dir+'/headers/bridging','typedef int ProbeType;\n')
+ writeFileSync(dir+'/headers/bridging.modulemap',map)
+ const clt='/Library/Developer/CommandLineTools/usr/bin/swiftc'
+ const legacy=dir+'/headers/module.modulemap'
+ const run=(compiler=clt)=>{
+  execFileSync(process.env.INFIN_TEST_SH||'/bin/sh',['-c',stub],{cwd:temp,env:{...process.env,INFIN_TEST_CC_PATH:compiler}})
+  return readFileSync(dir+'/flags','utf8').trim().split(/\r?\n/)
+ }
+ assert.ok(!run().includes('-vfsoverlay'))
+ writeFileSync(legacy,map+'module Other {}\n')
+ assert.ok(!run().includes('-vfsoverlay'))
+ writeFileSync(legacy,map)
+ assert.ok(!run('/Applications/Xcode.app/Contents/Developer/usr/bin/swiftc').includes('-vfsoverlay'))
+ assert.ok(!existsSync(dir+'/bridging.yaml'))
+ const flags=run()
+ const vfs=dir+'/bridging.yaml'
+ assert.deepEqual(flags.slice(flags.indexOf('-vfsoverlay'),flags.indexOf('-vfsoverlay')+6),
+  ['-vfsoverlay',vfs,'-Xcc','-ivfsoverlay','-Xcc',vfs])
+ assert.equal(flags.at(-1),'sample input.swift')
+ assert.equal(readFileSync(legacy,'utf8'),map)
+ const overlay=JSON.parse(readFileSync(vfs,'utf8'))
+ assert.deepEqual(overlay.roots,[{type:'file',name:legacy,'external-contents':'empty.modulemap'}])
+ assert.equal(readFileSync(dir+'/empty.modulemap','utf8'),'')
+ if(process.env.INFIN_TEST_CLANG||process.platform==='darwin'){
+  const compile=(...extra)=>spawnSync(process.env.INFIN_TEST_CLANG||'clang',[
+   '-fsyntax-only','-fmodules','-fmodules-cache-path='+dir+'/cache'+extra.length,
+   '-fmodule-map-file='+dir+'/headers/bridging.modulemap','-fmodule-map-file='+legacy,
+   ...extra,'-x','objective-c','-'
+  ],{input:'@import SwiftBridging;\nProbeType number;\n',encoding:'utf8'})
+  const before=compile()
+  assert.match(before.stderr,/redefinition of module 'SwiftBridging'/)
+  const after=compile('-ivfsoverlay',vfs)
+  assert.equal(after.status,0,after.stderr)
  }
 })

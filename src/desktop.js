@@ -238,7 +238,7 @@ function deskLeave(reason){
 async function deskAction(code){
  if(pane.leaving)return
  const studio=typeof studioEnabled==='function'&&studioEnabled()
- if(studio&&typeof studioAppUpdateAction==='function'){
+ if(inlineWindows&&studio&&typeof studioAppUpdateAction==='function'){
   if(appUpdates.command==='install')return
   if(code.startsWith('app-update:')){
    try{await studioAppUpdateAction(code.slice(11))}catch(e){say(problem(e))}
@@ -271,6 +271,31 @@ async function deskAction(code){
  pane.pending++
  try{await dispatch(code)}catch(e){say(problem(e))}
  finally{pane.pending--}
+}
+// Linux and macOS call these fixed actions in the top-level editor.
+// A tray start never takes over the system proxy or routes.
+function deskPlatformBridge(){
+ const ready=()=>pane.ready&&window===window.top&&!location.hash&&!pane.leaving
+ const canChange=()=>ready()&&window.infinCanClose()&&!scheduleActive&&!activeProbe
+ window.infinDesktop=Object.freeze({
+  state:()=>!ready()||!connected||readIssues.status||studioJob?'':stat.running?'running':studioLocked()?'locked':stat.available?'stopped':'missing',
+  canChange,
+  go(page){
+   if(!canChange()||!Number.isInteger(page)||![...studioNav,...studioSections,9].includes(page))return false
+   deskNavigate(page,false)
+   return tab===page
+  },
+  importLink(link){
+   if(!canChange()||typeof link!=='string'||!link.startsWith('infin://'))return false
+   try{studioWebOpen(link)}catch(e){say(problem(e))}
+   return true
+  },
+  start(){
+   if(!canChange()||!connected||readIssues.status)return false
+   if(!stat.running)deskAction('st-local')
+   return true
+  }
+ })
 }
 function deskBridge(){
  if(typeof studioWebBridge==='function'&&studioEnabled())studioWebBridge()
@@ -457,7 +482,7 @@ function deskKernel(){
    (v.managedPrevious?mini('core-rollback','回退到 '+v.managedPrevious,'rotate-ccw'):''):''
  const detail=menu?'切换会停止当前连接，须在本机确认。标准内核从 GitHub 下载并校验，随附内核仅本次生效。':inlineWindows?'切换会停止当前连接。标准内核从 GitHub 下载，校验发布摘要和可执行版本。启动时检查可在托盘设置。':
   '打开托盘或菜单栏，选择「安装或更新受管内核」。客户端会核对官方 sing-box 1.14.x 稳定版的摘要。切换将中断当前连接。'
- const updates=typeof studioEnabled==='function'&&studioEnabled()?'<section class="st-update" aria-label="infin 应用更新"></section>':''
+ const updates=inlineWindows&&typeof studioEnabled==='function'&&studioEnabled()?'<section class="st-update" aria-label="infin 应用更新"></section>':''
  return '<div class="w-stack">'+updates+snippet('当前内核','<p>'+esc(title)+'</p>'+
   (v.coreReadyAt?note('启动校验 '+when(v.coreReadyAt)):'')+featureNotice()+
   (stat.updateInfo?note(stat.updateInfo):'')+(latestStatus?note(latestStatus):''),mini('check-version',queryingRelease?'检查中…':'检查官方内核','refresh-cw'))+

@@ -5,8 +5,16 @@ enum DesktopSupport {
     static let prefix = page + "#token="
     static let signal = "local.infin.menu.show-existing-window"
     static let channel = "infinMacKernel"
-    static let navigation = ["概览", "代理节点", "订阅管理", "策略组", "连接", "路由规则",
-                             "DNS", "网络设置", "运行日志", "配置文件", "安全与备份", "内核管理"]
+    static let navigation = ["概览", "策略组", "订阅", "连接", "路由规则",
+                             "网络设置", "DNS", "运行日志", "安全与备份", "内核管理", "高级工具"]
+    static let destinations = [0, 3, 2, 4, 5, 7, 6, 8, 10, 11, 9]
+
+    static func acceptsImport(_ link: String) -> Bool {
+        (link.hasPrefix("infin://import?") || link.hasPrefix("infin://import/?")) &&
+            link.utf8.count <= 8192 && link.utf8.allSatisfy {
+                (33...126).contains($0) && $0 != 34 && $0 != 35 && $0 != 92
+            }
+    }
 
     enum Core {
         case bundled, managed, update, rollback, system
@@ -66,7 +74,7 @@ enum DesktopSupport {
         }
     }
 
-    static func pageIndex(_ tag: Int) -> Int? { navigation.indices.contains(tag) ? tag : nil }
+    static func pageIndex(_ tag: Int) -> Int? { destinations.indices.contains(tag) ? destinations[tag] : nil }
 
     static func shouldFocusExisting(candidate: Int32, current: Int32,
                                     launched: Bool, terminated: Bool) -> Bool {

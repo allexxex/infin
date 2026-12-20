@@ -1,0 +1,43 @@
+//go:build darwin && !ios
+
+package tun
+
+import (
+	"errors"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/sagernet/sing-tun"
+	"golang.org/x/sys/unix"
+)
+
+func infinTunDefaultName() string { return tun.CalculateInterfaceName("") }
+
+// A handed-off utun has its addresses and routes before the core starts.
+// Avoid the system stack's second, interface-bound TCP forwarder and the
+// corresponding kernel round trip via the peer address of that utun.
+func infinTunStack(requested string, device tun.Tun) string {
+	if requested == "system" && device != nil && os.Getenv("INFIN_MAC_UTUN") == "3" && tun.WithGVisor {
+		return "gvisor"
+	}
+	return requested
+}
+
+func infinOpenTun(options *tun.Options, _ string) (tun.Tun, error) {
+	if os.Getenv("INFIN_MAC_UTUN") != "3" {
+		return tun.New(*options)
+	}
+	const fd = 3
+	name, err := unix.GetsockoptString(fd, 2, 2)
+	index, parseErr := strconv.ParseUint(strings.TrimPrefix(name, "utun"), 10, 32)
+	if err != nil || parseErr != nil || name != "utun"+strconv.FormatUint(index, 10) {
+		return nil, errors.New("invalid inherited macOS tunnel")
+	}
+	unix.CloseOnExec(fd)
+	options.Name = name
+	// sing-tun attaches to the existing descriptor and records its interface
+	// with the default network monitor, without trying to install routes again.
+	options.FileDescriptor = fd
+	return tun.New(*options)
+}

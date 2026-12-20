@@ -1,5 +1,11 @@
 # infin 验收记录
 
+## Windows x64 和 macOS 通用版 v0.3.14
+
+[公开构建](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) 分别在 Windows 和 macOS 执行。Windows 检查内核、服务、客户端和两个安装格式。macOS 运行 Swift 测试和类型检查，核对本机控制台握手、回环通信、解压后的签名及双架构，未安装服务。两端同时检查更新元数据和清单，草稿只在构建与摘要校验通过后创建。
+
+Mac R7 试用反馈确认保留系统 DNS 时 TUN 已恢复流量。CI 不接管真实网络，也不覆盖系统安装器授权、应用替换、在线升级重启或多台设备的实际网络。
+
 ## Windows x64 v0.3.13
 
 [GitHub Actions 构建与测试](https://github.com/allexxex/infin/actions/runs/50501556192) · [对应源码](https://github.com/allexxex/infin/tree/v0.3.13) · [发布文件](https://github.com/allexxex/infin/releases/tag/v0.3.13) · [网页导入教程](docs/WebImport.md)

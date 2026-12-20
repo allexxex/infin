@@ -46,6 +46,7 @@ type appRelease struct {
 	Size    int64
 	SHA256  string
 	MSI     bool
+	macOS   bool
 	assetID int64
 }
 
@@ -70,6 +71,13 @@ func appPackageName(version string, msi bool) string {
 		return stem + ".msi"
 	}
 	return stem + "-portable.zip"
+}
+
+func desktopPackageName(version string, msi, macOS bool) string {
+	if macOS {
+		return "infin-" + version + "-macos-universal.zip"
+	}
+	return appPackageName(version, msi)
 }
 
 func appReleaseClient() *http.Client {
@@ -228,6 +236,10 @@ func checkAppRelease(ctx context.Context, current string, msi bool) (*appRelease
 }
 
 func queryAppRelease(ctx context.Context, client *http.Client, current string, msi bool) (*appRelease, error) {
+	return queryDesktopRelease(ctx, client, current, msi, false)
+}
+
+func queryDesktopRelease(ctx context.Context, client *http.Client, current string, msi, macOS bool) (*appRelease, error) {
 	var data bytes.Buffer
 	if err := readAppRelease(ctx, client, appLatestURL, 0, 512<<10, &data); err != nil {
 		return nil, err
@@ -246,7 +258,7 @@ func queryAppRelease(ctx context.Context, client *http.Client, current string, m
 	if !newerAppVersion(v, current) {
 		return nil, nil
 	}
-	name := appPackageName(v, msi)
+	name := desktopPackageName(v, msi, macOS)
 	pkg, err := meta.asset(v, name, appMaxPackage)
 	if err != nil || pkg == nil {
 		// A newer release for a different platform is not an app update.
@@ -264,7 +276,7 @@ func queryAppRelease(ctx context.Context, client *http.Client, current string, m
 	if sums.Digest != fmt.Sprintf("sha256:%x", sha256.Sum256(data.Bytes())) || !appManifestMatches(data.Bytes(), name, digest) {
 		return nil, errAppDigest
 	}
-	return &appRelease{Version: v, Name: name, Size: pkg.Size, SHA256: digest, MSI: msi, assetID: pkg.ID}, nil
+	return &appRelease{Version: v, Name: name, Size: pkg.Size, SHA256: digest, MSI: msi, macOS: macOS, assetID: pkg.ID}, nil
 }
 
 type appDownloadWriter struct {
@@ -296,7 +308,7 @@ func (r *appRelease) download(ctx context.Context, dest string, progress func(in
 }
 
 func (r *appRelease) downloadWith(ctx context.Context, client *http.Client, dest string, progress func(int64)) error {
-	if r == nil || !previewVersion.MatchString(r.Version) || r.Name != appPackageName(r.Version, r.MSI) ||
+	if r == nil || !previewVersion.MatchString(r.Version) || r.Name != desktopPackageName(r.Version, r.MSI, r.macOS) ||
 		r.Size <= 0 || r.Size > appMaxPackage || !managedHash.MatchString(r.SHA256) {
 		return errAppRelease
 	}

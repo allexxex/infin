@@ -20,14 +20,15 @@ module.exports=function tunBridge(patch,save,overlay){
   ['tunInterface, err = tun.New(tunOptions)','tunInterface, err = infinOpenTun(&tunOptions, t.stack)'],
   ['tun.NewStack(t.stack, tun.StackOptions{','tun.NewStack(infinTunStack(t.stack, tunInterface), tun.StackOptions{'])
  patch('cmd/sing-box/cmd_version.go',
-  ['version += "Environment: "','if runtime.GOOS == "windows" { version += "infin tun service v1\\n" }\nversion += "Environment: "'])
+  ['version += "Environment: "','if runtime.GOOS == "windows" || runtime.GOOS == "darwin" { version += "infin tun service v1\\n" }\nversion += "Environment: "'])
+ overlay('protocol/tun/infin_bridge_darwin.go','tun-bridge_darwin')
  overlay('protocol/tun/infin_bridge_windows.go','tun-bridge_windows')
  overlay('protocol/tun/infin_gvisor_windows.go','tun-gvisor_windows')
  const fs=require('node:fs'),path=require('node:path')
  const shared=fs.readFileSync(path.join(__dirname,'../platforms/desktop/windows/tunservice/pipeio_windows.go'),'utf8')
  if(!/^package main$/m.test(shared))throw Error('Unexpected Windows pipe package')
  save('protocol/tun/infin_pipeio_windows.go',shared.replace(/^package main$/m,'package tun'))
- save('protocol/tun/infin_bridge_other.go',`//go:build !windows
+ save('protocol/tun/infin_bridge_other.go',`//go:build !windows && (!darwin || ios)
 
 package tun
 

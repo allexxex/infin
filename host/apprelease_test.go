@@ -130,7 +130,7 @@ func (f *appReleaseFixture) client(t *testing.T) *http.Client {
 			data, _ = json.Marshal(f.meta)
 		case appDownloadURL + "0.10.2/" + appSumsName:
 			data = f.manifest
-		case appDownloadURL + "0.10.2/" + appPackageName("0.10.2", false), appDownloadURL + "0.10.2/" + appPackageName("0.10.2", true):
+		case appDownloadURL + "0.10.2/" + appPackageName("0.10.2", false), appDownloadURL + "0.10.2/" + appPackageName("0.10.2", true), appDownloadURL + "0.10.2/infin-0.10.2-macos-universal.zip":
 			data = f.pkg
 		default:
 			t.Fatal("unexpected release URL")
@@ -138,6 +138,36 @@ func (f *appReleaseFixture) client(t *testing.T) *http.Client {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data)), ContentLength: -1}, nil
 	})
 	return c
+}
+
+func TestCombinedDesktopUpdate(t *testing.T) {
+	f := releaseFixture(false)
+	if r, e := queryDesktopRelease(t.Context(), f.client(t), "0.3.13", false, true); e != nil || r != nil {
+		t.Fatal("Mac offered Windows download")
+	}
+	win := f.meta.Assets[0]
+	msi := releaseFixture(true).meta.Assets[0]
+	mac := win
+	mac.Name = "infin-0.10.2-macos-universal.zip"
+	mac.URL = appDownloadURL + "0.10.2/" + mac.Name
+	f.manifest = fmt.Appendf(f.manifest, "%x  %s\n%x  %s\n", sha256.Sum256(f.pkg), msi.Name, sha256.Sum256(f.pkg), mac.Name)
+	f.meta.Assets[1].Size = int64(len(f.manifest))
+	f.meta.Assets[1].Digest = fmt.Sprintf("sha256:%x", sha256.Sum256(f.manifest))
+	f.meta.Assets = append(f.meta.Assets, mac, msi)
+	for i, a := range []appReleaseAsset{win, msi, mac} {
+		r, err := queryDesktopRelease(t.Context(), f.client(t), "0.3.13", i == 1, i == 2)
+		if err != nil || r == nil || r.Name != a.Name {
+			t.Fatal(i, err)
+		}
+		if err = r.downloadWith(t.Context(), f.client(t), filepath.Join(t.TempDir(), r.Name), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.pkg[0] ^= 1
+	r, err := queryDesktopRelease(t.Context(), f.client(t), "0.3.13", false, true)
+	if err != nil || r == nil || r.downloadWith(t.Context(), f.client(t), filepath.Join(t.TempDir(), r.Name), nil) != errAppDigest {
+		t.Fatal("Mac digest mismatch not rejected")
+	}
 }
 
 func TestAppReleaseVersionAndAssetSelection(t *testing.T) {

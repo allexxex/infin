@@ -239,7 +239,7 @@ async function traceHTTPMatches(rules,host,port,alias,path,current){
  return matches
 }
 function showRouteTrace(){
- if(inlineWindows&&deskDraft())issue('请先保存或取消正在编辑的规则。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消正在编辑的规则。')
  const form=openDialog('分流测试',
   input('host','域名或 IP','','placeholder="例如 www.example.com" autocomplete="off" autocapitalize="none" spellcheck="false" required')+
   '<div class="w-pair">'+input('port','目标端口','443','inputmode="numeric" required')+

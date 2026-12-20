@@ -70,7 +70,7 @@ if [ "$action" = --rollback ]; then
     exit 0
 fi
 
-for tool in swiftc lipo; do
+for tool in swiftc clang lipo; do
     xcrun --find "$tool" >/dev/null || die "未找到 $tool，请检查 Apple 命令行开发工具。"
 done
 sdk=$(xcrun --sdk macosx --show-sdk-path)
@@ -81,7 +81,7 @@ verify_input() {
     digest=$(shasum -a 256 "$1" | awk '{print $1}')
     [ -n "$digest" ] && grep -Fqx "$digest  $1" SHA256SUMS.txt || die "文件校验失败 $1"
 }
-for file in build.sh Build.command CheckHost.sh Menu.swift DesktopSupport.swift DesktopSupportTests.swift infin.icns VERSION LICENSE-sing-box.txt; do
+for file in build.sh Build.command CheckHost.sh Menu.swift DesktopSupport.swift DesktopSupportTests.swift TunService.c ServicePackages.sh infin.icns VERSION LICENSE LICENSE-sing-box.txt; do
     verify_input "$file"
 done
 [ -d notices ] && [ ! -L notices ] || die '缺少随附许可目录。'
@@ -104,24 +104,89 @@ done
 work=$(mktemp -d "$PWD/.infin-build.XXXXXXXX")
 native=$(uname -m)
 case "$native" in arm64|x86_64) ;; *) die '无法识别本机架构。' ;; esac
+
+# Some Command Line Tools upgrades leave two declarations of SwiftBridging.
+# Keep the current bridging.modulemap and mask only the redundant legacy map
+# for this compiler invocation, including SDK .swiftinterface compilations.
+overlay=
+clt_swift=/Library/Developer/CommandLineTools/usr/include/swift
+prepare_swift_overlay() {
+    case "$(xcrun --find swiftc)" in
+        /Library/Developer/CommandLineTools/*) ;;
+        *) return 0 ;;
+    esac
+    legacy="$clt_swift/module.modulemap"
+    current="$clt_swift/bridging.modulemap"
+    [ -f "$legacy" ] && [ -f "$current" ] || return 0
+    declaration='^[[:space:]]*module[[:space:]]+SwiftBridging[[:space:]]*[{]'
+    grep -Eq "$declaration" "$current" && grep -Eq "$declaration" "$legacy" || return 0
+    # Never hide a map that also declares other modules.
+    if grep -E '^[[:space:]]*((explicit|framework|extern)[[:space:]]+)*module[[:space:]]+' "$legacy" | grep -Evq "$declaration"; then
+        return 0
+    fi
+    overlay="$work/bridging.yaml"
+    : > "$work/empty.modulemap"
+    cat > "$overlay" <<VFS
+{
+  "version": 0,
+  "overlay-relative": true,
+  "roots": [{"type": "file", "name": "$legacy", "external-contents": "empty.modulemap"}]
+}
+VFS
+    printf '%s\n' '检测到重复的 SwiftBridging 声明，仅在本次构建中忽略旧声明。'
+}
+compile_swift() {
+    if [ -n "$overlay" ]; then
+        set -- -vfsoverlay "$overlay" -Xcc -ivfsoverlay -Xcc "$overlay" "$@"
+    fi
+    xcrun swiftc -sdk "$sdk" -parse-as-library -swift-version 5 -module-cache-path "$work/cache" "$@"
+}
+prepare_swift_overlay
 compile() {
     target=$1
     shift
-    xcrun swiftc -sdk "$sdk" -parse-as-library -swift-version 5 -target "$target-apple-macosx13.0" \
-        -module-cache-path "$work/cache" DesktopSupport.swift Menu.swift \
+    compile_swift -target "$target-apple-macosx13.0" DesktopSupport.swift Menu.swift \
         -framework AppKit -framework WebKit -framework ServiceManagement "$@"
 }
-xcrun swiftc -sdk "$sdk" -parse-as-library -swift-version 5 -target "$native-apple-macosx13.0" \
-    -module-cache-path "$work/cache" DesktopSupport.swift DesktopSupportTests.swift -o "$work/support-tests"
+compile_swift -target "$native-apple-macosx13.0" DesktopSupport.swift DesktopSupportTests.swift -o "$work/support-tests"
 "$work/support-tests"
+owner=$(id -u)
+[ "$owner" != 0 ] || die '请用普通用户构建，不能以 root 身份绑定服务。'
+distribution=0
+if [ "${INFIN_DISTRIBUTION:-0}" = 1 ]; then distribution=1; fi
+cdhash() {
+    hash=$(codesign --display --arch "$1" --verbose=4 "$2" 2>&1 | awk -F= '/^CDHash=/{print $2;exit}')
+    printf '%s\n' "$hash" | grep -Eq '^[a-f0-9A-F]{40}$' || die '无法读取控制台代码签名。'
+    printf '%s' "$hash"
+}
+build_tun_service() {
+    console_path=$1
+    service_path=$2
+    if [ "$action" = --check ]; then
+        arm=$(cdhash "$native" "$console_path")
+        intel=$arm
+    else
+        arm=$(cdhash arm64 "$console_path")
+        intel=$(cdhash x86_64 "$console_path")
+    fi
+    xcrun --sdk macosx clang -isysroot "$sdk" -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 \
+        -std=gnu11 -fblocks -O2 -Wall -DINFIN_OWNER="$owner" -DINFIN_DISTRIBUTION="$distribution" \
+        "-DINFIN_ARM_HASH=\"$arm\"" "-DINFIN_X86_HASH=\"$intel\"" \
+        TunService.c -framework CoreFoundation -framework Security -framework SystemConfiguration -o "$service_path"
+    codesign --force -s - --options runtime --timestamp=none "$service_path"
+    codesign --verify --strict "$service_path"
+    "$service_path" --self-test "$console_path" || die 'TUN 服务未通过本机签名握手测试。未安装服务或更改网络。'
+    printf '%s\n' 'TUN 服务本机身份检查通过。未注册服务，未创建网卡。'
+}
 if [ "$action" = --check ]; then
     for arch in arm64 x86_64; do compile "$arch" -typecheck; done
     for binary in infin-console sing-box; do
         cp "payload/$native/$binary" "$work/$binary"
         chmod 755 "$work/$binary"
-        codesign --force -s - --timestamp=none "$work/$binary"
+        codesign --force -s - --options runtime --timestamp=none "$work/$binary"
         codesign --verify --strict "$work/$binary"
     done
+    build_tun_service "$work/infin-console" "$work/infin-tun"
     sh ./CheckHost.sh "$work/infin-console" "$work/sing-box" "$work/verify"
     printf '%s\n' "infin $version 双架构类型检查与 $native 本机服务检查通过。"
     exit 0
@@ -139,13 +204,18 @@ for binary in infin-console sing-box; do
     universal "payload/arm64/$binary" "payload/x86_64/$binary" "$app/Helpers/$binary"
 done
 cp infin.icns "$app/Resources/infin.icns"
-cp LICENSE-sing-box.txt "$app/Resources/notices/"
+cp LICENSE LICENSE-sing-box.txt "$app/Resources/notices/"
 for file in $notices; do cp "notices/$file" "$app/Resources/notices/"; done
 cat > "$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>$bundle</string>
 <key>CFBundleName</key><string>infin</string>
+<key>CFBundleURLTypes</key><array><dict>
+<key>CFBundleURLName</key><string>$bundle.import</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>CFBundleURLSchemes</key><array><string>infin</string></array>
+</dict></array>
 <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
 <key>CFBundleExecutable</key><string>infin</string>
 <key>CFBundleIconFile</key><string>infin.icns</string>
@@ -159,9 +229,29 @@ cat > "$app/Info.plist" <<PLIST
 PLIST
 plutil -lint "$app/Info.plist"
 for binary in infin-console sing-box; do
-    codesign --force -s - --timestamp=none "$app/Helpers/$binary"
+    codesign --force -s - --options runtime --timestamp=none "$app/Helpers/$binary"
     codesign --verify --strict "$app/Helpers/$binary"
 done
+build_tun_service "$app/Helpers/infin-console" "$app/Helpers/infin-tun"
+mkdir -p "$app/Library/LaunchDaemons"
+daemon="$app/Library/LaunchDaemons/$bundle.tun.plist"
+cat > "$daemon" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$bundle.tun</string>
+<key>BundleProgram</key><string>Contents/Helpers/infin-tun</string>
+<key>AssociatedBundleIdentifiers</key><array><string>$bundle</string></array>
+<key>Sockets</key><dict><key>Control</key><dict>
+<key>SockType</key><string>stream</string>
+<key>SockPathName</key><string>/private/var/run/local.infin.menu.tun.sock</string>
+<key>SockPathMode</key><integer>438</integer>
+</dict></dict>
+</dict></plist>
+PLIST
+chmod 644 "$daemon"
+plutil -lint "$daemon"
+sh ./ServicePackages.sh "$app" "$work"
 codesign --force -s - --timestamp=none "$work/infin.app"
 codesign --verify --deep --strict --verbose=1 "$work/infin.app"
 sh ./CheckHost.sh "$app/Helpers/infin-console" "$app/Helpers/sing-box" "$work/verify"

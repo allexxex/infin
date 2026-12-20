@@ -2,27 +2,31 @@
 
 ## Windows x64
 
-**v0.3.13 仅提供 Windows 版。** 由于维护精力有限，现阶段优先开发 Windows。支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
+v0.3.14 支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
 
 | 安装方式 | 操作 |
 | --- | --- |
-| [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.13/infin-0.3.13-windows-x64-portable.zip) | 完整解压到新目录，双击 `infin.exe`，保留同目录的 `app` 和 `notices`。 |
-| [安装版 MSI](https://github.com/allexxex/infin/releases/download/v0.3.13/infin-0.3.13-windows-x64.msi) | 运行 MSI，安装到当前用户，从开始菜单启动。 |
+| [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.14/infin-0.3.14-windows-x64-portable.zip) | 完整解压到新目录，双击 `infin.exe`，保留同目录的 `app` 和 `notices`。 |
+| [安装版 MSI](https://github.com/allexxex/infin/releases/download/v0.3.14/infin-0.3.14-windows-x64.msi) | 运行 MSI，安装到当前用户，从开始菜单启动。 |
 
-两个包均未签名，选择一个即可。在下载目录打开 PowerShell，运行与所选文件对应的命令，将结果与 [v0.3.13 校验清单](https://github.com/allexxex/infin/releases/download/v0.3.13/SHA256SUMS.txt)中同名文件的摘要逐位核对。
+两个包均未签名，选择一个即可。在下载目录打开 PowerShell，运行与所选文件对应的命令，将结果与 [v0.3.14 校验清单](https://github.com/allexxex/infin/releases/download/v0.3.14/SHA256SUMS.txt)中同名文件的摘要逐位核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\infin-0.3.13-windows-x64-portable.zip
-Get-FileHash -Algorithm SHA256 .\infin-0.3.13-windows-x64.msi
+Get-FileHash -Algorithm SHA256 .\infin-0.3.14-windows-x64-portable.zip
+Get-FileHash -Algorithm SHA256 .\infin-0.3.14-windows-x64.msi
 ```
 
 **第一次使用**　在「订阅」添加节点并启用订阅，回到「概览」点亮「系统代理」或「TUN 模式」。浏览网页后，在「连接」确认出口。要更换规则，进入「策略组 → 策略配置」。[查看完整步骤和示例](docs/Windows.md)
 
 **已有旧版**　先导出加密备份。v0.3.5 及更早版本需手动升级一次。v0.3.6 起可用「设置 → 应用更新」，在同一 Windows 账户中保留配置和订阅。[更新与迁移](docs/Windows.md#更新与迁移)
 
+## macOS 13+
+
+下载 [通用版 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.14/infin-0.3.14-macos-universal.zip)，对照 [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.14/SHA256SUMS.txt) 核对 SHA-256，解压后把 `infin.app` 移入「应用程序」。应用使用临时签名，未经 Apple 公证。旧版需手动升级一次。新版支持从菜单栏「∞」检查更新、下载并校验。需要 TUN 时请安装或修复一次本机服务。详见 [Mac 使用指南](platforms/desktop/macos/README.md)。
+
 ## 其他平台
 
-下表和后续操作对应 **v0.2.4**。Android、Linux、OpenWrt 和 Apple 平台继续使用该版的安装包或源码。旧版工作台的菜单和整份配置导入流程与新版 Windows 客户端不同。
+下表和后续操作对应 **v0.2.4**。Android、Linux、OpenWrt、iOS 和 tvOS继续使用该版的安装包或源码。旧版工作台的菜单和整份配置导入流程与新版 Windows 客户端不同。
 
 [下载 v0.2.4](https://github.com/allexxex/infin/releases/tag/v0.2.4) · [v0.2.4 校验清单](https://github.com/allexxex/infin/releases/download/v0.2.4/SHA256SUMS.txt) · [v0.2.4 验收记录](https://github.com/allexxex/infin/blob/v0.2.4/ACCEPTANCE-zh-CN.md)
 
@@ -32,7 +36,6 @@ Get-FileHash -Algorithm SHA256 .\infin-0.3.13-windows-x64.msi
 | Linux 桌面 | [x64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-amd64.tar.gz) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-arm64.tar.gz) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-armv7.tar.gz)。解压后进入目录，先运行 `./infin --diagnose`，再运行 `./infin`。[Linux 桌面使用](docs/Linux桌面使用.md) |
 | Linux 无桌面 | 按 `uname -m` 选择 [终端包及同架构内核](https://github.com/allexxex/infin/blob/v0.2.4/docs/Linux-0.2.4.md)，两者解压到同一目录。动态策略请导出运行方案，执行下文的检查命令 |
 | OpenWrt 24.10 | 安装 [0.2.4-1 IPK](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-router_0.2.4-1_all.ipk)。涉及 Smart 时，另装 [本版策略程序及匹配的 Linux 增强内核](https://github.com/allexxex/infin/blob/v0.2.4/docs/OpenWrt-0.2.4.md)。先用 `infin-router check` 检查导入结果 |
-| macOS 13+ | 下载[双架构套件](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-0.2.4-macos-local.tar.gz)，按[构建指南](https://github.com/allexxex/infin/blob/v0.2.4/platforms/desktop/macos/README.md)在 Mac 上安装构建工具，进入解压目录运行 `sh build.sh --check`，通过后运行 `sh build.sh --launch` |
 | iPhone、iPad、Apple TV | 解压[工程源码](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-apple-0.2.4-source.zip)，按照[Apple 指南](https://github.com/allexxex/infin/blob/v0.2.4/platforms/apple/README.md)生成工程，在 Xcode 中配置团队、标识符和网络扩展签名。没有可直接安装的 IPA |
 
 下载后将本版校验清单和所选文件放在一起。Windows 可用 `Get-FileHash -Algorithm SHA256 .\文件名`，Linux 可用 `sha256sum -c --ignore-missing SHA256SUMS.txt`，macOS 可用 `shasum -a 256 文件名` 核对。

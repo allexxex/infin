@@ -1390,7 +1390,8 @@ body:not(.dark) .desk.inline {--ink:#17263f;--muted:#65758f;--line:#e1e7f1;--blu
 .ipol .ip-title:has([data-act="mesh"]),.ipol .ip-title:has([data-act="https-debug"]){justify-content:flex-end;gap:13px;flex-wrap:wrap}
 .ipol .ip-title:is(:has([data-act="mesh"]),:has([data-act="https-debug"])) h2{margin-right:auto}
 
-/* Windows client. The existing editors, tester and runtime share one shell. */
+body.studio{--studio-tone-0:#fff;--studio-tone-1:#19243b;--studio-tone-2:#667084;--studio-tone-3:#e8ebf2;--studio-tone-4:#e2e6ef;--studio-tone-5:#f3f5f9;--studio-tone-6:#4959d2;--studio-tone-7:#56a7f0;--studio-tone-8:#139674;--studio-tone-9:#e8ebf2;--studio-tone-10:#999dd9;--studio-tone-11:#e4c1cf;--studio-tone-12:#ffc6a0;--studio-tone-13:#ffe8bd;--studio-tone-14:#fff7d3;--studio-tone-15:#ffe8cd;--studio-tone-16:#faf1ee;--studio-tone-17:#737eb9;--studio-tone-18:#656aa3;--studio-tone-19:#eaa5a9;--studio-tone-20:#e69d98;--studio-tone-21:#b67b91;--studio-tone-22:#534e80;--studio-tone-23:#947592;--studio-tone-24:#3f3966;--studio-tone-25:#242245;--studio-tone-26:#ba96b4;--studio-tone-27:#fff3eb;--studio-tone-28:#9fb3e2;--studio-tone-29:#ffd5bf;--studio-tone-30:#f5f1ef;--studio-tone-31:#7e87b3;--studio-tone-32:#d7ccdf;--studio-tone-33:#635e89;--studio-tone-34:#89b8c9;--studio-tone-35:#c1d7db;--studio-tone-36:#ffdcbb;--studio-tone-37:#6783aa;--studio-tone-38:#edf5f7;--studio-tone-39:#486883;--studio-tone-40:#7b9aad;--studio-tone-41:#315371;--studio-tone-42:#203853;--studio-tone-43:#857abd;--studio-tone-44:#bca8d6;--studio-tone-45:#ffb5ab;--studio-tone-46:#f5f0fc;--studio-tone-47:#504477;--studio-tone-48:#d2a1a4;--studio-tone-49:#fac3a9;--studio-tone-50:#ffdbad;--studio-tone-51:#fff4ea;--studio-tone-52:#745777;--studio-tone-53:#63bdd2;--studio-tone-54:#ade5d8;--studio-tone-55:#fff0b9;--studio-tone-56:#fffce2;--studio-tone-57:#f8daa1;--studio-tone-58:#518fa5;--studio-tone-59:#418696;--studio-tone-60:#69acaf;--studio-tone-61:#296376;--studio-tone-62:#16485d;--studio-tone-63:#518f9f;--studio-tone-64:#e5f7f4;--studio-tone-65:#fffffff0;--studio-tone-66:#ffffffc9;--studio-tone-67:#a63724;--studio-tone-68:#fff2ef;--studio-tone-69:#aa302f;--studio-tone-70:#a02f25}body.studio.dark{--studio-tone-0:#181b23;--studio-tone-1:#f7f8fd;--studio-tone-2:#afb8cc;--studio-tone-3:#303542;--studio-tone-4:#404659;--studio-tone-5:#232832;--studio-tone-6:#a9afff;--studio-tone-7:#8ad5ef;--studio-tone-8:#55d5ae;--studio-tone-9:#303542;--studio-tone-10:#1c2656;--studio-tone-11:#61598a;--studio-tone-12:#a57696;--studio-tone-13:#d39481;--studio-tone-14:#fff0dc;--studio-tone-15:#d2acc6;--studio-tone-16:#c5c9f2;--studio-tone-17:#333d79;--studio-tone-18:#252655;--studio-tone-19:#a5668c;--studio-tone-20:#745680;--studio-tone-21:#504778;--studio-tone-22:#212952;--studio-tone-23:#483b70;--studio-tone-24:#192041;--studio-tone-25:#0e1432;--studio-tone-26:#655083;--studio-tone-27:#171e37;--studio-tone-28:#1b2d55;--studio-tone-29:#a992bb;--studio-tone-30:#1a2138;--studio-tone-31:#353471;--studio-tone-32:#616099;--studio-tone-33:#27294f;--studio-tone-34:#173459;--studio-tone-35:#485f94;--studio-tone-36:#aa829f;--studio-tone-37:#424a8a;--studio-tone-38:#15263d;--studio-tone-39:#213454;--studio-tone-40:#375574;--studio-tone-41:#192746;--studio-tone-42:#0b1831;--studio-tone-43:#1d2046;--studio-tone-44:#4a4580;--studio-tone-45:#ad6687;--studio-tone-46:#201d3b;--studio-tone-47:#2a2751;--studio-tone-48:#442952;--studio-tone-49:#905578;--studio-tone-50:#bb809b;--studio-tone-51:#2e2035;--studio-tone-52:#43254a;--studio-tone-53:#093353;--studio-tone-54:#147384;--studio-tone-55:#73bea6;--studio-tone-56:#fff5d0;--studio-tone-57:#67adac;--studio-tone-58:#247c89;--studio-tone-59:#14566c;--studio-tone-60:#1d6078;--studio-tone-61:#0f3851;--studio-tone-62:#092337;--studio-tone-63:#177284;--studio-tone-64:#0d2437;--studio-tone-65:#1c233ee8;--studio-tone-66:#e3e7ff38;--studio-tone-67:#ffb6a8;--studio-tone-68:#382830;--studio-tone-69:#ffaca7;--studio-tone-70:#ffafa8}
+/* Desktop client. The existing editors, tester and runtime share one shell. */
 /* Keep the viewport centered while navigating between short and long pages.
    Leave the document scrollable and keep normal scrollbars inside editors. */
 html:has(>body.studio){scrollbar-gutter:stable both-edges}
@@ -1404,13 +1405,13 @@ html:has(>body.studio){scrollbar-gutter:stable both-edges}
 }
 body.studio {
  color-scheme:light;
- --paper:light-dark(#fff,#181b23);--text:light-dark(#19243b,#f7f8fd);--sub:light-dark(#667084,#afb8cc);--line:light-dark(#e8ebf2,#303542);--off:light-dark(#e2e6ef,#404659);--pale:light-dark(#f3f5f9,#232832);--accent:light-dark(#4959d2,#a9afff);--wash:light-dark(#56a7f0,#8ad5ef);--green:light-dark(#139674,#55d5ae);--rad:17px;--gut:clamp(18px,3.6cqw,38px);
+ --paper:var(--studio-tone-0);--text:var(--studio-tone-1);--sub:var(--studio-tone-2);--line:var(--studio-tone-3);--off:var(--studio-tone-4);--pale:var(--studio-tone-5);--accent:var(--studio-tone-6);--wash:var(--studio-tone-7);--green:var(--studio-tone-8);--rad:17px;--gut:clamp(18px,3.6cqw,38px);
  --bg:var(--paper);--p:var(--paper);--ink:var(--text);--muted:var(--sub);--teal:var(--green);--blue:var(--accent);--soft:var(--pale);
  --gut:clamp(20px,3.5vw,54px);--stars:0;
- background:var(--paper);color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+ background:var(--paper);color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif;
 }
 body.studio.dark{color-scheme:dark;--stars:.9;--p:var(--paper);--ink:var(--text);--muted:var(--sub);--teal:var(--green);--blue:var(--accent);--soft:var(--pale);--bg:var(--paper)}
-body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--line:light-dark(#e8ebf2,#303542);--blue:var(--accent);--bg:var(--paper);background:var(--paper);max-width:1550px;margin:auto}
+body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--line:var(--studio-tone-9);--blue:var(--accent);--bg:var(--paper);background:var(--paper);max-width:1550px;margin:auto}
 /* Contain the translated article without creating a nested scroll container. */
 .studio .w-root .w-main{margin:0;min-width:0;overflow:clip}
 .studio .desk .w-main article{padding:0 var(--gut) 26px;max-width:none}
@@ -1432,25 +1433,25 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-hero{margin:0 calc(var(--gut) * .52);border-radius:16px;isolation:isolate;position:relative;overflow:hidden;display:flex;align-items:center;padding:0 calc(var(--gut) * .95);height:clamp(156px,18vw,218px);transition:height .36s cubic-bezier(.21,.78,.25,1)}
 .studio .st-hero.st-tall{height:clamp(272px,29vw,380px);padding:0 calc(var(--gut) * 1.22)}
 .studio .st-land{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden;
- --az:light-dark(#999dd9,#1c2656);--lilac:light-dark(#e4c1cf,#61598a);--blush:light-dark(#ffc6a0,#a57696);--gold:light-dark(#ffe8bd,#d39481);--sun:light-dark(#fff7d3,#fff0dc);--lit:light-dark(#ffe8cd,#d2acc6);--snow:light-dark(#faf1ee,#c5c9f2);--peak:light-dark(#737eb9,#333d79);--rock:light-dark(#656aa3,#252655);--sunset:light-dark(#eaa5a9,#a5668c);--far:light-dark(#e69d98,#745680);--mid:light-dark(#b67b91,#504778);--ridge:light-dark(#534e80,#212952);--hill:light-dark(#947592,#483b70);--trees:light-dark(#3f3966,#192041);--ink:light-dark(#242245,#0e1432);--waterfall:light-dark(#ba96b4,#655083);--mist:light-dark(#fff3eb,#171e37);
+ --az:var(--studio-tone-10);--lilac:var(--studio-tone-11);--blush:var(--studio-tone-12);--gold:var(--studio-tone-13);--sun:var(--studio-tone-14);--lit:var(--studio-tone-15);--snow:var(--studio-tone-16);--peak:var(--studio-tone-17);--rock:var(--studio-tone-18);--sunset:var(--studio-tone-19);--far:var(--studio-tone-20);--mid:var(--studio-tone-21);--ridge:var(--studio-tone-22);--hill:var(--studio-tone-23);--trees:var(--studio-tone-24);--ink:var(--studio-tone-25);--waterfall:var(--studio-tone-26);--mist:var(--studio-tone-27);
  background:var(--mist)}
 .studio .st-land>svg{display:block;position:absolute;right:0;top:0;width:100%;height:100%;min-width:570px;max-width:none}
 .studio .st-land:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--mist) 0%,color-mix(in srgb,var(--mist) 82%,transparent) 20%,transparent 59%)}
 .studio .st-land .gate,.studio .st-land .scenery{transition:opacity .32s}
-.studio .st-land[data-pic=subs]{--az:light-dark(#9fb3e2,#1b2d55);--blush:light-dark(#ffd5bf,#a992bb);--mist:light-dark(#f5f1ef,#1a2138);--peak:light-dark(#7e87b3,#353471);--lilac:light-dark(#d7ccdf,#616099);--ridge:light-dark(#635e89,#27294f)}
-.studio .st-land[data-pic=teams],.studio .st-land[data-pic=more]{--az:light-dark(#89b8c9,#173459);--lilac:light-dark(#c1d7db,#485f94);--blush:light-dark(#ffdcbb,#aa829f);--peak:light-dark(#6783aa,#424a8a);--mist:light-dark(#edf5f7,#15263d);--ridge:light-dark(#486883,#213454);--hill:light-dark(#7b9aad,#375574);--trees:light-dark(#315371,#192746);--ink:light-dark(#203853,#0b1831)}
-.studio .st-land[data-pic=sessions]{--az:light-dark(#857abd,#1d2046);--lilac:light-dark(#bca8d6,#4a4580);--blush:light-dark(#ffb5ab,#ad6687);--mist:light-dark(#f5f0fc,#201d3b);--ridge:light-dark(#504477,#2a2751)}
-.studio .st-land[data-pic=rules]{--az:light-dark(#d2a1a4,#442952);--lilac:light-dark(#fac3a9,#905578);--blush:light-dark(#ffdbad,#bb809b);--mist:light-dark(#fff4ea,#2e2035);--ridge:light-dark(#745777,#43254a)}
+.studio .st-land[data-pic=subs]{--az:var(--studio-tone-28);--blush:var(--studio-tone-29);--mist:var(--studio-tone-30);--peak:var(--studio-tone-31);--lilac:var(--studio-tone-32);--ridge:var(--studio-tone-33)}
+.studio .st-land[data-pic=teams],.studio .st-land[data-pic=more]{--az:var(--studio-tone-34);--lilac:var(--studio-tone-35);--blush:var(--studio-tone-36);--peak:var(--studio-tone-37);--mist:var(--studio-tone-38);--ridge:var(--studio-tone-39);--hill:var(--studio-tone-40);--trees:var(--studio-tone-41);--ink:var(--studio-tone-42)}
+.studio .st-land[data-pic=sessions]{--az:var(--studio-tone-43);--lilac:var(--studio-tone-44);--blush:var(--studio-tone-45);--mist:var(--studio-tone-46);--ridge:var(--studio-tone-47)}
+.studio .st-land[data-pic=rules]{--az:var(--studio-tone-48);--lilac:var(--studio-tone-49);--blush:var(--studio-tone-50);--mist:var(--studio-tone-51);--ridge:var(--studio-tone-52)}
 .studio .st-hero:not(.st-tall) .st-land>svg{width:86%;height:113%;top:-7%;min-width:500px;mask-image:linear-gradient(90deg,transparent,#000 22%)}
 .studio .st-hero:not(.st-tall) .st-land:after{background:linear-gradient(90deg,var(--mist),color-mix(in srgb,var(--mist) 94%,transparent) 24%,transparent 65%)}
 .studio .st-land .stars{opacity:var(--stars)}
 /* Keep the current landscape when the core starts, and crossfade to a
    separate, cool palette. The old layer retains its own colors until hidden. */
 .studio .st-land[data-pic][data-live=on]{
- --az:light-dark(#63bdd2,#093353);--lilac:light-dark(#ade5d8,#147384);--blush:light-dark(#fff0b9,#73bea6);
- --sun:light-dark(#fffce2,#fff5d0);--gold:light-dark(#f8daa1,#67adac);--peak:light-dark(#518fa5,#247c89);
- --ridge:light-dark(#418696,#14566c);--hill:light-dark(#69acaf,#1d6078);--trees:light-dark(#296376,#0f3851);
- --ink:light-dark(#16485d,#092337);--waterfall:light-dark(#518f9f,#177284);--mist:light-dark(#e5f7f4,#0d2437)
+ --az:var(--studio-tone-53);--lilac:var(--studio-tone-54);--blush:var(--studio-tone-55);
+ --sun:var(--studio-tone-56);--gold:var(--studio-tone-57);--peak:var(--studio-tone-58);
+ --ridge:var(--studio-tone-59);--hill:var(--studio-tone-60);--trees:var(--studio-tone-61);
+ --ink:var(--studio-tone-62);--waterfall:var(--studio-tone-63);--mist:var(--studio-tone-64)
 }
 .studio .st-copy{min-width:0;max-width:52%}
 .studio .st-info{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
@@ -1485,7 +1486,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-controls .studioModes{margin-right:auto}
 .studio .studioModes button{padding:0 clamp(13px,1.86vw,23px);min-height:33px;border-radius:10px;color:var(--sub);font-size:13px;transition:color .2s,background .22s}
 .studio .studioModes button[aria-pressed=true]{color:var(--text);background:var(--paper);box-shadow:0 2px 6px #20243712;font-weight:600}
-.studio .st-switch{gap:13px;min-height:44px;padding:0 13px 0 17px;font-size:14px;font-weight:550;border-radius:25px;background:light-dark(#fffffff0,#1c233ee8);border:1px solid light-dark(#ffffffc9,#e3e7ff38);box-shadow:0 3px 10px #10163010;transition:background .2s,border-color .2s,transform .2s;white-space:nowrap}
+.studio .st-switch{gap:13px;min-height:44px;padding:0 13px 0 17px;font-size:14px;font-weight:550;border-radius:25px;background:var(--studio-tone-65);border:1px solid var(--studio-tone-66);box-shadow:0 3px 10px #10163010;transition:background .2s,border-color .2s,transform .2s;white-space:nowrap}
 .studio .st-switch:hover:enabled{border-color:var(--accent);transform:translateY(-1px)}
 .studio .st-switch:active:enabled{transform:scale(.97)}
 .studio .st-switch[aria-checked=true]{background:var(--paper);border-color:var(--accent)}
@@ -1498,7 +1499,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-network-progress button{color:var(--accent)}
 .studio .st-network-progress>span:before{content:"";width:14px;height:14px;border:2px solid var(--off);border-top-color:var(--accent);border-radius:50%;animation:st-turn .8s linear infinite}
 .studio .st-network-progress time{color:var(--sub);font-variant-numeric:tabular-nums}
-.studio .st-network-error{color:light-dark(#a63724,#ffb6a8);background:light-dark(#fff2ef,#382830)}
+.studio .st-network-error{color:var(--studio-tone-67);background:var(--studio-tone-68)}
 .studio .st-network-error button{flex:none}
 @keyframes st-turn{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.studio .st-light.pending,.studio .st-network-progress>span:before{animation:none}}
@@ -1532,7 +1533,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-update :is(small,p,.st-update-progress){font-size:12px;line-height:1.65;color:var(--sub);overflow-wrap:anywhere}
 .studio .st-update .st-update-foot>div{flex:1 1 280px}
 .studio .st-update .st-switch{font-size:13px;min-height:35px;gap:10px;padding:0 7px 0 13px}
-.studio .st-update p.st-update-error{color:light-dark(#aa302f,#ffaca7)}
+.studio .st-update p.st-update-error{color:var(--studio-tone-69)}
 .studio .st-update-progress{font-variant-numeric:tabular-nums}
 .studio .st-update-progress progress{flex:auto;min-width:0;height:6px;overflow:hidden;border:0;border-radius:6px}
 .studio .st-update-progress progress::-webkit-progress-bar{background:var(--off)}
@@ -1573,7 +1574,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-host{display:flex;align-items:center;gap:12px}
 .studio .st-host>button{margin-left:auto}
 .studio .st-host strong{font:600 17px Manrope,"Segoe UI",sans-serif;display:block;margin-bottom:2px}
-.studio .st-share-error{color:light-dark(#a02f25,#ffafa8)}
+.studio .st-share-error{color:var(--studio-tone-70)}
 .studio .st-top .st-logo:hover{color:var(--text)}
 .studio .ipol .ip-switch{transition:background-color .22s}
 .studio .ipol .ip-switch:checked{background:var(--accent)}
@@ -1596,14 +1597,15 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 }
 @media(prefers-reduced-motion:reduce){.studio *{animation:none!important;transition:none!important}}
 
+body.studio{--studio-profiles-tone-0:#6a85ba;--studio-profiles-tone-1:#ffc890;--studio-profiles-tone-2:#719d9e;--studio-profiles-tone-3:#9681ac;--studio-profiles-tone-4:#b2372c}body.studio.dark{--studio-profiles-tone-0:#92b4e6;--studio-profiles-tone-1:#ffd8a7;--studio-profiles-tone-2:#7fb4b6;--studio-profiles-tone-3:#b2a1cc;--studio-profiles-tone-4:#ffaaa5}
 .studio .sp-page{container-type:inline-size;min-width:0;font-size:14px;color:var(--text);padding:0 2px}
 .studio .sp-page :is(.sp-bar,.sp-actions,.sp-item,.sp-status,.sp-on,.sp-foot,.sp-tools,.sp-bottom,.sp-source,.sp-modes){display:flex;align-items:center;gap:10px}
 .studio .sp-page .sp-bar{padding:18px 0;flex-wrap:wrap}
 .studio .sp-page .sp-fill{flex:1}
 .studio .sp-page .sp-item{padding:22px 6px 22px 0;border-top:1px solid var(--line);gap:14px}
-.studio .sp-page .sp-badge{width:55px;height:55px;display:grid;place-items:center;flex:none;border-radius:15px;color:light-dark(#6a85ba,#92b4e6);background:color-mix(in srgb,currentColor 10%,var(--paper));--sp-sun:light-dark(#ffc890,#ffd8a7)}
-.studio .sp-page .sp-tint1{color:light-dark(#719d9e,#7fb4b6)}
-.studio .sp-page .sp-tint2{color:light-dark(#9681ac,#b2a1cc)}
+.studio .sp-page .sp-badge{width:55px;height:55px;display:grid;place-items:center;flex:none;border-radius:15px;color:var(--studio-profiles-tone-0);background:color-mix(in srgb,currentColor 10%,var(--paper));--sp-sun:var(--studio-profiles-tone-1)}
+.studio .sp-page .sp-tint1{color:var(--studio-profiles-tone-2)}
+.studio .sp-page .sp-tint2{color:var(--studio-profiles-tone-3)}
 .studio .sp-badge svg{width:36px;height:36px;margin-left:3px}
 .studio .sp-page .sp-label{flex:1;min-width:0}
 .studio .sp-page h3{font-size:16px;line-height:1.5;overflow-wrap:anywhere;margin:0;font-weight:580}
@@ -1635,7 +1637,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .sp-page .sp-sourcebox textarea{display:block;width:100%;min-height:12em;resize:vertical;border:none;padding:12px 16px;color:var(--text);background:transparent;tab-size:2;font:13px/1.7 Consolas,"Microsoft YaHei UI",monospace;white-space:pre-wrap;overflow-wrap:anywhere;outline-offset:-3px}
 .studio .sp-page .sp-bottom{flex-wrap:wrap;justify-content:end;padding:14px 0}
 .studio .sp-note{flex:1 1 150px;color:var(--sub);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
-.studio .sp-error{color:light-dark(#b2372c,#ffaaa5)}
+.studio .sp-error{color:var(--studio-profiles-tone-4)}
 .studio .sp-bottom [hidden]{display:none}
 .studio .w-dialog .sp-match{font-size:13px;line-height:1.7;padding:12px 14px;border-radius:12px;overflow-wrap:anywhere;background:color-mix(in srgb,var(--accent) 8%,transparent)}
 .studio .sp-page .sp-tools{flex-wrap:wrap}
@@ -1664,6 +1666,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
  .studio .sp-page .sp-actions .sp-link svg{display:none}
 }
 
+body.studio{--studio-subs-tone-0:#99520e}body.studio.dark{--studio-subs-tone-0:#ffbf87}
 /* Subscription documents. Only the source editor may show addresses and credentials. */
 .studio .ss-page{container-type:inline-size;min-width:0;padding:0 2px;color:var(--text);font-size:14px}
 .studio .ss-page :is(.ss-head,.ss-feed,.ss-guide,.ss-actions),.studio .ss-dialog :is(.ss-read,.ss-codebar,.ss-foot,.ss-tabs){display:flex;align-items:center;gap:12px}
@@ -1675,7 +1678,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .ss-feed>div{min-width:0}
 .studio .ss-page .ss-icon{width:44px;height:44px;flex:none;display:grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--paper));border-radius:14px}
 .studio .ss-page .ss-row:nth-child(2n+1) .ss-icon,.studio .ss-create button:nth-child(2) .ss-icon{color:var(--green);background:color-mix(in srgb,var(--green) 10%,var(--paper))}
-.studio .ss-page .ss-warning{color:light-dark(#99520e,#ffbf87)}
+.studio .ss-page .ss-warning{color:var(--studio-subs-tone-0)}
 .studio .ss-page .ss-period{display:grid;min-width:0;align-content:center;gap:3px;font-size:13px}
 .studio .ss-page .ss-period small{margin:0}
 .studio .ss-page .ss-period select{appearance:auto;cursor:pointer;margin-left:-5px;min-width:0;min-height:31px;width:100%;max-width:130px;font:inherit;color:inherit;border-radius:8px;padding:3px 4px;background:var(--paper);border:1px solid transparent}
@@ -1741,6 +1744,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
  .studio .ss-dialog form{padding:0 14px}
 }
 
+body.studio{--studio-groups-tone-0:#a7610a;--studio-groups-tone-1:#bd4c3e;--studio-groups-tone-2:#fff0e4;--studio-groups-tone-3:#f9f3ee;--studio-groups-tone-4:#d28726}body.studio.dark{--studio-groups-tone-0:#ffbc7c;--studio-groups-tone-1:#fc9f87;--studio-groups-tone-2:#35303a;--studio-groups-tone-3:#302e38;--studio-groups-tone-4:#ffc36f}
 .studio .sg-page{container-type:inline-size;min-width:0;color:var(--text);font-size:14px}
 .studio .sg-page :is(.sg-nav,.sg-tabs,.sg-tools,.sg-test,.sg-search,.sg-view){display:flex;align-items:center;gap:9px}
 .studio .sg-page .sg-nav{padding:15px 0;border-bottom:1px solid var(--line);gap:12px;flex-wrap:wrap}
@@ -1795,9 +1799,9 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .sg-page .sg-head span:nth-child(2){text-align:center}
 .studio .sg-page .sg-head button{gap:5px}
 .studio .sg-page .sg-line.good{--sg-tone:var(--green)}
-.studio .sg-page .sg-line.fair{--sg-tone:light-dark(#a7610a,#ffbc7c)}
-.studio .sg-page .sg-line.slow{--sg-tone:light-dark(#bd4c3e,#fc9f87)}
-.studio .sg-page .sg-line.sg-chosen{background:linear-gradient(100deg,light-dark(#fff0e4,#35303a),light-dark(#f9f3ee,#302e38));border-radius:12px;border-color:transparent}
+.studio .sg-page .sg-line.fair{--sg-tone:var(--studio-groups-tone-0)}
+.studio .sg-page .sg-line.slow{--sg-tone:var(--studio-groups-tone-1)}
+.studio .sg-page .sg-line.sg-chosen{background:linear-gradient(100deg,var(--studio-groups-tone-2),var(--studio-groups-tone-3));border-radius:12px;border-color:transparent}
 .studio .sg-page .sg-line:not(.sg-head,.sg-chosen):hover{background:color-mix(in srgb,var(--pale) 62%,var(--paper));border-radius:10px;border-color:transparent}
 .studio .sg-page .sg-line .sg-pick{display:flex;align-items:center;justify-content:flex-start;text-align:left;min-width:0;gap:12px;padding:9px 0;min-height:61px;border-radius:7px}
 .studio .sg-page .sg-mark{color:var(--sub);flex:none;opacity:.65}
@@ -1811,7 +1815,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .sg-page :is(.sg-latency,.sg-wave,.sg-extra,.sg-star){font-size:13px;min-height:36px;border-radius:9px;color:var(--sub);gap:6px}
 .studio .sg-page :is(.sg-latency,.sg-wave){color:var(--sg-tone)}
 .studio .sg-page :is(.sg-latency,.sg-wave,.sg-extra,.sg-star):hover{background:color-mix(in srgb,currentColor 9%,transparent)}
-.studio .sg-page .sg-star[aria-pressed=true]{color:light-dark(#d28726,#ffc36f)}
+.studio .sg-page .sg-star[aria-pressed=true]{color:var(--studio-groups-tone-4)}
 .studio .sg-page .sg-star[aria-pressed=true] svg{fill:currentColor}
 .studio .sg-page .sg-wave span{width:min(100%,132px);height:18px;display:flex;align-items:center;justify-content:end;background:radial-gradient(ellipse 1.4px 1.6px at center,color-mix(in srgb,var(--sub) 26%,transparent) 90%,transparent) repeat-x 0 50%/calc(100% / 22) 100%}
 .studio .sg-page .sg-wave i{display:block;flex:0 0 2.4%;margin:0 calc(100% / 44 - 1.2%);background:currentColor;border-radius:10px}
@@ -19430,7 +19434,7 @@ function deskLeave(reason){
 async function deskAction(code){
  if(pane.leaving)return
  const studio=typeof studioEnabled==='function'&&studioEnabled()
- if(studio&&typeof studioAppUpdateAction==='function'){
+ if(inlineWindows&&studio&&typeof studioAppUpdateAction==='function'){
   if(appUpdates.command==='install')return
   if(code.startsWith('app-update:')){
    try{await studioAppUpdateAction(code.slice(11))}catch(e){say(problem(e))}
@@ -19463,6 +19467,31 @@ async function deskAction(code){
  pane.pending++
  try{await dispatch(code)}catch(e){say(problem(e))}
  finally{pane.pending--}
+}
+// Linux and macOS call these fixed actions in the top-level editor.
+// A tray start never takes over the system proxy or routes.
+function deskPlatformBridge(){
+ const ready=()=>pane.ready&&window===window.top&&!location.hash&&!pane.leaving
+ const canChange=()=>ready()&&window.infinCanClose()&&!scheduleActive&&!activeProbe
+ window.infinDesktop=Object.freeze({
+  state:()=>!ready()||!connected||readIssues.status||studioJob?'':stat.running?'running':studioLocked()?'locked':stat.available?'stopped':'missing',
+  canChange,
+  go(page){
+   if(!canChange()||!Number.isInteger(page)||![...studioNav,...studioSections,9].includes(page))return false
+   deskNavigate(page,false)
+   return tab===page
+  },
+  importLink(link){
+   if(!canChange()||typeof link!=='string'||!link.startsWith('infin://'))return false
+   try{studioWebOpen(link)}catch(e){say(problem(e))}
+   return true
+  },
+  start(){
+   if(!canChange()||!connected||readIssues.status)return false
+   if(!stat.running)deskAction('st-local')
+   return true
+  }
+ })
 }
 function deskBridge(){
  if(typeof studioWebBridge==='function'&&studioEnabled())studioWebBridge()
@@ -19649,7 +19678,7 @@ function deskKernel(){
    (v.managedPrevious?mini('core-rollback','回退到 '+v.managedPrevious,'rotate-ccw'):''):''
  const detail=menu?'切换会停止当前连接，须在本机确认。标准内核从 GitHub 下载并校验，随附内核仅本次生效。':inlineWindows?'切换会停止当前连接。标准内核从 GitHub 下载，校验发布摘要和可执行版本。启动时检查可在托盘设置。':
   '打开托盘或菜单栏，选择「安装或更新受管内核」。客户端会核对官方 sing-box 1.14.x 稳定版的摘要。切换将中断当前连接。'
- const updates=typeof studioEnabled==='function'&&studioEnabled()?'<section class="st-update" aria-label="infin 应用更新"></section>':''
+ const updates=inlineWindows&&typeof studioEnabled==='function'&&studioEnabled()?'<section class="st-update" aria-label="infin 应用更新"></section>':''
  return '<div class="w-stack">'+updates+snippet('当前内核','<p>'+esc(title)+'</p>'+
   (v.coreReadyAt?note('启动校验 '+when(v.coreReadyAt)):'')+featureNotice()+
   (stat.updateInfo?note(stat.updateInfo):'')+(latestStatus?note(latestStatus):''),mini('check-version',queryingRelease?'检查中…':'检查官方内核','refresh-cw'))+
@@ -19893,7 +19922,7 @@ function editModule(j,snapshot,example=false){
  }
 }
 async function moduleAction(action,j){
- if(inlineWindows&&deskDraft())issue('请先保存或取消当前编辑。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消当前编辑。')
  const snapshot=moduleSnapshot()
  if(action==='mod-add'||action==='mod-example')return editModule(-1,snapshot,action==='mod-example')
  const records=[...(model.modules||[])],rec=records[j]
@@ -20293,7 +20322,7 @@ function restoredVersion(state,index){
  return next
 }
 function showVersions(){
- if(inlineWindows&&deskDraft())issue('请先保存或取消当前编辑。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消当前编辑。')
  const list=model.versions||[],owner=model,generation=rev
  const content=list.map((item,index)=>{
   const old=item.before
@@ -20514,7 +20543,7 @@ function sourceRefreshGuard(p,isRule,automatic){
  return ()=>{
   const rows=isRule?model.policy.ruleSets:model.profiles
   if(owner!==model||generation!==rev||!rows.includes(p)||stored!==JSON.stringify(p)||
-    automatic&&!(isRule?scheduledSet(p):deskScheduled(p))||inlineWindows&&deskEditing()||
+    automatic&&!(isRule?scheduledSet(p):deskScheduled(p))||studioDesktop&&deskEditing()||
     automatic&&!inlineWindows&&(busy||document.querySelector('dialog[open]'))){
    lastFetch.delete(p)
    if(!automatic)say('配置正在编辑或已变化，请保存后重新刷新。')
@@ -20570,7 +20599,7 @@ async function refreshModule(p){
  if(!scheduledModule(p)||refreshing.has(p))return
  const owner=model,generation=rev,original=JSON.stringify(p),pid=stat.running?stat.pid:0
  const stale=()=>owner!==model||generation!==rev||original!==JSON.stringify(p)||!model.modules?.includes(p)||
-  (stat.running?stat.pid:0)!==pid||busy||inlineWindows&&deskEditing()||!inlineWindows&&document.querySelector('dialog[open]')
+  (stat.running?stat.pid:0)!==pid||busy||studioDesktop&&deskEditing()||!inlineWindows&&document.querySelector('dialog[open]')
  const label=InfinModules.scan(p.text).name
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'
@@ -20607,7 +20636,7 @@ async function refreshModule(p){
 }
 async function refreshRuleSet(p,automatic=false){
  if(!p||!['surge','domains'].includes(p.format)||!p.url||refreshing.has(p))return
- if(inlineWindows&&deskEditing()){if(!automatic)say('请先保存或取消当前规则。');return}
+ if(studioDesktop&&deskEditing()){if(!automatic)say('请先保存或取消当前规则。');return}
  const stale=sourceRefreshGuard(p,true,automatic)
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'
@@ -21898,7 +21927,7 @@ function saveEditedGroups(next){
 let switchingGroup=false
 async function useStrategyChoice(index,name){
  if(switchingGroup)issue('正在切换策略，请稍候。')
- if(inlineWindows&&deskDraft())issue('请先保存或取消正在编辑的策略。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消正在编辑的策略。')
  const previous=model
  const root=index===-1
  const source=root?null:model.groups[index]
@@ -22117,7 +22146,7 @@ function addGroupBatch(batch,choice){
  markChanged('已添加 '+batch.added.length+' 个策略组'+(stat.running?'，请应用更改':''))
 }
 function quickSmart(){
- if(inlineWindows&&deskDraft())issue('请先保存或取消正在编辑的策略。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消正在编辑的策略。')
  const batch=groupBatch(smartExample())
  addGroupBatch(batch,batch.added[0].tag)
 }
@@ -22243,7 +22272,7 @@ function importPreview(batch){
  return lines.join('')
 }
 function strategyImport(text=list().length?smartExample():'',previewOnOpen=false,subscription=null){
- if(inlineWindows&&deskDraft())issue('请先保存或取消正在编辑的策略。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消正在编辑的策略。')
  let preview=null,loading=false,original=text,granted=false
  const label='预览配置'
  const form=openDialog('导入节点、策略组和规则',
@@ -22594,7 +22623,7 @@ async function traceHTTPMatches(rules,host,port,alias,path,current){
  return matches
 }
 function showRouteTrace(){
- if(inlineWindows&&deskDraft())issue('请先保存或取消正在编辑的规则。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消正在编辑的规则。')
  const form=openDialog('分流测试',
   input('host','域名或 IP','','placeholder="例如 www.example.com" autocomplete="off" autocapitalize="none" spellcheck="false" required')+
   '<div class="w-pair">'+input('port','目标端口','443','inputmode="numeric" required')+
@@ -23016,7 +23045,7 @@ async function showMeter(){
 
 ;
 // Desktop renderer. A single WebView owns navigation and the protected workspace.
-function studioEnabled(){return inlineWindows&&!backgroundRefresh}
+function studioEnabled(){return studioDesktop&&!backgroundRefresh}
 const studioNav=[0,3,2,4,5]
 const studioSections=[7,6,8,10,11]
 const studioLabel=n=>({2:'订阅',9:'高级工具'})[n]||names[n]
@@ -23126,7 +23155,7 @@ function studioHead(){
  if(tab===2)return {eye:'订阅管理',title:all.length+' 份订阅',detail:all.reduce((n,p)=>n+p.nodes.length,0)+' 条线路　·　'+all.filter(deskScheduled).length+' 份自动更新'}
  if(tab===4)return {eye:['规则模式','全局策略组','直连模式'][model.mode],title:stat.running?liveRows().length+' 条连接':'暂无连接',detail:stat.running?'↓ '+fmt(historyDown.at(-1))+'/s　　↑ '+fmt(historyUp.at(-1))+'/s':'启动代理后可查看连接和分流结果'}
  if(tab===5)return {eye:'路由规则　·　'+studioProfileName(),title:(model.policy.rules.filter(x=>x.enabled).length+1)+' 条规则',detail:model.mode===0?'未匹配时使用 '+model.policy.final:'切换到规则模式后生效'}
- const desc={7:'系统代理、端口与设备接入',6:'解析器、域名映射与分流',8:'本机事件与调试记录',10:'保护本机数据与迁移配置',11:'infin Windows 客户端与 sing-box 内核',9:'模块、调试与运行方案'}
+ const desc={7:'系统代理、端口与设备接入',6:'解析器、域名映射与分流',8:'本机事件与调试记录',10:'保护本机数据与迁移配置',11:inlineWindows?'infin Windows 客户端与 sing-box 内核':'sing-box 版本、更新与回退',9:'模块、调试与运行方案'}
  return {eye:'设置',title:studioLabel(tab),detail:desc[tab]||''}
 }
 function studioClock(){
@@ -23161,15 +23190,20 @@ function studioTraffic(){
  }
  return speed('下载','arrow-down',historyDown,'accent')+speed('上传','arrow-up',historyUp,'green')+'<button data-act="goto:4"><div><small>活跃连接 '+i('chevron-right',14)+'</small><strong>'+(live?liveRows().length:0)+'</strong></div></button>'
 }
+function studioShareButton(quick=false){
+ if(!inlineWindows)return ''
+ const text=stat.share?'代理共享 · 已开启':'代理共享'
+ return quick?mini('st-share',text,'radio-tower'):'<button data-act="st-share">'+i('radio-tower',15)+text+'</button>'
+}
 function studioOverview(){
- return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button><button data-act="st-share">'+i('radio-tower',15)+'代理共享'+(stat.share?' · 已开启':'')+'</button><button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
+ return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button>'+studioShareButton()+'<button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
 }
 function studioSettings(){
  return '<div class="st-settings" aria-label="设置分类">'+studioSections.map(n=>'<button data-act="goto:'+n+'" aria-pressed="'+(n===tab)+'">'+i(symbols[n],16)+studioLabel(n)+'</button>').join('')+'</div>'
 }
 function studioTop(){
  const brand='<button class="st-logo" data-act="goto:0" aria-label="infin 概览"><svg viewBox="0 0 46 28" width="36" height="24" aria-hidden="true">        <path d="M23 14C28 8 31 4 35 4c11 0 11 20 0 20C26 24 20 4 11 4C0 4 0 24 11 24c5 0 8-5 12-10" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>        <path d="M28 8C34 1 41 4 42.6 11" stroke="var(--wash)" stroke-width="5.5" fill="none" stroke-linecap="round"/>      </svg>infin</button>'
- const update='<button class="st-update-link" data-act="goto:11" aria-label="应用更新" hidden>'+i('download',16)+'<span></span></button>'
+ const update=!inlineWindows?'':'<button class="st-update-link" data-act="goto:11" aria-label="应用更新" hidden>'+i('download',16)+'<span></span></button>'
  return '<header class="st-top">'+brand+'<nav aria-label="主导航">'+studioNav.map(n=>'<button data-act="goto:'+n+'">'+studioLabel(n)+'</button>').join('')+'<span class="st-indicator"></span></nav><div class="st-right">'+update+'<button id="desk-save" class="st-saved" data-act="goto:10" title="安全与备份"></button><button class="w-theme" data-act="theme" title="切换明暗主题" aria-label="切换明暗主题">'+i(isNight()?'sun':'moon',18)+'</button><button class="st-gear" data-act="goto:7" title="设置" aria-label="设置">'+i('sliders-horizontal',18)+'</button></div></header>'
 }
 function studioUpdate(selector,html){
@@ -23200,7 +23234,7 @@ function studioMount(app){
  const locked=studioLocked()&&tab!==10&&tab!==11
  if(locked)page.innerHTML='<div class="st-lock">'+mini('unlock','解锁配置','lock-keyhole','primary')+mini('goto:10','管理备份')+(stat.running?mini('stop','停止代理'):'')+'</div>'
  else{
-  const tools=tab===7?'<div class="st-quick"><span class="st-local"></span>'+studioGroupSettings()+mini('st-share',stat.share?'代理共享 · 已开启':'代理共享','radio-tower')+mini('goto:9','高级工具','square-terminal')+'</div><section class="st-tun-service" aria-label="TUN 服务"></section>':''
+  const tools=tab===7?'<div class="st-quick"><span class="st-local"></span>'+studioGroupSettings()+studioShareButton(true)+mini('goto:9','高级工具','square-terminal')+'</div>'+(inlineWindows?'<section class="st-tun-service" aria-label="TUN 服务"></section>':note('系统代理取决于当前桌面环境。TUN 需要系统网络权限，未授权时可使用「仅运行本机端口」。')):''
   page.innerHTML=(tab>=6?studioSettings()+tools:'')+body()
  }
  page.dataset.st=String(tab)
@@ -23221,13 +23255,13 @@ function studioReady(){
   else studioGroupReady()
  }
  if(tab===6)studioDNS()
- if(tab===7&&!studioJob)studioRefreshTunService()
+ if(inlineWindows&&tab===7&&!studioJob)studioRefreshTunService()
 }
 function studioSync(){
  if(!$('.st-copy'))return
  const scene=({0:'home',2:'subs',3:'teams',4:'sessions',5:'rules'})[tab]||'more'
  studioArt?.(scene+'/'+(connected&&stat.running?'on':'off'))
- if(typeof studioAppUpdateSync==='function')studioAppUpdateSync()
+ if(inlineWindows&&typeof studioAppUpdateSync==='function')studioAppUpdateSync()
  studioUpdate('.st-info',studioHero())
  if($('.st-copy time'))$('.st-copy time').textContent=studioClock()
  studioNetworkSync()
@@ -23304,7 +23338,7 @@ async function studioShareDialog(){
  dialog.addEventListener('close',()=>clearInterval(timer),{once:true})
 }
 function studioAction(action){
- if(action==='st-share')return studioShareDialog()
+ if(action==='st-share'&&inlineWindows)return studioShareDialog()
  if(action!=='st-dns'||tab!==6)return
  if(deskDraft())return say('请先保存当前 DNS 设置。')
  const template={dnsType:'local',dnsAddress:'',dnsSystemSuffixes:'',strategy:'',cache:true,lookupByRule:false,resolveIPs:false,fakeIP:false,dnsProfile:'',dnsHosts:'',dnsPolicies:[]}
@@ -23339,7 +23373,7 @@ function studioAction(action){
 // which network options the running sing-box instance actually took over.
 let studioJob=null,studioNetworkError=''
 const studioNetNames={system:'系统代理',tun:'TUN 模式',local:'本机端口'}
-const studioStages={queued:'正在准备配置',checking:'正在校验配置',starting:'正在启动内核',restoring:'正在恢复原来的连接',saving:'正在保存配置',cancelling:'正在取消'}
+const studioStages={queued:'正在准备配置',checking:'正在校验配置',authorizingMacTun:'请在 macOS 授权框中确认创建临时 TUN 网卡',starting:'正在启动内核',restoring:'正在恢复原来的连接',saving:'正在保存配置',cancelling:'正在取消'}
 // Service installation is independent of both the saved workspace and the
 // running tunnel. Never infer either network state from installation alone.
 let studioTunInfo=null,studioTunQuery=null,studioTunError='',studioTunGuide=''
@@ -23386,7 +23420,7 @@ function studioTunPanel(){
   '<div class="st-tun-actions">'+tools+'<button type="button" class="st-tun-refresh" title="刷新服务状态" aria-label="刷新服务状态" data-act="st-tun-refresh"'+(studioTunQuery||studioJob?' disabled':'')+'>'+i('refresh-cw',15)+'</button></div>'
 }
 function studioSyncTunPanel(){
- if(tab===7&&!studioLocked())studioUpdate('.st-tun-service',studioTunPanel())
+ if(inlineWindows&&tab===7&&!studioLocked())studioUpdate('.st-tun-service',studioTunPanel())
 }
 function studioReadTunService(){
  if(studioTunQuery)return studioTunQuery
@@ -23485,7 +23519,7 @@ function studioNetworkSync(){
   el.setAttribute('aria-checked',String(on))
   el.disabled=!!studioJob
   el.title=on?'关闭'+studioNetNames[key]:(live?'切换会中断当前连接。':'')+
-   (key==='tun'?'通过虚拟网卡接管系统路由。首次安装 TUN 服务需要管理员确认。':'将 Windows 系统代理指向 infin')
+   (key==='tun'?(inlineWindows?'通过虚拟网卡接管系统路由。首次安装 TUN 服务需要管理员确认。':'虚拟网卡将接管系统路由，需要系统网络权限。'):'将系统代理指向 infin')
  }
  for(const el of document.querySelectorAll('.studioModes button')){
   el.disabled=!!studioJob
@@ -23574,12 +23608,12 @@ async function studioStartNetwork(job,mode){
   Object.assign(model,next)
   if(changed)sgReset(sgState())
   if(nativeStore){rev++;deskWriteError=false;deskStorageStatus()}
-  else if(lockKey)await save()
+  else if(lockKey||portableDesktop)await save()
  }
  log(job.pid&&job.pid===stat.pid?'已应用更改':studioNetNames[job.target]+'已开启')
 }
 async function studioRunNetwork(target,mode=model.mode,serviceAction=''){
- if(studioJob||busy)return
+ if(studioJob||busy||serviceAction&&!inlineWindows)return
  if(!connected||readIssues.status)issue('暂时无法确认内核状态，请稍后重试。')
  if(!target&&!stat.running&&!serviceAction)return
  if(target){
@@ -23612,7 +23646,7 @@ async function studioRunNetwork(target,mode=model.mode,serviceAction=''){
     issue('TUN 服务已就绪。配置或连接已变化，请重新开启 TUN。')
    job.serviceAction='';job.label='正在开启 TUN 模式';studioSync()
   }
-  if(target==='tun'){
+  if(target==='tun'&&inlineWindows){
    const info=serviceAction?studioTunInfo:await Promise.race([studioReadTunService(),job.unsent])
    if(job.cancelling)return
    if(!info.elevated){
@@ -23644,7 +23678,7 @@ async function studioRunNetwork(target,mode=model.mode,serviceAction=''){
   clearInterval(timer);studioJob=null;busy=false
   if(tab===0||tab===11||tab===3&&!studioProfilesOpen()&&!deskDraft())render()
   else deskSync()
-  if(tab===7&&!studioTunInfo&&!studioTunError)studioRefreshTunService()
+  if(inlineWindows&&tab===7&&!studioTunInfo&&!studioTunError)studioRefreshTunService()
   void poll()
  }
 }
@@ -23653,6 +23687,7 @@ function studioIsNetworkAction(code){
   (stat.running&&/^mode:[012]$/.test(code))
 }
 function studioNetworkAction(code){
+ if(!inlineWindows&&code.startsWith('st-tun-'))return
  if(code==='st-cancel')return studioCancelNetwork()
  if(code==='st-dismiss'){studioNetworkError='';studioNetworkSync();return}
  if(studioJob)return
@@ -24672,21 +24707,22 @@ function studioWebBridge(){
 }
 function studioWebSettings(){
  const form=openDialog('网页导入','<div class="w-stack">'+
-  '<div class="w-split"><strong>允许从网页打开 infin</strong><button type="button" class="work-btn" data-web-toggle disabled>正在检查</button></div>'+
-  note('仅为当前 Windows 用户关联此版本。打开链接后，先确认来源，再预览并导入。移动免安装目录后需重新关联。')+
+  (inlineWindows?'<div class="w-split"><strong>允许从网页打开 infin</strong><button type="button" class="work-btn" data-web-toggle disabled>正在检查</button></div>'+
+  note('仅为当前 Windows 用户关联此版本。打开链接后，先确认来源，再预览并导入。移动免安装目录后需重新关联。'):note('浏览器未能打开 infin 时，可在下方粘贴配置地址或完整链接。核对来源后可预览节点、策略、规则和 DNS。'))+
   '<label class="w-field"><span>也可以直接粘贴完整配置地址或唤起链接</span><input name="source" type="password" placeholder="https://… 或 infin://import?…" required autocomplete="off" spellcheck="false"></label></div>',data=>{
    const input=data.get('source').trim()
    webImportSource(input)
    form.closest('dialog').close()
    studioWebOpen(input)
   },'下一步')
+ if(!inlineWindows)return
  const btn=form.querySelector('[data-web-toggle]')
  btn.onclick=()=>deskPost('web:'+btn.dataset.webToggle)
  deskPost('web:state')
 }
 
 ;
-// Windows Studio. The view projects real workspaces, sing-box selectors, and
+// Desktop Studio. The view projects real workspaces, sing-box selectors, and
 // host-managed strategy snapshots. No measurements or samples are persisted.
 const sgNames={selector:'手动选择',smart:'Smart 选路',urltest:'自动测速',fallback:'故障转移','load-balance':'负载均衡',chain:'链式代理',subnet:'按网络选择'}
 const sgMethods={delay:'延迟测速',udp:'UDP 检测',bandwidth:'下载测速',upload:'上传测速'}
@@ -24850,7 +24886,7 @@ function sgPreset(){
   })
 }
 function sgCanEdit(){
- if(inlineWindows&&deskDraft())issue('请先保存或取消待编辑的策略。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消待编辑的策略。')
 }
 function sgChainRole(index,count){
  return index===0?'入口':index===count-1?'出口':'中转'
@@ -25231,7 +25267,7 @@ function studioGroupReady(){
  }
 }
 function sgDispatch(code){
- if(inlineWindows)return deskAction(code)
+ if(studioDesktop)return deskAction(code)
  return dispatch(code).catch(ex=>say(problem(ex)))
 }
 function sgMore(g,rows,item){
@@ -25510,6 +25546,9 @@ const active=hosted||query.has('console')||(document.body.dataset.start==='auto'
 const desktop=hosted&&query.get('desktop')==='1'
 const nativeWindows=desktop&&window.infinNativeWindows===true
 const inlineWindows=nativeWindows&&window.infinInline===true
+// Only the desktop host accepts ?desktop=1. Keep native Windows APIs separate.
+const portableDesktop=desktop&&!nativeWindows&&window===window.top
+const studioDesktop=inlineWindows||portableDesktop
 const backgroundRefresh=inlineWindows&&window.infinInitialTab===-1
 let token=''
 const vaultKey='infin.workspace.v1',uiKey=desktop?'infin.desktop.appearance':'infin.appearance'
@@ -26424,8 +26463,8 @@ function protectDialog(action){
    if(!restore){lockKey=key;salt=s}
    else if(!desktop)lockKey=salt=null
    lastFetch.clear();groupFilter=-1;filter=''
-   if(inlineWindows)deskResetPages()
-   tab=desktop&&!restore?(inlineWindows?tab:deskInitialTab()):0
+   if(studioDesktop)deskResetPages()
+   tab=desktop&&!restore?(studioDesktop?tab:deskInitialTab()):0
    markChanged(restore?desktop?'已恢复备份':vaultBlob?'已恢复到临时会话，原加密存档仍保留。':'已恢复到当前会话，可开启加密保存。':'已解锁',true)
   },restore?'恢复':'解锁')
  }
@@ -26609,7 +26648,7 @@ function importDialog(){
    if(pending.nodes.some(n=>names.has(n.tag)))issue('包含前置代理的来源与本机节点重名，请先改名。')
   }
   model=checkedSourceProfile(null,pending)
-  groupFilter=-1;filter='';tab=inlineWindows?3:1
+  groupFilter=-1;filter='';tab=studioDesktop?3:1
   markChanged('已导入 '+pending.nodes.length+' 个节点',true)
  },'解析并预览')
  const dns=dohDialog(form)
@@ -26869,12 +26908,13 @@ function connectionRows(){
  for(const r of past?endedRows:liveRows()){
   if(!r||typeof r!=='object')continue
   const m=r.metadata||{}
-  const internal=/\/infin-/i.test(m.type)||/auth[_-]?user|infin-/i.test(r.rule)
+  const tun=/^tun\/(?:infin-tun-web|tun-in)$/i.test(m.type||'')
+  const internal=(!tun&&/\/infin-/i.test(m.type))||/auth[_-]?user|infin-/i.test(r.rule)
   const rule=internal?'内部转接':/^final$/i.test(r.rule)?'FINAL · 未命中其他规则':connectionLabel(r.rule)
   const chain=Array.isArray(r.chains)?r.chains.slice(-48).reverse().map(connectionLabel).filter(Boolean).join(' → '):''
   const nameOfProcess=typeof flowProcess==='function'?flowProcess(r):connectionLabel(m.process)
   const winner=typeof verifiedExit==='function'?verifiedExit(r):''
-  const detail=[connectionLabel(m.network),nameOfProcess,rule,chain+(winner?' → '+winner:''),past?when(r.closedAt):''].filter(Boolean).join(' · ')
+  const detail=[connectionLabel(m.network),tun?'TUN':'',nameOfProcess,rule,chain+(winner?' → '+winner:''),past?when(r.closedAt):''].filter(Boolean).join(' · ')
   const ip=connectionLabel(m.destinationIP),name=connectionLabel(m.host)||ip||'—'
   const port=/^\d{1,5}$/.test(m.destinationPort)?':'+m.destinationPort:''
   const host=port&&name.includes(':')&&!name.startsWith('[')?'['+name+']':name
@@ -26882,10 +26922,11 @@ function connectionRows(){
   all.push({r,host,port,detail})
   if(all.length>400)break
  }
- return all.slice(0,400).map(({r,host,port,detail})=>{
+ const hint=!past&&traffic.tunIssue?note('近期 TUN 错误 · '+connectionLabel(traffic.tunIssue)):''
+ return hint+(all.slice(0,400).map(({r,host,port,detail})=>{
   const close=typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(r.id)?mini('flow-detail:'+r.id,'详情')+(past?'':mini('close:'+r.id,'断开','','danger')):''
   return `<div class="w-split"><div class="w-grow"><b>${esc(host+port)}</b><small>${esc(detail)}</small></div><span>↓ ${fmt(r.download)}　↑ ${fmt(r.upload)}</span>${close}</div>`
- }).join('')+(all.length>400?note('显示前 400 条，请缩小筛选范围。'):'')||note(stat.running?'暂无匹配的连接。':'尚未启动本机内核。')
+ }).join('')+(all.length>400?note('显示前 400 条，请缩小筛选范围。'):'')||note(stat.running?'暂无匹配的连接。':'尚未启动本机内核。'))
 }
 function configPage(){
  let body
@@ -26946,7 +26987,7 @@ function body(){
   }
  case 3:return strategyPage()
  case 4:return snippet(endedRows?'最近结束':'实时连接',connectionToolbar())
-  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!inlineWindows?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
+  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!studioDesktop?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
  case 8:return `<div class="w-stack">${snippet('HTTP 调试',note('检查本机测试请求、调试模块和脱敏会话。'),mini('lab-archive','调试摘要')+mini('lab',stat.lab?'调试运行中':'打开调试'))}${snippet('本机服务事件','<pre class="w-source" id="w-log">'+esc(logReport())+'</pre>')}${snippet('工作区操作',events.map(([t,msg])=>`<div class="w-event"><time>${esc(t)}</time>${esc(msg)}</div>`).join('')||note('暂无操作。'),mini('clear-log','清空操作记录'))}</div>`
  case 9:return configPage()
  case 10:return backupPage()
@@ -26955,10 +26996,10 @@ function body(){
 }
 function render(){
  if(backgroundRefresh)return
- if(inlineWindows)deskRememberPage()
+ if(studioDesktop)deskRememberPage()
  document.title='infin · '+names[tab]
  const app=$('#app')
- app.className='w-root'+(drawer?' open':'')+(desktop?' desk'+(inlineWindows?' inline':deskCompact?' folded':''):'')
+ app.className='w-root'+(drawer?' open':'')+(desktop?' desk'+(studioDesktop?' inline':deskCompact?' folded':''):'')
  const navigation=desktop?'':names.map((n,j)=>`<button class="w-nav ${tab===j?'current':''}" data-act="goto:${j}">${i(symbols[j],17)}${n}</button>`).join('')
  if(typeof studioEnabled==='function'&&studioEnabled())studioMount(app)
  else app.innerHTML=desktop?deskShell():`<nav class="w-side"><button class="w-brand" data-act="goto:0">${brandMark('work')}infin</button>${navigation}<div class="w-grow"></div><button class="w-nav" data-act="help">${i('circle-help',17)}运行说明</button></nav><button class="w-mask" aria-label="关闭菜单" data-act="menu"></button>
@@ -26976,12 +27017,12 @@ function render(){
    if(typeof studioJob!=='undefined'&&studioJob)issue('网络正在切换，稍后可保存。')
    // The tray can change access while this page stays open. Never replay
    // a hidden TUN value when saving the port or virtual adapter options.
-   if(inlineWindows&&tab===7&&studioEnabled())next.tun=model.policy.tun
+   if(studioDesktop&&tab===7&&studioEnabled())next.tun=model.policy.tun
    const candidate=tab===5?editedRuleModel(model,next):{...model,policy:next}
    if(model.modules?.length)layeredPolicy(candidate)
    if(inlineWindows&&tab===7&&$('#desk-system'))model.system=$('#desk-system').checked
    if(typeof rememberVersion==='function'){rememberVersion(model,candidate,'调整配置之前');model.versions=candidate.versions||model.versions}
-   model.groups=candidate.groups;model.policy=candidate.policy;markChanged(inlineWindows?'设置已保存':'已保存到工作区')
+   model.groups=candidate.groups;model.policy=candidate.policy;markChanged(studioDesktop?'设置已保存':'已保存到工作区')
   },typeof studioEnabled==='function'&&studioEnabled(),tab===5?{tags:list().map(r=>r.tag),groups:model.groups}:null))
   if(tab===5)target.querySelector('.ip-title').insertAdjacentHTML('beforeend',mini('rule-notices','命中提醒')+mini('resources','来源')+mini('versions','撤销与版本')+mini('trace-route','分流测试')+mini('config-groups','从配置添加','file-text'))
   if((tab===5||tab===6)&&model.modules?.some(m=>m.enabled)){
@@ -27017,7 +27058,7 @@ function render(){
   $('#profile-filter').onchange=e=>{nodePage=0;groupFilter=Number(e.target.value);refreshNodes()}
  }
  if(typeof studioEnabled==='function'&&studioEnabled())studioReady()
- if(inlineWindows)deskPageReady()
+ if(studioDesktop)deskPageReady()
 }
 
 
@@ -27204,7 +27245,7 @@ async function dispatch(code){
    else if(!localWrite(vaultKey,blob))issue('无法保存，保留当前工作区。')
    vaultBlob=blob;rev++;lockKey=null;salt=null;model=blank();tab=0
    void readRuleNotices()
-   if(inlineWindows)deskResetPages()
+   if(studioDesktop)deskResetPages()
    filter='';groupFilter=-1;connectionFilter='';events=[];clearMeasurements();lastFetch.clear()
    say('已锁定编辑内容，运行中的内核不受影响');render()
   }break
@@ -27328,7 +27369,7 @@ async function schedule(limit=Infinity){
  if(scheduleActive||!token||refreshing.size||(!inlineWindows&&(document.querySelector('dialog[open]')||busy)))return
  scheduleActive=true
  try{
-  const ready=()=>!busy&&!refreshing.size&&(inlineWindows?!(deskEditing()||pane.pending||deskSaving||deskWriteError):
+  const ready=()=>!busy&&!refreshing.size&&(studioDesktop?!(deskEditing()||pane.pending||deskSaving||deskWriteError):
    !document.querySelector('dialog[open],.ig-editor:not(:empty),.ip-editor:not(:empty),.ip-set-editor:not(:empty)')&&![3,6,7].includes(tab))
   for(const p of model.profiles){
    if(!ready())return
@@ -27363,10 +27404,11 @@ async function init(){
    document.body.classList.add('studio')
    if(!storeGet(uiKey))document.body.classList.toggle('dark',matchMedia('(prefers-color-scheme:dark)').matches)
   }
-  deskCompact=!inlineWindows&&storeGet('infin.desktop.folded')==='1'
+  deskCompact=!studioDesktop&&storeGet('infin.desktop.folded')==='1'
   tab=deskInitialTab()
-  if(inlineWindows&&tab===1)tab=3
+  if(studioDesktop&&tab===1)tab=3
   if(inlineWindows){deskBridge();deskTitleTheme()}
+  if(portableDesktop)deskPlatformBridge()
   $('#app').innerHTML='<div class="w-empty">正在启动 infin…</div>'
   while(!connected){
    try{
@@ -27385,13 +27427,13 @@ async function init(){
     if(pane.leaving)return
    }
   }
-  window.infinCanClose=inlineWindows?()=>pane.leaving||(!deskEditing()&&!pane.pending&&!refreshing.size&&deskCanClose()):deskCanClose
+  window.infinCanClose=studioDesktop?()=>pane.leaving||(!deskEditing()&&!pane.pending&&!refreshing.size&&deskCanClose()):deskCanClose
   if(inlineWindows){
    if(!await deskOpenInline())return
   }else{
    try{await deskOpen()}catch{say('无法读取本地配置，已暂停本机写入。请确认应用存储可用。')}
   }
-  if(inlineWindows&&stat.running)dirty=!runKey||+runKey!==stat.pid
+  if(studioDesktop&&stat.running)dirty=!runKey||+runKey!==stat.pid
   // A one-shot, hidden WebView runs exactly the same guarded import pipeline.
   // Nothing runs while a password is required. Wait for the atomic DPAPI write
   // before returning ownership to the native UI.
@@ -27409,7 +27451,7 @@ async function init(){
  $('#app').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
   if(b&&!b.disabled){
-   if(inlineWindows)deskAction(b.dataset.act)
+   if(studioDesktop)deskAction(b.dataset.act)
    else dispatch(b.dataset.act).catch(e=>say(problem(e)))
   }
  })
@@ -27417,7 +27459,7 @@ async function init(){
  window.addEventListener('beforeunload',e=>{if(desktop?!window.infinCanClose():!lockKey&&JSON.stringify(model)!==JSON.stringify(blank())){e.preventDefault();e.returnValue=true}})
  render()
  if(!inlineWindows||[0,3,4,8].includes(tab))poll()
- if(inlineWindows)schedule()
+ if(studioDesktop)schedule()
  if(token){setInterval(poll,2000);setInterval(schedule,15000)}
 }
 return {active,init}

@@ -1,19 +1,19 @@
 # infin 桌面版
 
-**Windows x64 当前为 v0.3.13。** 由于维护精力有限，现阶段优先开发 Windows，Linux 与 macOS 继续使用 v0.2.4。
+**Windows x64 和 macOS 13+ 当前为 v0.3.14。** Linux 公开版仍为 v0.2.4。
 
 | 平台 | 获取程序 | 操作指南 |
 | --- | --- | --- |
 | Windows 10 22H2 / Windows 11 x64 | [免安装版或 MSI](../../TUTORIAL-zh-CN.md#windows-x64) | [首次连接与策略示例](../../docs/Windows.md) |
 | Linux 桌面 | [x64、ARM64、ARMv7](../../TUTORIAL-zh-CN.md#其他平台) | [图形桌面启动与排错](../../docs/Linux桌面使用.md) |
 | Linux 无桌面 | [CLI、控制台与内核](../../docs/Linux-0.2.4.md) | [终端使用](../../cli/README.md) |
-| macOS 13+ | [双架构构建套件](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-0.2.4-macos-local.tar.gz) | [在 Mac 上编译与启动](macos/README.md) |
+| macOS 13+ | [通用 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.14/infin-0.3.14-macos-universal.zip) | [首次使用与 TUN 服务](macos/README.md) |
 
 ## Windows x64
 
 - **首次连接**　在「订阅」添加并启用节点来源，回到「概览」打开「系统代理」或「TUN 模式」。两个开关互斥。TUN 服务可按需安装，首次安装需管理员授权，日常开关可用普通权限。严格路由仍需管理员权限。
 - **策略与测速**　在「策略组」查看选路实况或测试线路。「策略配置」可以单独导入或新建多份策略文件。订阅只提供节点。详见[订阅和策略](../../docs/Windows.md#订阅和策略怎么分开管理)。
-- **退出和升级**　关闭窗口后程序保留在托盘。需要退出时选择「停止并退出」。从 v0.3.5 及更早版本需先手动升级一次。v0.3.6 起可在「设置 → 应用更新」检查 Windows 客户端更新。[升级与备份](../../docs/0.3.13.md)
+- **退出和升级**　关闭窗口后程序保留在托盘。需要退出时选择「停止并退出」。从 v0.3.5 及更早版本需先手动升级一次。v0.3.6 起可在「设置 → 应用更新」检查 Windows 客户端更新。[升级与备份](../../docs/0.3.14.md)
 
 [公开构建与源码复现](../../BUILD-zh-CN.md) · [本版测试范围](../../ACCEPTANCE-zh-CN.md) · [旧版 Windows 操作说明](https://github.com/allexxex/infin/blob/v0.2.4/platforms/desktop/README.md)
 

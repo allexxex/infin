@@ -24,11 +24,11 @@ const below = (dir, file) => {
   return !path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep)
 }
 const kitNames = ['build.sh', 'Build.command', 'CheckHost.sh', 'Menu.swift',
-  'DesktopSupport.swift', 'DesktopSupportTests.swift', 'README.md']
+  'DesktopSupport.swift', 'DesktopSupportTests.swift', 'TunService.c', 'ServicePackages.sh', 'README.md']
 const notices = ['Go-LICENSE.txt','Go-additional-LICENSES.txt','GPLv3.txt','js-yaml-LICENSE.txt',
   'jsQR-LICENSE.txt','Lucide-LICENSE.txt','Manrope-LICENSE.txt','qrcode-LICENSE.txt','x-net-LICENSE.txt','x-sys-LICENSE.txt']
 const executable = file => ['Build.command', 'build.sh'].includes(file) || file.startsWith('payload/')
-const required = [...kitNames, 'infin.icns', 'VERSION', 'LICENSE-sing-box.txt',
+const required = [...kitNames, 'LICENSE', 'infin.icns', 'VERSION', 'LICENSE-sing-box.txt',
   ...notices.map(n => 'notices/' + n),
   ...Object.keys(archs).flatMap(arch => ['infin-console', 'sing-box'].map(bin => 'payload/' + arch + '/' + bin))]
 
@@ -129,6 +129,7 @@ function checkReleaseFiles(kit) {
     text(join(kit, 'VERSION')).split('\n')[0] === version, 'Wrong kit release')
   for (const name of kitNames)
     must(sha(join(kit, name)) === digest(text(join(__dirname, name))), 'Stale kit resource ' + name)
+  must(sha(join(kit, 'LICENSE')) === digest(text(join(repo, 'LICENSE'))), 'Stale project license')
   must(sha(join(kit, 'infin.icns')) === sha(join(repo, 'assets/icons/infin.icns')), 'Stale icon')
   const sums = text(join(repo, 'third-party/SHA256SUMS.txt')).split('\n')
   for (const name of [...notices, 'sing-box-LICENSE.txt']) {
@@ -225,6 +226,7 @@ async function main() {
   }
   for (const name of kitNames) add(name, text(join(__dirname, name)))
   add('VERSION', version + '\n' + build + '\n')
+  add('LICENSE', text(join(repo, 'LICENSE')))
   add('infin.icns', fs.readFileSync(join(repo, 'assets/icons/infin.icns')))
   add('LICENSE-sing-box.txt', text(join(source, 'LICENSE')))
   const checksums = text(join(repo, 'third-party/SHA256SUMS.txt')).split('\n')
@@ -250,9 +252,21 @@ async function main() {
   fs.mkdirSync(join(host, meshPackage), {recursive: true})
   for (const f of ['auth.go', 'link.go', 'relay.go'])
     fs.copyFileSync(join(repo, 'host', meshPackage, f), join(host, meshPackage, f))
+  for (const dir of ['cmd/mactun', 'internal/mactun'])
+    fs.cpSync(join(repo,'host',dir),join(host,dir),{recursive:true,filter:f=>fs.statSync(f).isDirectory()||f.endsWith('.go')})
+  fs.writeFileSync(join(host,'kit_adapter_darwin.go'), `package main
+import _ "embed"
+//go:embed adapter.bin
+var kitAdapter []byte
+func init() { macAdapterImage = kitAdapter }
+`)
   run(process.execPath, [join(repo, 'core-extensions/prepare.cjs'), source, overlay], repo)
   for (const [arch, goarch] of Object.entries(archs)) {
     const go = {GOOS: 'darwin', GOARCH: goarch}
+    // Keep an architecture-specific, immutable image inside the console.
+    const adapter = join(host,'adapter.bin')
+    run('go',['build','-trimpath','-mod=readonly','-buildvcs=false','-ldflags','-s -w -buildid=','-o',adapter,'./cmd/mactun'],host,go)
+    inspectMach(adapter,arch)
     const rel = 'payload/' + arch + '/'
     fs.mkdirSync(join(kit, rel), {recursive: true})
     for (const bin of ['infin-console', 'sing-box']) {

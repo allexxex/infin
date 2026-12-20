@@ -21,6 +21,7 @@ import WebKit
     private var lastRecovery: Date?
     private var confirming = false
     private var checkingExit = false
+    private var pendingImport: String?
     private var deferredAction: (() -> Void)?
     private var bundled: URL {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/sing-box")
@@ -38,7 +39,16 @@ import WebKit
     private let controlWorld = WKContentWorld.world(name: "local.infin.kernel-controls")
     private weak var startItem: NSMenuItem?
     private weak var stopItem: NSMenuItem?
+    private let tunService = SMAppService.daemon(plistName: "local.infin.menu.tun.plist")
+    private weak var tunServiceItem: NSMenuItem?
+    private var lastTunMode: String?
+    private var temporaryTun = false
+    private var localTunInstalled: Bool {
+        fm.fileExists(atPath: "/Library/LaunchDaemons/local.infin.menu.tun.local.plist")
+    }
     private let prefs = UserDefaults.standard
+    private weak var appUpdateItem: NSMenuItem?
+    private var updatingApp = false
     private let fm = FileManager.default
 
     static func main() {
@@ -86,6 +96,15 @@ import WebKit
         entry("显示 infin",#selector(openUI))
         startItem = entry("启动本机代理",#selector(startProxy))
         stopItem = entry("停止本机代理",#selector(stop))
+        let serviceItem = NSMenuItem(title: "TUN 服务", action: nil, keyEquivalent: "")
+        m.addItem(serviceItem)
+        tunServiceItem = serviceItem
+        refreshTunService()
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshTunAfterSettings(_:)),
+            name: NSApplication.didBecomeActiveNotification, object: nil)
+        m.addItem(.separator())
+        appUpdateItem = entry("检查 infin 应用更新…",#selector(checkApplication))
+        entry("自动检查应用更新",#selector(toggleAppChecks(_:)),!prefs.bool(forKey:"disableAppChecks"))
         m.addItem(.separator())
         entry("安装或更新受管内核…",#selector(install))
         entry("本次使用随附增强内核…",#selector(useBundled))
@@ -97,8 +116,83 @@ import WebKit
         }
         entry("停止并退出",#selector(quit))
         bar.menu = m
-        if !CommandLine.arguments.contains("--silent") { showWindow() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in self?.scheduledAppCheck() }
+        if pendingImport != nil || !CommandLine.arguments.contains("--silent") { showWindow() }
         launch(nil)
+    }
+
+    private func scheduledAppCheck() {
+        guard !closing else { return }
+        if !prefs.bool(forKey:"disableAppChecks") &&
+           Date().timeIntervalSince1970 - prefs.double(forKey:"appCheckedAt") >= 86400 {
+            checkRelease(silent:true)
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now() + 3600) { [weak self] in self?.scheduledAppCheck() }
+    }
+    @objc private func toggleAppChecks(_ sender: NSMenuItem) {
+        let disable = sender.state == .on
+        prefs.set(disable,forKey:"disableAppChecks")
+        sender.state = disable ? .off : .on
+        if !disable { checkRelease(silent:true) }
+    }
+    @objc private func checkApplication() { checkRelease(silent:false) }
+    private func checkRelease(silent:Bool, download:String? = nil) {
+        guard !updatingApp, !closing else { return }
+        let p = Process(), output = Pipe()
+        p.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/infin-console")
+        p.arguments = ["--mac-app-release"] + (download.map { [$0] } ?? [])
+        p.standardOutput = output
+        p.standardError = FileHandle.nullDevice
+        p.standardInput = FileHandle.nullDevice
+        updatingApp = true
+        appUpdateItem?.isEnabled = false
+        appUpdateItem?.title = download == nil ? "正在检查应用更新…" : "正在下载并校验应用…"
+        do {
+            var destination:URL?
+            if download != nil {
+                let folder = try fm.url(for:.downloadsDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+                    .appendingPathComponent("infin-" + UUID().uuidString, isDirectory:true)
+                try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+                destination = folder
+                p.currentDirectoryURL = folder
+            }
+            let target = destination
+            p.terminationHandler = { [weak self] child in
+                let data = output.fileHandleForReading.readDataToEndOfFile()
+                let version = String(data:data,encoding:.utf8)?.trimmingCharacters(in:.whitespacesAndNewlines) ?? ""
+                let ok = child.terminationStatus == 0 && (download == nil || version == download)
+                DispatchQueue.main.async {
+                    self?.releaseResult(ok ? version : nil, silent:silent, folder:target)
+                }
+            }
+            try p.run()
+        } catch { releaseResult(nil,silent:silent,folder:nil) }
+    }
+    private func releaseResult(_ version:String?, silent:Bool, folder:URL?) {
+        updatingApp = false
+        appUpdateItem?.isEnabled = true
+        appUpdateItem?.title = "检查 infin 应用更新…"
+        guard !closing else { return }
+        guard let version, version.isEmpty || version.range(of:"^[0-9]+[.][0-9]+[.][0-9]+$",options:.regularExpression) != nil else {
+            if !silent { messageBox("无法读取或校验 GitHub 正式版，请检查网络和下载目录权限后重试。",cancel:false).runModal() }
+            return
+        }
+        prefs.set(Date().timeIntervalSince1970,forKey:"appCheckedAt")
+        if version.isEmpty {
+            if !silent { messageBox("当前已是最新可用的 macOS 版。",cancel:false).runModal() }
+            return
+        }
+        if let folder {
+            let file = folder.appendingPathComponent("infin-\(version)-macos-universal.zip")
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+            messageBox("更新包校验通过。请在方便断开连接时退出 infin，解压后替换应用。使用 TUN 时，请从新应用修复本机服务。",cancel:false).runModal()
+            return
+        }
+        appUpdateItem?.title = "下载 infin \(version)…"
+        guard !silent else { return }
+        let alert = messageBox("发现 infin \(version)。从 GitHub 下载并校验 macOS 通用版？不会关闭当前连接或替换配置。",cancel:true)
+        alert.buttons.first?.title = "下载更新"
+        if alert.runModal() == .alertFirstButtonReturn { checkRelease(silent:false,download:version) }
     }
 
     // Keep a single view alive while the window is hidden so unsaved edits and
@@ -161,7 +255,7 @@ import WebKit
         edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         let pages = submenu("前往")
         for (index, title) in DesktopSupport.navigation.enumerated() {
-            if [5, 8, 11].contains(index) { pages.addItem(.separator()) }
+            if [5, 8, 10].contains(index) { pages.addItem(.separator()) }
             let shortcut = index < 9 ? String(index + 1) : ""
             let item = pages.addItem(withTitle: title, action: #selector(goToPage(_:)), keyEquivalent: shortcut)
             item.target = self
@@ -207,7 +301,136 @@ import WebKit
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === bar?.menu else { return }
+        refreshTunService()
         refreshMenuState()
+    }
+
+    @objc private func refreshTunAfterSettings(_ note: Notification) {
+        refreshTunService()
+    }
+
+    // The native menu owns registration. Web content cannot request an
+    // installation or change the authorization mode on the private pipe.
+    private func refreshTunService() {
+        guard let item = tunServiceItem else { return }
+        let state = tunService.status
+        let title: String
+        let mode: String
+        let installed = localTunInstalled
+        if installed {
+            temporaryTun = false
+            title = fm.fileExists(atPath: "/private/var/run/local.infin.menu.tun.local.sock")
+                ? "本机服务已安装" : "已安装，等待系统启动"
+            mode = "mac-tun-service"
+        } else {
+            switch state {
+            case .enabled:
+                title = "已注册"
+                mode = "mac-tun-service"
+            case .requiresApproval:
+                title = "待批准"
+                mode = "mac-tun-pending"
+            case .notRegistered, .notFound:
+                title = temporaryTun ? "临时授权" : "未安装"
+                mode = temporaryTun ? "mac-tun-temporary" : "mac-tun-needs-install"
+            @unknown default:
+                title = "状态未知"
+                mode = "mac-tun-pending"
+            }
+        }
+        if lastTunMode != mode, pipe != nil, app?.isRunning == true, !closing {
+            send(mode)
+            lastTunMode = mode
+        }
+        item.title = "TUN 服务 · " + title
+        let choices = NSMenu(title: "TUN 服务")
+        func add(_ label: String, _ action: Selector) {
+            let choice = NSMenuItem(title: label, action: action, keyEquivalent: "")
+            choice.target = self
+            choices.addItem(choice)
+        }
+        if installed {
+            add("修复本机 TUN 服务…", #selector(installLocalTun))
+            add("卸载本机 TUN 服务…", #selector(removeLocalTun))
+        } else if state == .notRegistered || state == .notFound {
+            add("安装本机 TUN 服务…", #selector(installLocalTun))
+            if state == .notRegistered {
+                add("使用系统注册方式…", #selector(installTunService))
+            }
+            add(temporaryTun ? "停用临时授权" : "临时授权（每次可能要求密码）", #selector(toggleTemporaryTun))
+        } else if state == .requiresApproval {
+            add("查看修复说明…", #selector(tunServiceHelp))
+        }
+        add("打开后台运行设置…", #selector(openTunSettings))
+        if !installed && (state == .enabled || state == .requiresApproval) {
+            choices.addItem(.separator())
+            add("卸载 TUN 服务…", #selector(removeTunService))
+        }
+        item.submenu = choices
+    }
+
+    @objc private func toggleTemporaryTun() {
+        temporaryTun.toggle()
+        refreshTunService()
+    }
+
+    @objc private func installLocalTun() { openTunPackage(removing: false) }
+    @objc private func removeLocalTun() { openTunPackage(removing: true) }
+
+    private func openTunPackage(removing: Bool) {
+        let file = removing ? "Remove-TUN" : "Install-TUN"
+        guard let package = Bundle.main.url(forResource: file, withExtension: "pkg") else {
+            tunServiceHelp()
+            return
+        }
+        let detail = removing
+            ? "系统安装器将卸载 infin 的本机 TUN 服务。请先关闭 TUN。配置和订阅会保留。"
+            : "系统安装器将请求管理员授权，安装按需启动的本机网络服务。服务只接受本机当前账户和匹配签名的 infin 控制台，不会读取订阅。安装本身不会开启 TUN。"
+        let alert = messageBox(detail, cancel: true)
+        alert.messageText = removing ? "卸载本机 TUN 服务？" : "安装或修复本机 TUN 服务？"
+        alert.buttons.first?.title = "打开系统安装器"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if !NSWorkspace.shared.open(package) { tunServiceHelp() }
+    }
+
+    @objc private func openTunSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
+
+    @objc private func tunServiceHelp() {
+        let alert = messageBox("请使用完整的 infin.app，在应用程序目录中打开。若已移动或重新构建，请先用原版卸载服务，再从新版安装。", cancel: false)
+        alert.runModal()
+    }
+
+    @objc private func installTunService() {
+        guard tunService.status == .notRegistered else { refreshTunService(); return }
+        let alert = messageBox("安装后，请在系统设置中允许 infin 在后台运行。服务仅在请求 TUN 时创建虚拟网卡和路由，不读取订阅。安装不会开启 TUN。", cancel: true)
+        alert.messageText = "安装 TUN 服务？"
+        alert.buttons.first?.title = "安装"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try tunService.register()
+            if tunService.status == .requiresApproval { openTunSettings() }
+        } catch {
+            let notice = NSAlert(error: error)
+            notice.informativeText += "\n请确认已将应用移到应用程序目录，且系统允许后台运行。"
+            notice.runModal()
+        }
+        refreshTunService()
+    }
+
+    @objc private func removeTunService() {
+        guard tunService.status == .enabled || tunService.status == .requiresApproval else {
+            refreshTunService()
+            return
+        }
+        let alert = messageBox("当前连接会保持到你关闭 TUN。再次使用时可重新安装或选择临时授权。配置和订阅不变。", cancel: true)
+        alert.messageText = "卸载 TUN 服务？"
+        alert.buttons.first?.title = "卸载"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do { try tunService.unregister() }
+        catch { NSAlert(error: error).runModal() }
+        refreshTunService()
     }
 
     private func refreshMenuState() {
@@ -222,14 +445,8 @@ import WebKit
         startItem?.isEnabled = true
         let check = """
         (() => {
-          const panel = document.querySelector('#desk-power');
-          if (!panel || window.top !== window || location.hash) return '';
-          const has = code => !!panel.querySelector('[data-act="' + code + '"]');
-          if (has('stop')) return 'running';
-          if (has('unlock')) return 'locked';
-          if (has('goto:11')) return 'missing';
-          if (has('start')) return 'stopped';
-          return '';
+          if (window.top !== window || location.hash) return '';
+          return window.infinDesktop?.state() ?? '';
         })()
         """
         view.evaluateJavaScript(check) { [weak self, weak view] value, _ in
@@ -322,7 +539,8 @@ import WebKit
     }
 
     func send(_ command: String) {
-        guard ["window", "stop", "exit"].contains(command), let pipe, app?.isRunning == true else { return }
+        guard ["window", "stop", "exit", "mac-tun-temporary", "mac-tun-pending", "mac-tun-service", "mac-tun-needs-install"].contains(command),
+              let pipe, app?.isRunning == true else { return }
         do { try pipe.fileHandleForWriting.write(contentsOf: Data((command+"\n").utf8)) }
         catch { status.title = "本机服务连接已断开" }
     }
@@ -402,6 +620,8 @@ import WebKit
             try p.run()
             app = p
             pipe = input
+            lastTunMode = nil
+            refreshTunService()
             ready = false
             showState(args.contains("--auto-update") ? "正在检查受管内核…" : "正在启动本机服务…")
             // Only a child that has never completed the startup handshake can time out here.
@@ -478,13 +698,30 @@ import WebKit
         }
     }
 
+    // Launch Services can deliver the URL before the initial page exists.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard !closing, !quitting, !confirming, pendingImport == nil, urls.count == 1,
+              let link = urls.first?.absoluteString, DesktopSupport.acceptsImport(link) else { return }
+        pendingImport = link
+        guard window != nil else { return }
+        openUI()
+        deliverImport()
+    }
+
+    private func deliverImport() {
+        guard let link = pendingImport, let view = content, !view.isHidden, ready,
+              !closing, !quitting, view.url?.absoluteString == DesktopSupport.page else { return }
+        pendingImport = nil
+        // Only base64 data enters the script, never the incoming URL itself.
+        let payload = Data(link.utf8).base64EncodedString()
+        perform("window.infinDesktop?.importLink(atob('\(payload)')) === true") { [weak self] ok in
+            if !ok { self?.messageBox("请先完成当前操作，再重新点击导入链接。", cancel: false).runModal() }
+        }
+    }
+
     private static let canLeave = """
     (() => {
-      if (window.top !== window || !window.infinCanClose?.()) return false;
-      if (document.querySelector('dialog[open],.ig-editor:not(:empty),.ip-editor:not(:empty),.ip-set-editor:not(:empty)')) return false;
-      const fields = document.querySelectorAll('#strategy input,#w-policy input,#w-policy textarea');
-      return Array.from(fields).every(x => ['checkbox','radio'].includes(x.type)
-        ? x.checked === x.defaultChecked : x.value === x.defaultValue);
+      return window.top === window && !location.hash && window.infinDesktop?.canChange() === true;
     })()
     """
 
@@ -514,9 +751,7 @@ import WebKit
         afterEditing { [weak self] in
             self?.perform("""
             (() => {
-              const b = document.querySelector('.w-side [data-act="goto:\(page)"]');
-              if (!b) return false;
-              b.click(); return true;
+              return window.infinDesktop?.go(\(page)) === true;
             })()
             """) { _ in }
         }
@@ -526,11 +761,7 @@ import WebKit
         afterEditing { [weak self] in
             self?.perform("""
             (() => {
-              const panel = document.querySelector('#desk-power');
-              if (!panel || panel.querySelector('[data-act="stop"]')) return false;
-              const b = panel.querySelector('[data-act="unlock"],[data-act="start"],[data-act="goto:11"]');
-              if (!b || b.disabled) return false;
-              b.click(); return true;
+              return window.infinDesktop?.start() === true;
             })()
             """) { _ in }
         }
@@ -698,7 +929,7 @@ extension InfinMenu {
         // Finishing the document download does not imply that the editor has
         // connected and loaded its data. The per-view timer bounds retries.
         guard content === view, view.isHidden, ready, !closing, !quitting else { return }
-        let check = "window.top===window && !location.hash && typeof window.infinCanClose==='function' && !!document.querySelector('#app .w-side')"
+        let check = "window.top===window && !location.hash && typeof window.infinDesktop?.canChange==='function' && !!document.querySelector('#app .st-top')"
         view.evaluateJavaScript(check) { [weak self, weak view] value, _ in
             guard let self, let view, self.content === view, self.ready, !self.closing, !self.quitting else { return }
             guard value as? Bool == true, self.isAppPage(view.url) else {
@@ -712,6 +943,7 @@ extension InfinMenu {
             view.isHidden = false
             self.window.makeFirstResponder(view)
             self.refreshMenuState()
+            self.deliverImport()
             if let action = self.deferredAction {
                 self.deferredAction = nil
                 self.afterEditing(action)

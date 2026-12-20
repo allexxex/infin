@@ -368,7 +368,7 @@ function restoredVersion(state,index){
  return next
 }
 function showVersions(){
- if(inlineWindows&&deskDraft())issue('请先保存或取消当前编辑。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消当前编辑。')
  const list=model.versions||[],owner=model,generation=rev
  const content=list.map((item,index)=>{
   const old=item.before

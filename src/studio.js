@@ -1,5 +1,5 @@
 // Desktop renderer. A single WebView owns navigation and the protected workspace.
-function studioEnabled(){return inlineWindows&&!backgroundRefresh}
+function studioEnabled(){return studioDesktop&&!backgroundRefresh}
 const studioNav=[0,3,2,4,5]
 const studioSections=[7,6,8,10,11]
 const studioLabel=n=>({2:'订阅',9:'高级工具'})[n]||names[n]
@@ -109,7 +109,7 @@ function studioHead(){
  if(tab===2)return {eye:'订阅管理',title:all.length+' 份订阅',detail:all.reduce((n,p)=>n+p.nodes.length,0)+' 条线路　·　'+all.filter(deskScheduled).length+' 份自动更新'}
  if(tab===4)return {eye:['规则模式','全局策略组','直连模式'][model.mode],title:stat.running?liveRows().length+' 条连接':'暂无连接',detail:stat.running?'↓ '+fmt(historyDown.at(-1))+'/s　　↑ '+fmt(historyUp.at(-1))+'/s':'启动代理后可查看连接和分流结果'}
  if(tab===5)return {eye:'路由规则　·　'+studioProfileName(),title:(model.policy.rules.filter(x=>x.enabled).length+1)+' 条规则',detail:model.mode===0?'未匹配时使用 '+model.policy.final:'切换到规则模式后生效'}
- const desc={7:'系统代理、端口与设备接入',6:'解析器、域名映射与分流',8:'本机事件与调试记录',10:'保护本机数据与迁移配置',11:'infin Windows 客户端与 sing-box 内核',9:'模块、调试与运行方案'}
+ const desc={7:'系统代理、端口与设备接入',6:'解析器、域名映射与分流',8:'本机事件与调试记录',10:'保护本机数据与迁移配置',11:inlineWindows?'infin Windows 客户端与 sing-box 内核':'sing-box 版本、更新与回退',9:'模块、调试与运行方案'}
  return {eye:'设置',title:studioLabel(tab),detail:desc[tab]||''}
 }
 function studioClock(){
@@ -144,15 +144,20 @@ function studioTraffic(){
  }
  return speed('下载','arrow-down',historyDown,'accent')+speed('上传','arrow-up',historyUp,'green')+'<button data-act="goto:4"><div><small>活跃连接 '+i('chevron-right',14)+'</small><strong>'+(live?liveRows().length:0)+'</strong></div></button>'
 }
+function studioShareButton(quick=false){
+ if(!inlineWindows)return ''
+ const text=stat.share?'代理共享 · 已开启':'代理共享'
+ return quick?mini('st-share',text,'radio-tower'):'<button data-act="st-share">'+i('radio-tower',15)+text+'</button>'
+}
 function studioOverview(){
- return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button><button data-act="st-share">'+i('radio-tower',15)+'代理共享'+(stat.share?' · 已开启':'')+'</button><button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
+ return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button>'+studioShareButton()+'<button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
 }
 function studioSettings(){
  return '<div class="st-settings" aria-label="设置分类">'+studioSections.map(n=>'<button data-act="goto:'+n+'" aria-pressed="'+(n===tab)+'">'+i(symbols[n],16)+studioLabel(n)+'</button>').join('')+'</div>'
 }
 function studioTop(){
  const brand='<button class="st-logo" data-act="goto:0" aria-label="infin 概览"><svg viewBox="0 0 46 28" width="36" height="24" aria-hidden="true">        <path d="M23 14C28 8 31 4 35 4c11 0 11 20 0 20C26 24 20 4 11 4C0 4 0 24 11 24c5 0 8-5 12-10" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>        <path d="M28 8C34 1 41 4 42.6 11" stroke="var(--wash)" stroke-width="5.5" fill="none" stroke-linecap="round"/>      </svg>infin</button>'
- const update='<button class="st-update-link" data-act="goto:11" aria-label="应用更新" hidden>'+i('download',16)+'<span></span></button>'
+ const update=!inlineWindows?'':'<button class="st-update-link" data-act="goto:11" aria-label="应用更新" hidden>'+i('download',16)+'<span></span></button>'
  return '<header class="st-top">'+brand+'<nav aria-label="主导航">'+studioNav.map(n=>'<button data-act="goto:'+n+'">'+studioLabel(n)+'</button>').join('')+'<span class="st-indicator"></span></nav><div class="st-right">'+update+'<button id="desk-save" class="st-saved" data-act="goto:10" title="安全与备份"></button><button class="w-theme" data-act="theme" title="切换明暗主题" aria-label="切换明暗主题">'+i(isNight()?'sun':'moon',18)+'</button><button class="st-gear" data-act="goto:7" title="设置" aria-label="设置">'+i('sliders-horizontal',18)+'</button></div></header>'
 }
 function studioUpdate(selector,html){
@@ -183,7 +188,7 @@ function studioMount(app){
  const locked=studioLocked()&&tab!==10&&tab!==11
  if(locked)page.innerHTML='<div class="st-lock">'+mini('unlock','解锁配置','lock-keyhole','primary')+mini('goto:10','管理备份')+(stat.running?mini('stop','停止代理'):'')+'</div>'
  else{
-  const tools=tab===7?'<div class="st-quick"><span class="st-local"></span>'+studioGroupSettings()+mini('st-share',stat.share?'代理共享 · 已开启':'代理共享','radio-tower')+mini('goto:9','高级工具','square-terminal')+'</div><section class="st-tun-service" aria-label="TUN 服务"></section>':''
+  const tools=tab===7?'<div class="st-quick"><span class="st-local"></span>'+studioGroupSettings()+studioShareButton(true)+mini('goto:9','高级工具','square-terminal')+'</div>'+(inlineWindows?'<section class="st-tun-service" aria-label="TUN 服务"></section>':note('系统代理取决于当前桌面环境。TUN 需要系统网络权限，未授权时可使用「仅运行本机端口」。')):''
   page.innerHTML=(tab>=6?studioSettings()+tools:'')+body()
  }
  page.dataset.st=String(tab)
@@ -204,13 +209,13 @@ function studioReady(){
   else studioGroupReady()
  }
  if(tab===6)studioDNS()
- if(tab===7&&!studioJob)studioRefreshTunService()
+ if(inlineWindows&&tab===7&&!studioJob)studioRefreshTunService()
 }
 function studioSync(){
  if(!$('.st-copy'))return
  const scene=({0:'home',2:'subs',3:'teams',4:'sessions',5:'rules'})[tab]||'more'
  studioArt?.(scene+'/'+(connected&&stat.running?'on':'off'))
- if(typeof studioAppUpdateSync==='function')studioAppUpdateSync()
+ if(inlineWindows&&typeof studioAppUpdateSync==='function')studioAppUpdateSync()
  studioUpdate('.st-info',studioHero())
  if($('.st-copy time'))$('.st-copy time').textContent=studioClock()
  studioNetworkSync()
@@ -287,7 +292,7 @@ async function studioShareDialog(){
  dialog.addEventListener('close',()=>clearInterval(timer),{once:true})
 }
 function studioAction(action){
- if(action==='st-share')return studioShareDialog()
+ if(action==='st-share'&&inlineWindows)return studioShareDialog()
  if(action!=='st-dns'||tab!==6)return
  if(deskDraft())return say('请先保存当前 DNS 设置。')
  const template={dnsType:'local',dnsAddress:'',dnsSystemSuffixes:'',strategy:'',cache:true,lookupByRule:false,resolveIPs:false,fakeIP:false,dnsProfile:'',dnsHosts:'',dnsPolicies:[]}

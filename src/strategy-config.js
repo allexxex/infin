@@ -217,7 +217,7 @@ function saveEditedGroups(next){
 let switchingGroup=false
 async function useStrategyChoice(index,name){
  if(switchingGroup)issue('正在切换策略，请稍候。')
- if(inlineWindows&&deskDraft())issue('请先保存或取消正在编辑的策略。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消正在编辑的策略。')
  const previous=model
  const root=index===-1
  const source=root?null:model.groups[index]
@@ -436,7 +436,7 @@ function addGroupBatch(batch,choice){
  markChanged('已添加 '+batch.added.length+' 个策略组'+(stat.running?'，请应用更改':''))
 }
 function quickSmart(){
- if(inlineWindows&&deskDraft())issue('请先保存或取消正在编辑的策略。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消正在编辑的策略。')
  const batch=groupBatch(smartExample())
  addGroupBatch(batch,batch.added[0].tag)
 }
@@ -562,7 +562,7 @@ function importPreview(batch){
  return lines.join('')
 }
 function strategyImport(text=list().length?smartExample():'',previewOnOpen=false,subscription=null){
- if(inlineWindows&&deskDraft())issue('请先保存或取消正在编辑的策略。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消正在编辑的策略。')
  let preview=null,loading=false,original=text,granted=false
  const label='预览配置'
  const form=openDialog('导入节点、策略组和规则',

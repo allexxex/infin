@@ -1,8 +1,12 @@
-# 构建 infin v0.3.13 · Windows x64
+# 构建 infin v0.3.14 · Windows x64 与 macOS 通用版
 
-只想安装或升级，请直接看 [Windows 使用指南](docs/Windows.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.13 公开构建记录](https://github.com/allexxex/infin/actions/runs/50501556192) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.13)。
+只想安装或升级，请直接看 [Windows 使用指南](docs/Windows.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.14 公开构建记录](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.14)。
 
-## 准备环境
+## macOS 通用版
+
+在 macOS 13+ 使用 Xcode、Go 1.26.12 和 Node.js 26.15.0，在源码根目录运行 `RUNNER_TEMP="$(mktemp -d)" bash .github/build-macos.sh`。脚本校验上游源码，构建两种架构并测试本地控制台，在输出目录的 `infin-macos-dist` 中生成通用 ZIP、可本地编译的套件和摘要。公开版服务检查当前图形会话账户与控制台签名。个人构建说明见 [Mac 指南](platforms/desktop/macos/README.md)。
+
+## Windows 准备环境
 
 本地构建使用 Windows x64、PowerShell 7、`tar.exe`、**Go 1.26.12** 和 Node.js 26.15.0。将这些工具加入当前终端的 `PATH`。首次构建需联网获取 Go 模块、WebView2 SDK 和 nlohmann/json，无需安装 npm 包。运行客户端需要 WebView2 Runtime。
 
@@ -13,11 +17,11 @@
 
 ## 从 Git 仓库构建整套发布文件
 
-在 PowerShell 7 中执行。已有干净的 v0.3.13 工作树时，直接从仓库根目录执行最后三行。脚本通过 `git archive HEAD` 导出源码，并检查重建后受版本控制的文件是否有变化。每次使用新的工作目录。
+在 PowerShell 7 中执行。已有干净的 v0.3.14 工作树时，直接从仓库根目录执行最后三行。脚本通过 `git archive HEAD` 导出源码，并检查重建后受版本控制的文件是否有变化。每次使用新的工作目录。
 
 ```powershell
-git clone --branch v0.3.13 --depth 1 https://github.com/allexxex/infin.git infin-v0.3.13
-Set-Location -LiteralPath ./infin-v0.3.13
+git clone --branch v0.3.14 --depth 1 https://github.com/allexxex/infin.git infin-v0.3.14
+Set-Location -LiteralPath ./infin-v0.3.14
 $work = Join-Path $HOME ("infin-build-" + [guid]::NewGuid().ToString("N"))
 pwsh -NoProfile -File ./.github/build-windows.ps1 -WorkDir $work
 if ($LASTEXITCODE -eq 0) { Get-ChildItem -LiteralPath "$work/dist" }
@@ -27,7 +31,7 @@ if ($LASTEXITCODE -eq 0) { Get-ChildItem -LiteralPath "$work/dist" }
 
 ## 从源码 ZIP 构建免安装版
 
-1. 下载 [infin 源码 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.13/infin-0.3.13-source.zip) 和 [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.13/sing-box-1.14.9-source.tar.gz)，按 [SHA256SUMS.txt](https://github.com/allexxex/infin/releases/download/v0.3.13/SHA256SUMS.txt) 核对。只解压 ZIP，把 `sing-box-1.14.9-source.tar.gz` 放在源码根目录的上一级。
+1. 下载 [infin 源码 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.14/infin-0.3.14-source.zip) 和 [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.14/sing-box-1.14.9-source.tar.gz)，按 [SHA256SUMS.txt](https://github.com/allexxex/infin/releases/download/v0.3.14/SHA256SUMS.txt) 核对。只解压 ZIP，把 `sing-box-1.14.9-source.tar.gz` 放在源码根目录的上一级。
 2. 解压 [LLVM-MinGW 20261202 UCRT x64](https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-x86_64.zip)，把其中的 `bin` 目录加入 `PATH`。
 3. 在含 `rebuild-windows.ps1` 的目录打开 PowerShell 7，运行以下命令。此流程无需 Git 仓库或 WiX。
 

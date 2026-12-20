@@ -1,4 +1,4 @@
-// Windows Studio. The view projects real workspaces, sing-box selectors, and
+// Desktop Studio. The view projects real workspaces, sing-box selectors, and
 // host-managed strategy snapshots. No measurements or samples are persisted.
 const sgNames={selector:'手动选择',smart:'Smart 选路',urltest:'自动测速',fallback:'故障转移','load-balance':'负载均衡',chain:'链式代理',subnet:'按网络选择'}
 const sgMethods={delay:'延迟测速',udp:'UDP 检测',bandwidth:'下载测速',upload:'上传测速'}
@@ -162,7 +162,7 @@ function sgPreset(){
   })
 }
 function sgCanEdit(){
- if(inlineWindows&&deskDraft())issue('请先保存或取消待编辑的策略。')
+ if(studioDesktop&&deskDraft())issue('请先保存或取消待编辑的策略。')
 }
 function sgChainRole(index,count){
  return index===0?'入口':index===count-1?'出口':'中转'
@@ -543,7 +543,7 @@ function studioGroupReady(){
  }
 }
 function sgDispatch(code){
- if(inlineWindows)return deskAction(code)
+ if(studioDesktop)return deskAction(code)
  return dispatch(code).catch(ex=>say(problem(ex)))
 }
 function sgMore(g,rows,item){

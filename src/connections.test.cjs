@@ -5,10 +5,10 @@ const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 const {runInNewContext}=require('node:vm')
 const source=readFileSync(join(__dirname,'workspace.js'),'utf8')
-function renderRows(connections){
- const ctx={URL,URLSearchParams,TextEncoder,TextDecoder,location:{search:'?console'},connections}
+function renderRows(connections,tunIssue){
+ const ctx={URL,URLSearchParams,TextEncoder,TextDecoder,location:{search:'?console'},connections,tunIssue}
  return runInNewContext('(()=>{\n'+source.replace('return {active,init}','')+
-  '\nstat={running:true};traffic={connections};return (s="")=>{connectionFilter=s;return connectionRows()}})()',ctx)
+  '\nstat={running:true};traffic={connections,tunIssue};return (s="")=>{connectionFilter=s;return connectionRows()}})()',ctx)
 }
 test('internal SOCKS rule details are removed before search and chains read from group to exit',()=>{
  const ip='2001:db8::42'
@@ -38,6 +38,17 @@ test('URL credentials, arbitrary IDs and private chain labels never appear or ma
  assert.doesNotMatch(render(),/privateMarker|infin-|<img|data-act="close:/)
  assert.match(render(),/Smart → &lt;img onerror=alert\(1\)&gt; → 已隐藏 → 已隐藏/)
  assert.match(render('privateMarker'),/暂无匹配/)
+})
+test('desktop TUN traffic is not the private SOCKS dispatch',()=>{
+ assert.match(renderRows([],'UDP 或 QUIC 连接超时')(),/近期 TUN 错误 · UDP 或 QUIC 连接超时/)
+ assert.doesNotMatch(renderRows([],'<img onerror=alert(1)>')(),/<img/)
+ for(const type of ['tun/infin-tun-web','tun/tun-in']){
+  const row={metadata:{type,host:'example.invalid',network:'tcp'},rule:'final',chains:['PROXY']}
+  const html=renderRows([row])()
+  assert.match(html,/tcp · TUN · FINAL/)
+  assert.doesNotMatch(html,/内部转接|infin-tun-web/)
+  assert.doesNotMatch(renderRows([{...row,rule:'auth_user=privateMarker'}])(),/privateMarker/)
+ }
 })
 test('ordinary process, domain, IP and rule searches keep the close action',()=>{
  const render=renderRows([null,{id:'a_b-9',metadata:{host:'media.example.org',

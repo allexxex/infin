@@ -6,6 +6,9 @@ const active=hosted||query.has('console')||(document.body.dataset.start==='auto'
 const desktop=hosted&&query.get('desktop')==='1'
 const nativeWindows=desktop&&window.infinNativeWindows===true
 const inlineWindows=nativeWindows&&window.infinInline===true
+// Only the desktop host accepts ?desktop=1. Keep native Windows APIs separate.
+const portableDesktop=desktop&&!nativeWindows&&window===window.top
+const studioDesktop=inlineWindows||portableDesktop
 const backgroundRefresh=inlineWindows&&window.infinInitialTab===-1
 let token=''
 const vaultKey='infin.workspace.v1',uiKey=desktop?'infin.desktop.appearance':'infin.appearance'
@@ -920,8 +923,8 @@ function protectDialog(action){
    if(!restore){lockKey=key;salt=s}
    else if(!desktop)lockKey=salt=null
    lastFetch.clear();groupFilter=-1;filter=''
-   if(inlineWindows)deskResetPages()
-   tab=desktop&&!restore?(inlineWindows?tab:deskInitialTab()):0
+   if(studioDesktop)deskResetPages()
+   tab=desktop&&!restore?(studioDesktop?tab:deskInitialTab()):0
    markChanged(restore?desktop?'已恢复备份':vaultBlob?'已恢复到临时会话，原加密存档仍保留。':'已恢复到当前会话，可开启加密保存。':'已解锁',true)
   },restore?'恢复':'解锁')
  }
@@ -1105,7 +1108,7 @@ function importDialog(){
    if(pending.nodes.some(n=>names.has(n.tag)))issue('包含前置代理的来源与本机节点重名，请先改名。')
   }
   model=checkedSourceProfile(null,pending)
-  groupFilter=-1;filter='';tab=inlineWindows?3:1
+  groupFilter=-1;filter='';tab=studioDesktop?3:1
   markChanged('已导入 '+pending.nodes.length+' 个节点',true)
  },'解析并预览')
  const dns=dohDialog(form)
@@ -1365,12 +1368,13 @@ function connectionRows(){
  for(const r of past?endedRows:liveRows()){
   if(!r||typeof r!=='object')continue
   const m=r.metadata||{}
-  const internal=/\/infin-/i.test(m.type)||/auth[_-]?user|infin-/i.test(r.rule)
+  const tun=/^tun\/(?:infin-tun-web|tun-in)$/i.test(m.type||'')
+  const internal=(!tun&&/\/infin-/i.test(m.type))||/auth[_-]?user|infin-/i.test(r.rule)
   const rule=internal?'内部转接':/^final$/i.test(r.rule)?'FINAL · 未命中其他规则':connectionLabel(r.rule)
   const chain=Array.isArray(r.chains)?r.chains.slice(-48).reverse().map(connectionLabel).filter(Boolean).join(' → '):''
   const nameOfProcess=typeof flowProcess==='function'?flowProcess(r):connectionLabel(m.process)
   const winner=typeof verifiedExit==='function'?verifiedExit(r):''
-  const detail=[connectionLabel(m.network),nameOfProcess,rule,chain+(winner?' → '+winner:''),past?when(r.closedAt):''].filter(Boolean).join(' · ')
+  const detail=[connectionLabel(m.network),tun?'TUN':'',nameOfProcess,rule,chain+(winner?' → '+winner:''),past?when(r.closedAt):''].filter(Boolean).join(' · ')
   const ip=connectionLabel(m.destinationIP),name=connectionLabel(m.host)||ip||'—'
   const port=/^\d{1,5}$/.test(m.destinationPort)?':'+m.destinationPort:''
   const host=port&&name.includes(':')&&!name.startsWith('[')?'['+name+']':name
@@ -1378,10 +1382,11 @@ function connectionRows(){
   all.push({r,host,port,detail})
   if(all.length>400)break
  }
- return all.slice(0,400).map(({r,host,port,detail})=>{
+ const hint=!past&&traffic.tunIssue?note('近期 TUN 错误 · '+connectionLabel(traffic.tunIssue)):''
+ return hint+(all.slice(0,400).map(({r,host,port,detail})=>{
   const close=typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(r.id)?mini('flow-detail:'+r.id,'详情')+(past?'':mini('close:'+r.id,'断开','','danger')):''
   return `<div class="w-split"><div class="w-grow"><b>${esc(host+port)}</b><small>${esc(detail)}</small></div><span>↓ ${fmt(r.download)}　↑ ${fmt(r.upload)}</span>${close}</div>`
- }).join('')+(all.length>400?note('显示前 400 条，请缩小筛选范围。'):'')||note(stat.running?'暂无匹配的连接。':'尚未启动本机内核。')
+ }).join('')+(all.length>400?note('显示前 400 条，请缩小筛选范围。'):'')||note(stat.running?'暂无匹配的连接。':'尚未启动本机内核。'))
 }
 function configPage(){
  let body
@@ -1442,7 +1447,7 @@ function body(){
   }
  case 3:return strategyPage()
  case 4:return snippet(endedRows?'最近结束':'实时连接',connectionToolbar())
-  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!inlineWindows?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
+  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!studioDesktop?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
  case 8:return `<div class="w-stack">${snippet('HTTP 调试',note('检查本机测试请求、调试模块和脱敏会话。'),mini('lab-archive','调试摘要')+mini('lab',stat.lab?'调试运行中':'打开调试'))}${snippet('本机服务事件','<pre class="w-source" id="w-log">'+esc(logReport())+'</pre>')}${snippet('工作区操作',events.map(([t,msg])=>`<div class="w-event"><time>${esc(t)}</time>${esc(msg)}</div>`).join('')||note('暂无操作。'),mini('clear-log','清空操作记录'))}</div>`
  case 9:return configPage()
  case 10:return backupPage()
@@ -1451,10 +1456,10 @@ function body(){
 }
 function render(){
  if(backgroundRefresh)return
- if(inlineWindows)deskRememberPage()
+ if(studioDesktop)deskRememberPage()
  document.title='infin · '+names[tab]
  const app=$('#app')
- app.className='w-root'+(drawer?' open':'')+(desktop?' desk'+(inlineWindows?' inline':deskCompact?' folded':''):'')
+ app.className='w-root'+(drawer?' open':'')+(desktop?' desk'+(studioDesktop?' inline':deskCompact?' folded':''):'')
  const navigation=desktop?'':names.map((n,j)=>`<button class="w-nav ${tab===j?'current':''}" data-act="goto:${j}">${i(symbols[j],17)}${n}</button>`).join('')
  if(typeof studioEnabled==='function'&&studioEnabled())studioMount(app)
  else app.innerHTML=desktop?deskShell():`<nav class="w-side"><button class="w-brand" data-act="goto:0">${brandMark('work')}infin</button>${navigation}<div class="w-grow"></div><button class="w-nav" data-act="help">${i('circle-help',17)}运行说明</button></nav><button class="w-mask" aria-label="关闭菜单" data-act="menu"></button>
@@ -1472,12 +1477,12 @@ function render(){
    if(typeof studioJob!=='undefined'&&studioJob)issue('网络正在切换，稍后可保存。')
    // The tray can change access while this page stays open. Never replay
    // a hidden TUN value when saving the port or virtual adapter options.
-   if(inlineWindows&&tab===7&&studioEnabled())next.tun=model.policy.tun
+   if(studioDesktop&&tab===7&&studioEnabled())next.tun=model.policy.tun
    const candidate=tab===5?editedRuleModel(model,next):{...model,policy:next}
    if(model.modules?.length)layeredPolicy(candidate)
    if(inlineWindows&&tab===7&&$('#desk-system'))model.system=$('#desk-system').checked
    if(typeof rememberVersion==='function'){rememberVersion(model,candidate,'调整配置之前');model.versions=candidate.versions||model.versions}
-   model.groups=candidate.groups;model.policy=candidate.policy;markChanged(inlineWindows?'设置已保存':'已保存到工作区')
+   model.groups=candidate.groups;model.policy=candidate.policy;markChanged(studioDesktop?'设置已保存':'已保存到工作区')
   },typeof studioEnabled==='function'&&studioEnabled(),tab===5?{tags:list().map(r=>r.tag),groups:model.groups}:null))
   if(tab===5)target.querySelector('.ip-title').insertAdjacentHTML('beforeend',mini('rule-notices','命中提醒')+mini('resources','来源')+mini('versions','撤销与版本')+mini('trace-route','分流测试')+mini('config-groups','从配置添加','file-text'))
   if((tab===5||tab===6)&&model.modules?.some(m=>m.enabled)){
@@ -1513,7 +1518,7 @@ function render(){
   $('#profile-filter').onchange=e=>{nodePage=0;groupFilter=Number(e.target.value);refreshNodes()}
  }
  if(typeof studioEnabled==='function'&&studioEnabled())studioReady()
- if(inlineWindows)deskPageReady()
+ if(studioDesktop)deskPageReady()
 }
 
 
@@ -1700,7 +1705,7 @@ async function dispatch(code){
    else if(!localWrite(vaultKey,blob))issue('无法保存，保留当前工作区。')
    vaultBlob=blob;rev++;lockKey=null;salt=null;model=blank();tab=0
    void readRuleNotices()
-   if(inlineWindows)deskResetPages()
+   if(studioDesktop)deskResetPages()
    filter='';groupFilter=-1;connectionFilter='';events=[];clearMeasurements();lastFetch.clear()
    say('已锁定编辑内容，运行中的内核不受影响');render()
   }break
@@ -1824,7 +1829,7 @@ async function schedule(limit=Infinity){
  if(scheduleActive||!token||refreshing.size||(!inlineWindows&&(document.querySelector('dialog[open]')||busy)))return
  scheduleActive=true
  try{
-  const ready=()=>!busy&&!refreshing.size&&(inlineWindows?!(deskEditing()||pane.pending||deskSaving||deskWriteError):
+  const ready=()=>!busy&&!refreshing.size&&(studioDesktop?!(deskEditing()||pane.pending||deskSaving||deskWriteError):
    !document.querySelector('dialog[open],.ig-editor:not(:empty),.ip-editor:not(:empty),.ip-set-editor:not(:empty)')&&![3,6,7].includes(tab))
   for(const p of model.profiles){
    if(!ready())return
@@ -1859,10 +1864,11 @@ async function init(){
    document.body.classList.add('studio')
    if(!storeGet(uiKey))document.body.classList.toggle('dark',matchMedia('(prefers-color-scheme:dark)').matches)
   }
-  deskCompact=!inlineWindows&&storeGet('infin.desktop.folded')==='1'
+  deskCompact=!studioDesktop&&storeGet('infin.desktop.folded')==='1'
   tab=deskInitialTab()
-  if(inlineWindows&&tab===1)tab=3
+  if(studioDesktop&&tab===1)tab=3
   if(inlineWindows){deskBridge();deskTitleTheme()}
+  if(portableDesktop)deskPlatformBridge()
   $('#app').innerHTML='<div class="w-empty">正在启动 infin…</div>'
   while(!connected){
    try{
@@ -1881,13 +1887,13 @@ async function init(){
     if(pane.leaving)return
    }
   }
-  window.infinCanClose=inlineWindows?()=>pane.leaving||(!deskEditing()&&!pane.pending&&!refreshing.size&&deskCanClose()):deskCanClose
+  window.infinCanClose=studioDesktop?()=>pane.leaving||(!deskEditing()&&!pane.pending&&!refreshing.size&&deskCanClose()):deskCanClose
   if(inlineWindows){
    if(!await deskOpenInline())return
   }else{
    try{await deskOpen()}catch{say('无法读取本地配置，已暂停本机写入。请确认应用存储可用。')}
   }
-  if(inlineWindows&&stat.running)dirty=!runKey||+runKey!==stat.pid
+  if(studioDesktop&&stat.running)dirty=!runKey||+runKey!==stat.pid
   // A one-shot, hidden WebView runs exactly the same guarded import pipeline.
   // Nothing runs while a password is required. Wait for the atomic DPAPI write
   // before returning ownership to the native UI.
@@ -1905,7 +1911,7 @@ async function init(){
  $('#app').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]')
   if(b&&!b.disabled){
-   if(inlineWindows)deskAction(b.dataset.act)
+   if(studioDesktop)deskAction(b.dataset.act)
    else dispatch(b.dataset.act).catch(e=>say(problem(e)))
   }
  })
@@ -1913,7 +1919,7 @@ async function init(){
  window.addEventListener('beforeunload',e=>{if(desktop?!window.infinCanClose():!lockKey&&JSON.stringify(model)!==JSON.stringify(blank())){e.preventDefault();e.returnValue=true}})
  render()
  if(!inlineWindows||[0,3,4,8].includes(tab))poll()
- if(inlineWindows)schedule()
+ if(studioDesktop)schedule()
  if(token){setInterval(poll,2000);setInterval(schedule,15000)}
 }
 return {active,init}

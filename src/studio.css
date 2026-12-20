@@ -1,4 +1,4 @@
-/* Windows client. The existing editors, tester and runtime share one shell. */
+/* Desktop client. The existing editors, tester and runtime share one shell. */
 /* Keep the viewport centered while navigating between short and long pages.
    Leave the document scrollable and keep normal scrollbars inside editors. */
 html:has(>body.studio){scrollbar-gutter:stable both-edges}
@@ -15,7 +15,7 @@ body.studio {
  --paper:light-dark(#fff,#181b23);--text:light-dark(#19243b,#f7f8fd);--sub:light-dark(#667084,#afb8cc);--line:light-dark(#e8ebf2,#303542);--off:light-dark(#e2e6ef,#404659);--pale:light-dark(#f3f5f9,#232832);--accent:light-dark(#4959d2,#a9afff);--wash:light-dark(#56a7f0,#8ad5ef);--green:light-dark(#139674,#55d5ae);--rad:17px;--gut:clamp(18px,3.6cqw,38px);
  --bg:var(--paper);--p:var(--paper);--ink:var(--text);--muted:var(--sub);--teal:var(--green);--blue:var(--accent);--soft:var(--pale);
  --gut:clamp(20px,3.5vw,54px);--stars:0;
- background:var(--paper);color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+ background:var(--paper);color:var(--text);font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif;
 }
 body.studio.dark{color-scheme:dark;--stars:.9;--p:var(--paper);--ink:var(--text);--muted:var(--sub);--teal:var(--green);--blue:var(--accent);--soft:var(--pale);--bg:var(--paper)}
 body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--line:light-dark(#e8ebf2,#303542);--blue:var(--accent);--bg:var(--paper);background:var(--paper);max-width:1550px;margin:auto}

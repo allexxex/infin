@@ -52,6 +52,14 @@ func desktopPipe(r io.Reader, w io.Writer, c *console, address string, stop cont
 	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		switch strings.TrimSpace(sc.Text()) {
+		case "mac-tun-needs-install":
+			c.macTunMode.Store(macTunNotInstalled)
+		case "mac-tun-temporary":
+			c.macTunMode.Store(macTunTemporary)
+		case "mac-tun-pending":
+			c.macTunMode.Store(macTunPending)
+		case "mac-tun-service":
+			c.macTunMode.Store(macTunRegistered)
 		case "window":
 			// Only the desktop process holds this private pipe. Never pass a
 			// session URL through the command line, logs, or a browser launcher.
