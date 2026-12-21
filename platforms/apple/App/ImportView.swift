@@ -8,10 +8,19 @@ import CoreImage
 struct ImportView: View {
     @EnvironmentObject private var store: Workspace
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    private let request: WebImportRequest?
+    @State private var name: String
     @State private var remote = true
-    @State private var text = ""
-    @State private var full = false
+    @State private var text: String
+    @State private var full: Bool
+
+    init(request: WebImportRequest? = nil) {
+        self.request = request
+        _name = State(initialValue: request?.name ?? "")
+        _text = State(initialValue: request?.source ?? "")
+        _full = State(initialValue: request != nil)
+    }
+
     @State private var reuse = false
     @State private var scheduled = true
     @State private var useProbeSettings = false
@@ -72,6 +81,10 @@ struct ImportView: View {
     var body: some View {
         List {
             Section("来源") {
+                if let request, remote, text == request.source {
+                    Text("配置来源 · \(request.host)")
+                    Text("点预览才会下载。保留本机的加密 DNS 设置。").font(.footnote)
+                }
                 TextField("配置名称", text: $name)
                 Toggle("同时导入策略组与分流规则", isOn: $full)
                 nodeSource

@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 @main
 struct InfinApp: App {
     @StateObject private var workspace = Workspace()
+    @State private var pendingImport: WebImportRequest?
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -16,6 +17,25 @@ struct InfinApp: App {
             RootView()
                 .environmentObject(workspace)
                 .tint(Color(red: 0.08, green: 0.55, blue: 0.76))
+                .onOpenURL { link in
+                    guard pendingImport == nil else { return }
+                    guard let request = WebImportRequest(link) else {
+                        workspace.notice = "网页导入链接无效，请检查链接和 HTTPS 来源。"
+                        return
+                    }
+                    pendingImport = request
+                }
+                .sheet(item: $pendingImport) { request in
+                    NavigationStack {
+                        ImportView(request: request)
+                            .environmentObject(workspace)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button("取消") { pendingImport = nil }
+                                }
+                            }
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .NEVPNStatusDidChange)) { _ in
                     workspace.observeStatus()
                 }
@@ -73,6 +93,17 @@ struct Dashboard: View {
 
     var body: some View {
         List {
+            #if os(iOS)
+            Section {
+                MobileOverview()
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            Section {
+                MobileTraffic()
+            }
+            #else
             Section {
                 HStack(spacing: 18) {
                     Image("infin-1024").resizable().frame(width: 68, height: 68)
@@ -91,11 +122,12 @@ struct Dashboard: View {
                 } else if store.profile != nil {
                     Button { Task { await store.connect() } } label: {
                         Label("连接 VPN", systemImage: "power")
-                    }.disabled(!store.canEdit)
+                    }.disabled(!store.canConnect)
                 }
             } footer: {
                 Text("状态来自系统 VPN。已连接表示隧道已启动，不代表远程节点已通过可用性测试。")
             }
+            #endif
             if let profile = store.profile {
                 Section("当前策略") {
                     NavigationLink { NodeList() } label: {

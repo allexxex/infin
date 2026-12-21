@@ -137,6 +137,54 @@ func TestFilePolicySafety(t *testing.T) {
 	}
 }
 
+// Check the three link-import variants against the extension's allowlist.
+// prepare validates and compiles the configuration without launching a core.
+func TestWebImportChains(t *testing.T) {
+	dir := os.Getenv("INFIN_APPLE_TEST_DIR")
+	if dir == "" {
+		t.Skip("run Tests/offline.cjs --fixture to generate web chain fixtures")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "web-chains.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chains []struct {
+		Outbounds, Rules []any
+		Settings         map[string]any
+		Final            string
+	}
+	if err := json.Unmarshal(data, &chains); err != nil || len(chains) != 3 {
+		t.Fatal("missing web import fixtures", err)
+	}
+	for i, chain := range chains {
+		m := sample("smart", []int{12345, 12346}, true)
+		m["outbounds"] = chain.Outbounds
+		route := asMap(m["route"])
+		route["final"] = chain.Final
+		route["rules"] = append(arr(route["rules"]), chain.Rules...)
+		asMap(arr(asMap(m["dns"])["servers"])[1])["detour"] = chain.Final
+		run, p, err := prepare(jsonText(m), "rules", jsonText(chain.Settings))
+		if err != nil || p == nil {
+			t.Fatalf("import %d rejected: %v", i, err)
+		}
+		p.cancel()
+		var generated map[string]any
+		if json.Unmarshal([]byte(run), &generated) != nil || strings.Contains(run, "JP-01") {
+			t.Fatalf("import %d has invalid output or leaked a node label", i)
+		}
+		linked := 0
+		for _, item := range arr(generated["outbounds"]) {
+			if asMap(item)["detour"] != nil {
+				linked++
+			}
+		}
+		if linked < []int{1, 2, 1}[i] {
+			t.Fatalf("import %d lost a chain hop", i)
+		}
+		checkAppleConfig(t, run)
+	}
+}
+
 func TestFileChainSwiftContract(t *testing.T) {
 	dir := os.Getenv("INFIN_APPLE_TEST_DIR")
 	if dir == "" {

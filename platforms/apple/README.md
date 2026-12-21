@@ -1,8 +1,25 @@
-# infin 0.2.4 · iPhone、iPad 与 Apple TV
+# infin 0.3.14 R1 · iPhone 与 iPad 预览源码
 
-适用于 iOS、iPadOS 17 和 tvOS 17 及以上的原生 SwiftUI 源码。可在 Mac 上生成 Xcode 工程并自行签名。当前交付不含已签名的 IPA、Apple 证书或预编译 XCFramework。此版本尚未在 Apple SDK 下完成构建、授权或真机接管。
+> **iOS 预览版未上真机验证。** 尚未在 iPhone 或 iPad 实测安装、系统 VPN 授权、DNS、网络切换和实际收发流量。
 
-## 0.2.4 更新
+适用于 iOS、iPadOS 17 和 tvOS 17 及以上的原生 SwiftUI 源码。可在 Mac 上生成 Xcode 工程并自行签名。[iOS 公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml) 提供未签名的 iOS 真机目标，源码包不含证书或预编译 XCFramework。
+
+## 0.3.14 R1 手机概览与 VPN
+
+- iPhone 和 iPad 使用原生 SwiftUI 概览。连接后暮色富士切换为青绿色，开启系统「减弱动态效果」时直接切换。Apple TV 保留原有遥控器布局。
+- 连接时通过系统扩展消息读取内核的上传、下载和活跃连接数。首个样本只显示累计值，第二个样本起显示速率。「—」表示还没有可用读数。离开概览或进入后台时暂停刷新。
+- 首次连接时按系统提示允许添加 VPN 配置。后续优先复用匹配且启用的配置。更改局域网绕过设置、停用或移除系统配置后，可能需要重新授权。每次连接前都要由你点击按钮。
+- 保存后由本机钥匙串密钥解锁，不要求额外的工作区密码。请保留原始订阅和规则文件。卸载、换机或丢失设备密钥后，可能无法重新打开本机副本。
+- 在 Windows 上完成 iOS ARM64 的 Go 包交叉编译、Swift 语法解析、Foundation 测试及回环测试。Xcode 编译结果可查看对应提交的公开构建日志。编译检查无法确认设备上的网络行为。
+
+## 网页导入和链式代理
+
+- 从网页打开 `infin://import?url=https%3A%2F%2Fexample.org%2Fteam.conf&name=Team` 会预填配置草稿。核对来源后点「预览配置」，检查节点、策略组和规则，再点「确认保存」。网络来源须为无需重定向的 HTTPS 链接。请勿把真实订阅凭据写入公开网页。
+- 使用 `Tests/web-import.conf` 查看示例。把链路写成 `Relay = chain, Smart, JP-01` 可以自动选择入口。改为 `Relay = chain, JP-01, Smart` 可以自动选择出口。Smart 会排除已固定的节点。请将节点与链路写入同一文件。
+- 从文件导入时保留 Apple 隧道原有的加密 DNS。外部规则列表需先改成内联列表。单独导入 Clash 或 Shadowrocket 订阅时只读取节点。
+- 在本机使用 `node Tests/offline.cjs` 可验证订阅和策略解析。链接处理测试已接入 `bash test.sh`，需在安装 Xcode 的 Mac 上验证。尚未完成原生系统唤起、签名和设备连接测试。
+
+## 0.2.4 历史更新
 
 - 在同一份文件中提供节点和策略，开启「同时导入策略组与分流规则」。可在节点或组中用 `underlying-proxy` 指定前置节点或策略组。组内引用会生成保留原节点参数的独立出口，连同原节点最多 64 个。连接需要前置代理的节点时请保持文件策略模式。测速需先连接当前隧道。
 - 文件策略支持在导入预览或「分流与更新」中单独确认使用 Smart 测速参数。未确认时保持默认值。支持 `[General]` 的 `proxy-test-url`、`test-timeout` 及节点的 `test-url`、`test-timeout`。节点参数逐项覆盖全局值。仅允许通过 HTTPS 访问 www.gstatic.com、connectivitycheck.gstatic.com、www.google.com 和 cp.cloudflare.com 的 `/generate_204`，超时为 0.1 至 10 秒。已允许的设置变化时，订阅刷新会暂停替换，需重新预览。
@@ -34,7 +51,7 @@ Smart 会在 TCP 建连迟滞时分批尝试最多三条线路，业务数据仅
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
-ditto -x -k infin-apple-0.2.4-source.zip .
+ditto -x -k infin-apple-0.3.14-r1-source.zip .
 cd apple
 ```
 
@@ -42,19 +59,19 @@ cd apple
 
 ## 一次性构建
 
-在 Mac 上安装完整 Xcode 16 或更高版本、iOS 和 tvOS SDK、Go 1.26.12、Node.js 22 或更新版本，以及 XcodeGen 2.41 以上。先在 Xcode 中完成首次启动和组件安装。确认 `xcode-select -p` 指向完整 Xcode。
+在 Mac 上安装完整 Xcode 16 或更高版本、iOS SDK、Go 1.26.12、Node.js 22 或更新版本，以及 XcodeGen 2.41 以上。先在 Xcode 中完成首次启动和组件安装。确认 `xcode-select -p` 指向完整 Xcode。只构建 iPhone 和 iPad 时使用下方命令。需要 Apple TV 时，另装 tvOS SDK 并将 `bash build.sh ios` 换成 `bash build.sh all`。
 
 在解压出的 `apple` 文件夹中运行以下命令。构建脚本需要访问 GitHub、Go 模块代理和校验服务。使用 `bash` 调用即可，不依赖 ZIP 内的执行权限。
 
 ```bash
 bash test.sh
-bash build.sh
+bash build.sh ios
 open Infin.xcodeproj
 ```
 
 - `test.sh` 执行离线解析、Go 策略、Swift 配置和模块测试。下方列出了可选内核验证。测试只使用合成数据和回环服务，不修改系统 VPN。
 - `build-engine.sh` 获取官方 [sing-box v1.14.9](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9) 的固定源码包，核对 SHA-256 后再解压。它用上游的 gomobile 分支 v0.1.13 编译整个 `Bridge` 包，生成包含真机切片的 `Frameworks/Tunnel.xcframework`。修改适配层后应重新运行 `bash build-engine.sh`。 0.2.1 起支持运行中测速并调整了启动和网络通知的参数，不能混用旧版框架。
-- `build.sh` 按需生成内核框架，运行 XcodeGen，分别对两个 scheme 执行 64 位真机目标的无签名构建。只需生成工程可执行 `bash build.sh generate`。模拟器不在本次构建目标中。
+- `bash build.sh ios` 在临时目录中限定 gomobile 只探测 iOS SDK，生成真机 ARM64 框架并对 Infin 执行无签名构建。原始模块缓存保持不变。切换到 `bash build.sh all` 会重建包含 tvOS 切片的框架并构建两个应用。模拟器不在本次构建目标中。
 - `CI/apple.yml` 为可选的手动构建工作流。将源码包作为独立仓库根目录时，复制到 `.github/workflows/apple.yml` 才可运行。完整仓库使用 `.github/workflows/apple-preview.yml` 进行预览版检查。
 - Apple 端内核随应用一起签名，不在安装后下载或替换可执行代码。升级时需复核上游 API，更新源码版本、摘要与测试，再重新构建签名。
 
@@ -86,7 +103,7 @@ bash test.sh
 ## 在真机上运行
 
 1. 打开生成的 `Infin.xcodeproj`，在 Project 的 Build Settings 将 `INFIN_BASE_ID` 从 `net.example.infin` 改为团队自己的唯一前缀。保留应用的 `.mobile` 和 `.tv` 后缀，以及扩展的 `.Packet` 后缀。
-2. 为应用和对应扩展选择同一开发团队。四个 Target 均需有对应的 App ID 与 provisioning profile，并允许 Network Extensions 的 Packet Tunnel。`Shared/Network.entitlements` 已声明相应能力。无签名构建不会让系统授权 VPN。
+2. 在 Signing & Capabilities 中给 `Infin` 和 `InfinPacket` 选择同一开发团队。两个 Target 各自需要唯一的 App ID 和允许 Network Extensions → Packet Tunnel 的描述文件。仅测试 iOS 时无需配置另外两个 tvOS Target。详见 [Apple 开发者能力表](https://developer.apple.com/help/account/reference/supported-capabilities-ios) 和 [Packet Tunnel 说明](https://developer.apple.com/documentation/networkextension/packet-tunnel-provider)。无签名构建仅用于编译检查。
 3. iPhone 和 iPad 选 `Infin`，Apple TV 选 `InfinTV`。选中已配对的真机，运行并查看首次启动情况。此工程未包含商店上架所需的全套图标、隐私材料及分发签名。
 4. 在应用中点「添加配置」。使用网络订阅时，仅输入受信任的最终 HTTPS 地址，服务端跳转会被拒绝。导入文本或文件时关闭「使用 HTTPS 订阅」。二维码图片中应包含节点数据，若是订阅地址，请改用上面的地址输入框。
 5. 点「预览节点」，看清解析警告和节点数量，确认后保存。打开「出口」可切换节点。默认手动选择，自动模式最多纳入 64 个节点，Libbox 每 5 分钟以 `https://www.gstatic.com/generate_204` 做 URLTest，切换容差 80 毫秒。

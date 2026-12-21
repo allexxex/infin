@@ -29,6 +29,7 @@ final class Workspace: ObservableObject {
     private var providerID: String { (Bundle.main.bundleIdentifier ?? "") + ".Packet" }
     var profile: Profile? { library.current }
     var canEdit: Bool { canTest && measurement == 0 }
+    var canConnect: Bool { canEdit && restored && profile != nil }
     var canTest: Bool { !locked && !busy && testBinding == nil && (status == .disconnected || status == .invalid) }
     var testTarget: TestTarget? {
         guard !locked, !busy, restored, profile != nil else { return nil }
@@ -160,7 +161,7 @@ final class Workspace: ObservableObject {
     }
 
     func connect() async {
-        guard canEdit, let profile else { return }
+        guard canConnect, let profile else { return }
         busy = true
         defer { busy = false }
         do {
@@ -169,24 +170,37 @@ final class Workspace: ObservableObject {
             try validatePriorities(smart)
             let binding = try TunnelTestBinding(profile: profile, revision: revision)
             let target = manager ?? NETunnelProviderManager()
-            let settings = NETunnelProviderProtocol()
-            settings.providerBundleIdentifier = providerID
-            settings.serverAddress = "infin"
-            // Scope the two default routes to this VPN, including requests
-            // made by apps selecting a particular physical interface.
-            settings.enforceRoutes = true
+            guard target.connection.status == .invalid || target.connection.status == .disconnected else {
+                observeStatus()
+                throw Problem("系统 VPN 状态已变化，请重试。")
+            }
+            let existing = target.protocolConfiguration as? NETunnelProviderProtocol
+            var reusable = target.isEnabled && existing?.providerBundleIdentifier == providerID &&
+                existing?.serverAddress == "infin" && existing?.enforceRoutes == true &&
+                existing?.providerConfiguration == nil
             #if os(iOS)
-            settings.excludeLocalNetworks = profile.bypassLAN
+            reusable = reusable && existing?.includeAllNetworks == false &&
+                existing?.excludeLocalNetworks == profile.bypassLAN
             #endif
-            target.protocolConfiguration = settings
-            target.localizedDescription = "infin"
-            target.isEnabled = true
-            try await target.saveToPreferences()
-            try await target.loadFromPreferences()
+            if !reusable {
+                let settings = NETunnelProviderProtocol()
+                settings.providerBundleIdentifier = providerID
+                settings.serverAddress = "infin"
+                settings.enforceRoutes = true
+                #if os(iOS)
+                settings.excludeLocalNetworks = profile.bypassLAN
+                #endif
+                target.protocolConfiguration = settings
+                target.localizedDescription = "infin"
+                target.isEnabled = true
+                try await target.saveToPreferences()
+                try await target.loadFromPreferences()
+            }
             guard binding.target.revision == revision else { throw Problem("启动期间配置已变更。") }
             manager = target
             restored = true
-            guard let session = target.connection as? NETunnelProviderSession else {
+            guard let session = target.connection as? NETunnelProviderSession,
+                  session.status == .disconnected else {
                 throw Problem("系统未返回可用的 VPN 会话。")
             }
             // Do not persist the subscription address or node credentials in VPN preferences.
@@ -195,7 +209,29 @@ final class Workspace: ObservableObject {
             observeStatus()
             testSession = session
             testBinding = binding
-        } catch { notice = (error as? Problem)?.message ?? "启动失败。请确认 VPN 授权、签名和网络扩展可用。" }
+        } catch {
+            // Discard any unsaved in-memory edits to preferences before retrying.
+            restored = false
+            manager = nil
+            busy = false
+            await restoreVPN()
+            notice = (error as? Problem)?.message ?? "启动失败。请确认 VPN 授权、签名和网络扩展可用。"
+        }
+    }
+
+    func trafficSnapshot() async -> TrafficSnapshot? {
+        guard status == .connected, let session = manager?.connection as? NETunnelProviderSession,
+              session.status == .connected, !Task.isCancelled else { return nil }
+        let data: Data? = await withCheckedContinuation { continuation in
+            let reply = TestReply(continuation)
+            do {
+                try session.sendProviderMessage(Data("traffic.v1".utf8)) { reply.finish($0) }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 1.6) { reply.finish(nil) }
+            } catch { reply.finish(nil) }
+        }
+        guard !Task.isCancelled, session === manager?.connection, session.status == .connected,
+              let data else { return nil }
+        return TrafficSnapshot(data, time: ProcessInfo.processInfo.systemUptime)
     }
 
     func stop() {

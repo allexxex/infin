@@ -25,13 +25,23 @@ const InfinApplePolicy=(()=>{
   need(all.length<=24,'最多 24 个策略组。')
   const base=nodes.map(n=>n.detour==='PROXY'&&group.alias?{...n,detour:group.alias}:n)
   const built=InfinGroups.build(all,tags,base)
-  const extras=built.slice(all.length)
+  // The compiler inserts one outbound for every hop. Only selectors and
+  // URL-test groups go into the group table. Keep the other hops as edges.
+  const isGroup=n=>n.type==='selector'||n.type==='urltest'
+  const controls=built.filter(isGroup),extras=built.filter(n=>!isGroup(n))
+  need(!reuse||!extras.length,'前置代理和链式代理需要同一文件内的节点。')
+  const plansByTag=new Map(InfinGroups.plan(all,tags).map(plan=>[plan.tag,plan]))
+  const specs=controls.map(g=>{
+    const declared=all.find(spec=>spec.tag===g.tag&&spec.type!=='chain')
+    return declared||plansByTag.get(g.tag)
+  })
+  need(controls.length<=24&&specs.every(Boolean),'展开链路后策略组无效或超过 24 个。')
   const edges=base.concat(extras)
   need(edges.length<=64,'含前置代理的派生节点总数不能超过 64。')
   const refs=new Map([['DIRECT','direct'],['PROXY','edge-0']])
   for(const [i,t] of tags.entries())refs.set(t,'edge-'+i)
   for(const [i,n] of extras.entries())refs.set(n.tag,'edge-'+(tags.length+i))
-  for(const [i,g] of all.entries())refs.set(g.tag,'group-'+i)
+  for(const [i,g] of controls.entries())refs.set(g.tag,'group-'+i)
   function ref(tag){
    if(tag==='REJECT')return 'reject'
    need(refs.has(tag),'配置里有无法识别的出口。')
@@ -40,15 +50,15 @@ const InfinApplePolicy=(()=>{
   // Preserve original display names in the app. Only opaque edge/group
   // identifiers are allowed in the configuration crossing the VPN boundary.
   if(!reuse)parsed.outbounds=edges.map(n=>n.detour?{...n,detour:ref(n.detour)}:n)
-  const groups=built.slice(0,all.length).map((g,i)=>({
-    title:all[i].sourceTag||g.tag,tag:ref(g.tag),kind:all[i].type,
+  const groups=controls.map((g,i)=>({
+    title:specs[i].sourceTag||g.tag,tag:ref(g.tag),kind:specs[i].type,
     nativeTest:g.type==='urltest',members:[...new Set(g.outbounds.map(ref))],
     ...(g.infin_subnet?{subnet:g.infin_subnet.map(r=>({test:r.test,target:ref(r.target)}))}:{}),
-    selection:ref(g.default||g.outbounds[0]),interval:all[i].interval,tolerance:all[i].tolerance
+    selection:ref(g.default||g.outbounds[0]),interval:specs[i].interval,tolerance:specs[i].tolerance
   }))
   const probe=InfinAppleProbe.settings(sections)
   const origins=InfinGroups.originTags(all,tags)
-  const plans=InfinGroups.plan(all,tags).map(({default:ignored,...plan})=>{
+  const plans=Array.from(plansByTag.values()).map(({default:ignored,...plan})=>{
     if(plan.type==='smart'&&probe){
       const {nodes,...settings}=probe,selected={}
       for(const tag of plan.outbounds){
@@ -109,6 +119,7 @@ const InfinApplePolicy=(()=>{
  function parse(text,currentNames){
   try{return decode(text,currentNames)}
   catch(e){
+   if(/链式代理|链内 Smart|Smart 组.*候选/.test(e?.message||''))return {error:'请核对代理链首尾的 Smart 组、固定节点及可用候选。需要在同一文件内提供节点。'}
    if(/underlying-proxy|前置代理|代理链|测速地址仅支持|test-timeout 须为/.test(e?.message||''))
     return {error:'请核对前置代理的目标、循环引用与测速参数。使用前置代理时，请在同一文件提供 [Proxy] 和相关策略。'}
    if(currentNames!==undefined&&/^\s*\[\s*Proxy\s*\]/im.test(text))

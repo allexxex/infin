@@ -17,7 +17,9 @@
   <a href="https://github.com/allexxex/infin/releases/tag/v0.3.14">发布说明</a>
 </p>
 
-> **v0.3.14 支持 Windows x64 和 macOS 13+（Apple 芯片与 Intel）。** [Windows 使用指南](docs/Windows.md) · [Mac 使用指南](platforms/desktop/macos/README.md) · [其他平台 v0.2.4](TUTORIAL-zh-CN.md#其他平台)
+> **桌面稳定版 v0.3.14** 支持 Windows x64 和 macOS 13+（Apple 芯片与 Intel）。[Windows 使用指南](docs/Windows.md) · [Mac 使用指南](platforms/desktop/macos/README.md) · [其他平台历史版本](TUTORIAL-zh-CN.md#其他平台)
+>
+> **iOS / iPadOS 0.3.14 R1 预览版，未上真机验证。** 适用于 iOS 17 及以上。IPA 未签名，需要自行配置应用和 VPN 扩展签名。[预览说明](docs/ios-0.3.14-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml) · [Xcode 构建与签名](platforms/apple/README.md)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="预览/windows-light.png">

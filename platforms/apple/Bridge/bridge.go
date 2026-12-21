@@ -5,6 +5,7 @@ package tunnel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"path/filepath"
@@ -12,18 +13,20 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/sagernet/sing-box/experimental/infinquality"
 	box "github.com/sagernet/sing-box/experimental/libbox"
 )
 
 var (
-	unsupported = errors.New("unavailable in this packet tunnel")
-	command     *box.CommandServer
-	activePool  *pool
-	lifecycle   sync.Mutex
-	opened      atomic.Bool
-	monitor     struct {
+	unsupported    = errors.New("unavailable in this packet tunnel")
+	command        *box.CommandServer
+	trafficSession int64
+	activePool     *pool
+	lifecycle      sync.Mutex
+	opened         atomic.Bool
+	monitor        struct {
 		sync.Mutex
 		listener box.InterfaceUpdateListener
 		applePath
@@ -79,6 +82,7 @@ func Start(folder, config, mode, smartSettings, session string) int32 {
 		return 6
 	}
 	command = svc
+	trafficSession = time.Now().UnixNano()
 	activePool = relay
 	if instance := svc.StartedService.Instance(); instance != nil && instance.Box() != nil {
 		if tests := bindMeasures(session, original, instance.Box().Outbound(), relay); tests != nil {
@@ -114,6 +118,20 @@ func Start(folder, config, mode, smartSettings, session string) int32 {
 // Smart dispatches a message from the containing app over PacketTunnel IPC.
 func Smart(request string) string {
 	lifecycle.Lock()
+	// The app gets anonymous aggregate counters, even for manual and URLTest
+	// exits. Never expose per-connection metadata or open a control listener.
+	if request == "traffic.v1" {
+		defer lifecycle.Unlock()
+		if command != nil {
+			if instance := command.StartedService.Instance(); instance != nil {
+				if manager := instance.TrafficManager(); manager != nil {
+					up, down := manager.Total()
+					return fmt.Sprintf("%d,%d,%d,%d", trafficSession, up, down, manager.ConnectionsLen())
+				}
+			}
+		}
+		return ""
+	}
 	if request == "notices.list" || request == "notices.clear" {
 		defer lifecycle.Unlock()
 		if command != nil {

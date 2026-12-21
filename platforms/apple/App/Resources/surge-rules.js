@@ -233,10 +233,17 @@
   function parse(text,alias='',targets,settings={}){
     check(typeof text==='string'&&new TextEncoder().encode(text).length<=4194304,'请提供 4 MiB 以内的配置文本')
     const names=targets==null?null:new Set([...targets,'PROXY','DIRECT','REJECT'])
-    function target(value){
-      const name=value==='PROXY'&&alias?alias:value
+    function target(value,kind){
+      const name=value==='PROXY'&&alias?alias:globalThis.InfinGroups?.configTag(value)??value
       check(typeof name==='string'&&name&&!name.includes('://'),'请填写本地节点或策略组名称')
-      check(!names||names.has(name),'未找到出站策略，请检查已启用的节点或策略组名称')
+      if(names&&!names.has(name)){
+        if(/^REGEX\(/i.test(name)&&settings.resolveRegex){
+          check(name.endsWith(')'),'节点名正则缺少右括号，请使用 REGEX(日本|新加坡)')
+          return settings.resolveRegex(name.slice(6,-1))
+        }
+        const label=name.length<=120&&!/(?:password|token|secret)\s*=/i.test(name)?'「'+name+'」':''
+        throw new Error(kind+' 未找到出站策略'+label+'，请检查节点或策略组名称'+(settings.resolveRegex?'，也可改用 REGEX(…)':''))
+      }
       return name
     }
     const rules=[]
@@ -268,7 +275,7 @@
           check(value&&n.options.length<=1&&n.options.every(s=>/^dns-failed$/i.test(s)),'请使用「FINAL,出站策略」或附加 dns-failed')
           dnsFailed=n.options.length===1
           finalNotice=n.notice
-          final=target(value)
+          final=target(value,kind)
           continue
         }
         check(policy,'请使用「条件,匹配值,出站策略」')
@@ -276,7 +283,7 @@
         const pre=options.filter(s=>/^pre-matching$/i.test(s))
         check(pre.length<=1,'pre-matching 重复')
         const method=policy==='REJECT-DROP'?'drop':policy==='REJECT-NO-DROP'?'no-drop':''
-        const tag=method?'REJECT':target(policy)
+        const tag=method?'REJECT':target(policy,kind)
         const row=condition(kind,value,options.filter(s=>!/^pre-matching$/i.test(s)),settings)
         if(pre.length){
           check(tag==='REJECT','pre-matching 仅支持拒绝策略')

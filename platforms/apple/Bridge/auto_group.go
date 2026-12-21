@@ -280,6 +280,9 @@ func (p *pool) monitorNetwork() {
 			next := observeNetwork().Key
 			if next != initial || current != revision {
 				initial, revision = next, current
+				if p.linkSample != nil {
+					p.linkSample("", time.Now(), "reset")
+				}
 				for _, e := range p.engines {
 					e.invalidateNetwork()
 				}

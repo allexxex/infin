@@ -8,6 +8,7 @@ globalThis.URL = class {
     const pairs = fields.items
     this.searchParams = {
       [Symbol.iterator]() { return pairs[Symbol.iterator]() },
+      keys() { return pairs.map(pair=>pair[0])[Symbol.iterator]() },
       has(name) { return pairs.some(pair=>pair[0]===name) },
       get(name) { return pairs.find(pair=>pair[0]===name)?.[1]??null },
       getAll(name) { return pairs.filter(pair=>pair[0]===name).map(pair=>pair[1]) }

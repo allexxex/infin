@@ -8,6 +8,10 @@ fi
 if [[ -z "${SING_BOX_EXTENDED_TEST:-}" ]]; then
   echo 'SING_BOX_EXTENDED_TEST 未设置，跳过增强内核对网络策略组、模块、域名匹配和命中提醒的最终校验。'
 fi
+xcrun swiftc -swift-version 5 App/WebImportRequest.swift Tests/WebImportTests.swift -o .build/web-import-tests
+.build/web-import-tests
+xcrun swiftc -swift-version 5 App/TrafficSnapshot.swift Tests/TrafficTests.swift -o .build/traffic-tests
+.build/traffic-tests
 node Tests/offline.cjs --fixture .build/apple-file.json
 xcrun swiftc -swift-version 5 -parse-as-library .build/NetworkPath.swift -o .build/path-tests
 .build/path-tests

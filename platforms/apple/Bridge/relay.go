@@ -43,6 +43,7 @@ func chooseListener(cfg map[string]any, open func(int) (net.Listener, error)) (n
 }
 
 type pool struct {
+	linkSample   func(string, time.Time, string)
 	quicAliases  map[string]string
 	chains       map[string]*chainPath
 	chainIngress map[string]*engine
@@ -398,16 +399,28 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	if a[1] != 1 {
 		return
 	}
+	started := time.Now()
+	feedback := p.linkSample
+	if e.plan.Type == "chain" || e.plan.NoAlert {
+		feedback = nil
+	}
 	if !p.beforeUse(e) {
+		if feedback != nil && p.ctx.Err() == nil {
+			feedback(e.siteKey(host), started, "gate")
+		}
 		c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	site := e.siteKey(host)
+	started = time.Now()
 	winner, ok := chooseConnectionFlow(p.ctx, e, site, flow, func(ctx context.Context, node string) (net.Conn, error) {
 		conn, _, err := p.dial(ctx, node, 1, dst)
 		return conn, err
 	})
 	if !ok {
+		if feedback != nil && p.ctx.Err() == nil {
+			feedback(site, started, "connect")
+		}
 		c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
@@ -418,7 +431,7 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	if _, err = c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0}); err != nil {
 		return
 	}
-	watch := &firstResponseWatch{ctx: p.ctx, e: e, site: site, node: node, flow: flow, started: winner.start, ready: time.Now()}
+	watch := &firstResponseWatch{linkSample: feedback, ctx: p.ctx, e: e, site: site, node: node, flow: flow, started: winner.start, ready: time.Now()}
 	go watch.upload(upstream, c)
 	buf := make([]byte, 16384)
 	n, _ := upstream.Read(buf)
@@ -445,6 +458,7 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 const smartResponseWait = 3 * time.Second
 
 type firstResponseWatch struct {
+	linkSample                                 func(string, time.Time, string)
 	timedOut                                   bool
 	mu                                         sync.Mutex
 	done                                       atomic.Bool
@@ -492,6 +506,9 @@ func (w *firstResponseWatch) quiet() {
 	}
 	if !w.timedOut && w.e.noteQuietTCP(w.site, w.node, w.started, w.lastSent, now) {
 		w.timedOut = true
+		if w.linkSample != nil {
+			w.linkSample(w.site, w.started, "silent")
+		}
 		w.flow.silence(now.Sub(w.first), false)
 	}
 }
@@ -511,6 +528,9 @@ func (w *firstResponseWatch) finish(answered bool, now time.Time) {
 	// Deadline and response may race on a busy or waking device.
 	if !w.timedOut && w.ctx.Err() == nil && !w.lastSent.IsZero() && now.Sub(w.lastSent) >= smartResponseWait && w.e.noteQuietTCP(w.site, w.node, w.started, w.lastSent, now) {
 		w.timedOut = true
+		if w.linkSample != nil {
+			w.linkSample(w.site, w.started, "silent")
+		}
 		w.flow.silence(now.Sub(first), false)
 	}
 	expired := w.timedOut
@@ -534,6 +554,15 @@ func (w *firstResponseWatch) finish(answered bool, now time.Time) {
 		}
 	}
 	if !expired {
+		if w.linkSample != nil {
+			kind := "ok"
+			if !answered {
+				kind = "closed"
+			} else if w.ready.Sub(w.started) > 2*time.Second {
+				kind = "slow"
+			}
+			w.linkSample(w.site, w.started, kind)
+		}
 		w.e.observe("tcp", w.site, w.node, max(delay, time.Microsecond), answered, now, w.started)
 	}
 }

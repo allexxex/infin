@@ -176,6 +176,10 @@ func (f *measureFixture) serveHTTPS(c net.Conn) {
 		if req.Host != "speed.cloudflare.com" {
 			return
 		}
+		// An in-memory transfer can finish within a single Windows clock
+		// tick, leaving no measurable interval. Simulate one short RTT in
+		// the fixture so production still rejects zero-duration samples.
+		time.Sleep(20 * time.Millisecond)
 		if req.Method == "GET" && req.URL.Path == "/__down" && req.URL.Query().Get("bytes") == "524288" {
 			fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Length: 524288\r\nConnection: close\r\n\r\n")
 			n, _ := conn.Write(make([]byte, 524288))

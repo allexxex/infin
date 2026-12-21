@@ -4,7 +4,12 @@ cd "$(dirname "$0")"
 ROOT="$PWD"
 test "$(uname -s)" = Darwin || { echo '需要 macOS 和 Xcode' >&2; exit 2; }
 xcrun --sdk iphoneos --show-sdk-path >/dev/null
-xcrun --sdk appletvos --show-sdk-path >/dev/null
+selection=${1:-all}
+case "$selection" in
+  ios) targets=ios/arm64 ;;
+  all) targets=ios,tvos; xcrun --sdk appletvos --show-sdk-path >/dev/null ;;
+  *) echo '用法：bash build-engine.sh [ios|all]' >&2; exit 2 ;;
+esac
 mkdir -p "$ROOT/.build/bin" "$ROOT/Frameworks"
 export GOBIN="$ROOT/.build/bin"
 export PATH="$GOBIN:$PATH"
@@ -46,16 +51,29 @@ node "$ROOT"/Bridge/apple-network.cjs "$PWD"
 # an offline machine. Build both tools from our checksummed module graph.
 (
   cd "$ROOT/Bridge/Tools"
-  go install -mod=readonly -trimpath github.com/sagernet/gomobile/cmd/gomobile github.com/sagernet/gomobile/cmd/gobind
+  go install -mod=readonly -trimpath github.com/sagernet/gomobile/cmd/gobind
+  if [[ "$selection" == ios ]]; then
+    # v0.1.13 probes every SDK before reading -target. Limit the probe in
+    # a disposable copy of the pinned tool, keeping the Go cache immutable.
+    tool=$(go list -mod=readonly -m -f '{{.Dir}}' github.com/sagernet/gomobile)
+    node "$ROOT/Bridge/ios-tool.cjs" "$tool" "$work/gomobile"
+    cp go.mod "$work/tools.mod"
+    cp go.sum "$work/tools.sum"
+    go mod edit -modfile="$work/tools.mod" -replace="github.com/sagernet/gomobile=$work/gomobile"
+    go build -mod=readonly -modfile="$work/tools.mod" -trimpath -o "$GOBIN/gomobile" github.com/sagernet/gomobile/cmd/gomobile
+  else
+    go install -mod=readonly -trimpath github.com/sagernet/gomobile/cmd/gomobile
+  fi
   go mod verify
 )
 tags='with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_low_memory,grpcnotrace'
-gomobile bind -o "$work/Tunnel.xcframework" -target ios,tvos \
+gomobile bind -o "$work/Tunnel.xcframework" -target "$targets" \
   -iosversion=17.0 -tvosversion=17.0 -tags "$tags" -trimpath -buildvcs=false \
   -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$version" \
   ./experimental/tunnel
 go mod verify
 test -f "$work/Tunnel.xcframework/Info.plist"
 ditto "$work/Tunnel.xcframework" "$ROOT/Frameworks/Tunnel.xcframework"
-echo 'Frameworks/Tunnel.xcframework 已生成（iPhone、iPad、Apple TV 真机）'
+printf '%s\n' "$selection" > "$ROOT/.build/framework-platform"
+echo "Frameworks/Tunnel.xcframework 已生成 ($targets)"
 

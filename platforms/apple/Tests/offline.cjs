@@ -45,6 +45,24 @@ console.log('离线订阅解析脚本通过')
 
 
 const readProfile=vm.runInContext('InfinApplePolicy.parse',host)
+const tutorial=readFileSync(join(__dirname,'web-import.conf'),'utf8')
+const entry=readProfile(tutorial)
+assert.ok(entry.policy,entry.error)
+const first=entry.policy.groups.find(g=>g.title==='Relay · hop 1')
+assert.ok(first&&first.kind==='smart')
+assert.deepEqual(Array.from(first.members),['edge-0','edge-2'])
+assert.equal(entry.outbounds.find(e=>e.tag==='Relay').detour,first.tag)
+const exit=readProfile(tutorial.replace('chain, Smart, JP-01','chain, JP-01, Smart'))
+assert.ok(exit.policy,exit.error)
+const last=exit.policy.groups.find(g=>g.title==='Relay')
+assert.ok(last&&last.kind==='smart')
+assert.equal(last.members.length,2)
+for(const edge of last.members)assert.equal(exit.outbounds[Number(edge.slice(5))].detour,'edge-3')
+const fixed=readProfile(tutorial.replace('chain, Smart, JP-01','chain, HK-01, JP-01'))
+assert.ok(fixed.policy,fixed.error)
+assert.equal(fixed.outbounds.find(e=>e.tag==='Relay').detour,'edge-3')
+assert.ok(readProfile(tutorial.replace('chain, Smart, JP-01','chain, Smart, DoesNotExist')).error)
+console.log('Smart 入口、Smart 出口、固定链与缺失节点检查通过')
 const chainedText=[
  '[General]',
  'proxy-test-url=https://cp.cloudflare.com/generate_204',
@@ -247,6 +265,15 @@ console.log('本地规则模块、内联列表、命中提醒和拒绝外部内�
 
 if(process.argv[2]==='--fixture'&&process.argv[3]){
  const fs=require('node:fs'),path=require('node:path')
+ // Hand the real parser output to the bridge test without starting a VPN.
+ const chains=[entry,exit,fixed].map(({outbounds,policy})=>({
+   outbounds:outbounds.map((node,i)=>({...node,tag:'edge-'+i})).concat(
+     policy.groups.map(g=>({type:'selector',tag:g.tag,outbounds:g.members,default:g.selection})),
+     {type:'direct',tag:'direct'}),
+   settings:{names:outbounds.map(n=>n.tag),kinds:policy.groups.map(g=>g.kind),plans:JSON.parse(policy.plans)},
+   final:policy.final,rules:JSON.parse(policy.rules)
+ }))
+ fs.writeFileSync(path.join(path.dirname(process.argv[3]),'web-chains.json'),JSON.stringify(chains))
  const provider=fs.readFileSync(path.join(__dirname,'../Tunnel/PacketTunnelProvider.swift'),'utf8')
  const from=provider.indexOf('    private func reportPath('),to=provider.indexOf('    override func startTunnel',from)
  assert(from>=0&&to>from)
