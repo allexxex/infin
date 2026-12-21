@@ -11,7 +11,8 @@ struct Port {
 struct Address { let rawValue: Data; let interface: Port? }
 enum Host { case ipv4(Address), ipv6(Address), name(String) }
 enum Endpoint { case hostPort(Host, Int), service }
-struct NWPath {
+enum Network { typealias NWPath = PathFixture }
+struct PathFixture {
     enum Status { case satisfied, unsatisfied }
     let status: Status
     let availableInterfaces: [Port]
@@ -28,7 +29,7 @@ func TunnelNetwork(_ name: String, _ index: Int32, _ kind: String, _ gateways: S
 }
 struct Provider {
     // REPORT_PATH
-    func emit(_ path: NWPath) { reportPath(path) }
+    func emit(_ path: Network.NWPath) { reportPath(path) }
 }
 
 @main struct Tests {
@@ -52,7 +53,7 @@ struct Provider {
         func check(_ interfaces: [Port], _ gateways: [Endpoint], _ expected: [String],
                    types: [Port.Kind]? = nil, up: Bool = true, line: UInt = #line) {
             result = []
-            provider.emit(NWPath(status: up ? .satisfied : .unsatisfied, availableInterfaces: interfaces,
+            provider.emit(Network.NWPath(status: up ? .satisfied : .unsatisfied, availableInterfaces: interfaces,
                                  types: types ?? interfaces.map(\.type), gateways: gateways))
             precondition(result == expected, "Unexpected path at line \(line)")
         }

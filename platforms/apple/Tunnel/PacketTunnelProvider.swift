@@ -27,18 +27,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     // en0 can mean Ethernet on Apple TV and Wi-Fi on another device.
     // Forward the actual active medium. Only address bytes for numeric
     // gateways cross the bridge, never a hostname, SSID or access point ID.
-    private func reportPath(_ path: NWPath) {
+    private func reportPath(_ path: Network.NWPath) {
         guard path.status == .satisfied else {
             TunnelNetwork("", -1, "other", "", path.isExpensive, path.isConstrained)
             return
         }
-        let used = path.availableInterfaces.filter {
-            $0.type != .loopback && !$0.name.isEmpty && $0.index > 0 &&
-                $0.index <= Int(Int32.max) && path.usesInterfaceType($0.type)
+        let used = path.availableInterfaces.filter { port in
+            guard port.type != .loopback, !port.name.isEmpty,
+                  port.index > 0, port.index <= Int(Int32.max) else { return false }
+            return path.usesInterfaceType(port.type)
         }
         let physical = used.filter { !$0.name.hasPrefix("utun") }
         typealias Gateway = (index: Int?, name: String?, value: String)
-        let routes = path.gateways.prefix(16).compactMap { endpoint -> Gateway? in
+        let routes: [Gateway] = path.gateways.prefix(16).compactMap { endpoint -> Gateway? in
             guard case let .hostPort(host, _) = endpoint else { return nil }
             switch host {
             case .ipv4(let address):
