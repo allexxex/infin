@@ -1,5 +1,13 @@
 # infin 验收记录
 
+## Android v0.3.17 · 固定签名
+
+[发布页](https://github.com/allexxex/infin/releases/tag/android-v0.3.17) · [公开构建](https://github.com/allexxex/infin/actions/runs/51784723751) · [迁移步骤](docs/android-0.3.17.md)
+
+- ARM64、ARMv7、x86_64 和通用 APK 的版本代码均为 317。四个发布文件通过 SHA-256、APK v3 签名、固定证书、内核摘要及 16 KiB 对齐检查。
+- 从 v0.3.16 公开 APK 和 v0.3.17 发布包提取工作区页面，在隔离的 Chromium 会话中导出并恢复模拟数据。错误密码被拒绝，重新开启加密保存并重载解锁后，两个测试节点和两个 Smart 组都能读取。
+- 文件选择器和 Android 原生接口使用模拟实现。没有在真机上卸载、迁移、覆盖安装或连接 VPN。
+
 ## v0.3.16 · Smart 与代理链出口筛选
 
 [正式版](https://github.com/allexxex/infin/releases/tag/v0.3.16) · [多平台公开构建](https://github.com/allexxex/infin/actions/runs/51726554432) · [iOS 预览构建](https://github.com/allexxex/infin/actions/runs/51726559492) · [策略示例](docs/0.3.16.md)

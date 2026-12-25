@@ -26,11 +26,13 @@ Get-FileHash -Algorithm SHA256 .\infin-0.3.16-windows-x64.msi
 
 ## 其他平台
 
+Android v0.3.17 首次启用固定签名。**先导出加密备份到应用外，确认备份和密码可用，再卸载旧版。** [迁移步骤](docs/android-0.3.17.md) · [Android 发布页](https://github.com/allexxex/infin/releases/tag/android-v0.3.17) · [Android 校验清单](https://github.com/allexxex/infin/releases/download/android-v0.3.17/SHA256SUMS.txt)
+
 [0.3.16 发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.16) · [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt) · [Smart 出口筛选示例及限制](docs/0.3.16.md)
 
 | 平台 | 下载与安装 |
 | --- | --- |
-| Android 10+ | [通用 APK](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-android-arm64-v8a-preview.apk) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-android-armeabi-v7a-preview.apk) · [x86_64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-android-x86_64-preview.apk)。只装一个，v0.3.16 使用临时签名，首次迁移到后续固定签名包前请导出加密备份。电视需有 WebView。首次启用 VPN 需系统授权。[手机、平板和电视指南](https://github.com/allexxex/infin/blob/v0.3.16/platforms/android/README.md) |
+| Android 10+ · v0.3.17 | [通用 APK](https://github.com/allexxex/infin/releases/download/android-v0.3.17/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/android-v0.3.17/infin-android-arm64-v8a-preview.apk) · [ARMv7](https://github.com/allexxex/infin/releases/download/android-v0.3.17/infin-android-armeabi-v7a-preview.apk) · [x86_64](https://github.com/allexxex/infin/releases/download/android-v0.3.17/infin-android-x86_64-preview.apk)。只装一个，安装后请恢复备份并开启加密保存。电视需有 WebView。首次启用 VPN 需系统授权。[手机、平板和电视指南](https://github.com/allexxex/infin/blob/android-v0.3.17/platforms/android/README.md) |
 | Linux 桌面 | [x64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-desktop-linux-amd64.tar.gz) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-desktop-linux-arm64.tar.gz) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-desktop-linux-armv7.tar.gz)。解压后进入目录，先运行 `./infin --diagnose`，再运行 `./infin`。[Linux 桌面使用](docs/Linux桌面使用.md) |
 | Linux 无桌面 | 下载同架构的 infin-console-linux 和 infin-core-1.14.9-linux，解压到同一目录。使用[控制台](host/README.md)运行导出的运行方案。 |
 | OpenWrt 24.10 | 选择 0.3.16-1 IPK、router-core 及同架构的增强内核。详见[安装说明](platforms/openwrt/README.md)。 |
