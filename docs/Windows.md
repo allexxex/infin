@@ -1,6 +1,6 @@
 # infin Windows 使用指南
 
-适用于 infin v0.3.14，支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
+适用于 infin v0.3.16，支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
 
 [下载与校验](../TUTORIAL-zh-CN.md#windows-x64) · [策略文件示例](#按站点和节点名称分流) · [选路和测速](#选路和测速) · [更新与迁移](#更新与迁移) · [常见问题](#常见问题)
 

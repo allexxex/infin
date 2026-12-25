@@ -98,7 +98,7 @@ try {
   $required = @(
     'QA CHECK reservation-pending-once','QA CHECK reservation-persistent-outage','QA CHECK reservation-concurrent-edit',
     'QA CHECK isolated-clients','QA CHECK isolated-suite','QA CHECK prevent-premature-removal',
-    'QA CHECK smart-probe-import','QA CHECK smart-probe-settings','QA CHECK smart-probe-target',
+    'QA CHECK exit-region-import','QA CHECK smart-probe-import','QA CHECK smart-probe-settings','QA CHECK smart-probe-target',
     'QA CHECK smart-chain-A','QA CHECK smart-chain-B',
     'QA CHECK rollback','QA CHECK clean-removal','QA PASS OpenWrt','QAEXIT-0','QA INFO QEMU exit 0 stage 3'
   )

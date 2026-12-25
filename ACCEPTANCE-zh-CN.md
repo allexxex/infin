@@ -1,5 +1,21 @@
 # infin 验收记录
 
+## v0.3.16 · Smart 与代理链出口筛选
+
+[正式版](https://github.com/allexxex/infin/releases/tag/v0.3.16) · [多平台公开构建](https://github.com/allexxex/infin/actions/runs/51726554432) · [iOS 预览构建](https://github.com/allexxex/infin/actions/runs/51726559492) · [策略示例](docs/0.3.16.md)
+
+| 验收项 | 结果与边界 |
+| --- | --- |
+| 实测出口 | 本机回环与模拟响应覆盖独立 IPv4、独立 IPv6、双栈、双失败、允许和排除冲突、固定多跳、Smart 首尾跳、切网、过期、复检及 UDP 拒绝。出口用例通过 Go 竞态检测。 |
+| Windows | Actions 的 255 项前端测试、Go 测试、模拟 TUN、ZIP / MSI 检查通过。隔离页面重复切换、后台刷新、节点名点击、主题与策略复检通过。 |
+| 发布与应用更新 | 按 GitHub 资产摘要逐项核对了正式版清单中的 23 个文件。使用 v0.3.14 更新代码从公开接口实际下载并校验 Windows ZIP、MSI 与 Mac 通用 ZIP。临时目录验证免安装版替换、回滚和保留模拟配置。MSI 只读检查通过。 |
+| macOS 与 Linux | macOS 通用应用通过两种架构和临时签名校验。Ubuntu 上的 6 项启动器测试及三个架构的 Linux 包检查通过。在隔离浏览器中，两平台的模拟界面均重载 v0.2.4 加密工作区，并通过网页导入、主题和状态切换。 |
+| Android | Actions 编译三种架构和通用预览包，检查 APK v3 签名、16 KiB 对齐、DEX、原生库及资源一致性。物理网络与 VPN 归属的 30 项检查通过。隔离页面验证自动解锁、旧配置提示、导入及连接状态。临时密钥仅用于本次构建。 |
+| OpenWrt | 24.10.5 x86-64 无外网 QEMU 客户机通过合法出口组和固定链导入、拒绝未知地区码、Smart、切网、权限、回滚与移除检查。ARM64 与 ARMv7 仅构建验包。 |
+| iOS / iPadOS | 0.3.16 R1 预览版已编译未签名应用和 Packet Tunnel 扩展。离线导入和桥接测试覆盖 Smart 入口、Smart 出口、固定链与地区条件。预览工作流没有提供外部测试内核，依赖该内核的实际路由与回环测试跳过。**未上真机验证**，请自行签名。tvOS 仅同步源码。 |
+
+以上结果不代表各平台的真实 VPN、TUN、解析和公网出口均已实测。未在用户设备上切换网络模式或替换用户数据。
+
 ## Windows x64 和 macOS 通用版 v0.3.14
 
 [公开构建](https://github.com/allexxex/infin/actions/runs/50612136836) 分别在 Windows 和 macOS 执行。Windows 检查内核、服务、客户端和两个安装格式。macOS 运行 Swift 测试和类型检查，核对本机控制台握手、回环通信、解压后的签名及双架构，未安装服务。两端同时检查更新元数据和清单，草稿只在构建与摘要校验通过后创建。
@@ -55,7 +71,7 @@ Mac R7 试用反馈确认保留系统 DNS 时 TUN 已恢复流量。CI 不接管
 
 ## v0.2.4 历史记录
 
-以下是 v0.2.4 当时的跨平台测试范围。其他平台本次仍保留 v0.2.4。
+以下是 v0.2.4 当时的跨平台测试范围。
 
 2026-12-17 · [发布页](https://github.com/allexxex/infin/releases/tag/v0.2.4) · [源码](https://github.com/allexxex/infin/tree/v0.2.4) · [安装教程](https://github.com/allexxex/infin/blob/v0.2.4/TUTORIAL-zh-CN.md) · [Smart 与各平台实测数据](https://github.com/allexxex/infin/blob/v0.2.4/docs/验收-0.2.4.md)
 

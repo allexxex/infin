@@ -76,7 +76,18 @@ function detour(target){
 function testPlan(options){
  return {...profile,plans:[{...plans[0],...options},chained]}
 }
+// Restricted chains must be pinned all the way to a physical entry.
+// A raw detour via a selector cannot prove the final egress.
+function exitPlan(codes){
+ const outbounds=profile.config.outbounds.map(o=>o.tag==='Exit'?{...o,detour:'A'}:o)
+ return {...profile,config:{...profile.config,outbounds},plans:[
+   {...plans[0],includeExitCountries:codes,excludeExitCountries:['US']},
+   {type:'chain',tag:'Back',outbounds:['Exit'],includeExitCountries:['JP']},
+ ]}
+}
 const samples={
+ 'exit-region.json':exitPlan(['JP','SG']),
+ 'bad-region.json':exitPlan(['ZZ']),
  'profile.json':config,
  'runtime.json':profile,
  'chain.json':detour('B'),

@@ -109,9 +109,9 @@ if [ -f "$base/previous.ipk" ]; then
 fi
 step=upgrade-install
 opkg install "$base/router.ipk"
-opkg status infin-router | grep -q '^Version: 0\.2\.4-1$'
+opkg status infin-router | grep -q '^Version: 0\.3\.16-1$'
 if [ -f "$base/previous.ipk" ]; then
-  migration_check '0\.2\.4-1'
+  migration_check '0\.3\.16-1'
   cp -p /usr/bin/infin-router "$base/new-wrapper"
   grep -q 'smart|gateway' /usr/bin/infin-router
   checkpoint
@@ -122,7 +122,7 @@ if [ -f "$base/previous.ipk" ]; then
   checkpoint
   step=upgrade-reinstall
   opkg install "$base/router.ipk"
-  migration_check '0\.2\.4-1'
+  migration_check '0\.3\.16-1'
   same "$base/new-wrapper" /usr/bin/infin-router
   cp -p "$base/stock-uci" /etc/config/infin
   [ "$(uci get infin.main.port)" = 2080 ]
@@ -139,6 +139,12 @@ ir check
 reject ir import "$base/runtime.json"
 same "$base/profile.json" /etc/infin-router/config.json
 ln -s "$base/router" /usr/bin/infin-router-core
+step=exit-region-import
+ir import "$base/exit-region.json"
+ir check
+reject ir import "$base/bad-region.json"
+same "$base/exit-region.json" /etc/infin-router/config.json
+checkpoint
 step=smart-probe-import
 ir import "$base/chain.json"
 ir check

@@ -17,13 +17,13 @@
 
 [公开构建与源码复现](../../BUILD-zh-CN.md) · [本版测试范围](../../ACCEPTANCE-zh-CN.md) · [旧版 Windows 操作说明](https://github.com/allexxex/infin/blob/v0.2.4/platforms/desktop/README.md)
 
-## 本地试用 · v0.3.16
+## 共同功能 · v0.3.16
 
 主导航依次为概览、策略组、订阅、连接和路由规则。两端共用策略文件、Smart 代理链、延迟与带宽测试、订阅编辑、DNS 和网页导入预览。旧版工作区继续使用原有的 WebKit 存储。升级前先导出加密备份，保留旧版目录。
 
 浏览器链接的接入方式见[网页导入](../../docs/WebImport.md)。Linux 执行 `./infin --install-launcher` 会写入当前账户的应用菜单入口。macOS 应用构建后在 Info.plist 中声明链接类型。打开链接后需确认来源，再预览并确认导入。托盘或菜单栏的启动项仅监听本机端口。系统接管请从概览单独开启。
 
-两端不显示 Windows 专属的 TUN 服务、应用更新或代理共享。切换系统代理和 TUN 需要桌面环境、内核和系统权限配合。
+macOS 支持从菜单栏管理 TUN 服务并检查更新。Linux 不包含 Windows 的 TUN 服务、应用更新或代理共享。切换系统代理和 TUN 需要桌面环境、内核和系统权限配合。
 
 ### 复测
 
@@ -31,9 +31,9 @@
 
 ## macOS · v0.3.16
 
-解压通用 ZIP，将 `infin.app` 移入「应用程序」。旧版需手动升级一次，之后可在「∞ → 检查 infin 应用更新」下载并校验。更换应用后，如需 TUN，请在新版菜单中修复一次本机服务。另提供本地编译套件。详见 [macOS 说明](macos/README.md)。
+解压通用 ZIP，将 `infin.app` 移入「应用程序」。从 v0.3.14 起可在「∞ → 检查 infin 应用更新」下载并校验。更换应用后，如需 TUN，请在新版菜单中修复一次本机服务。另提供本地编译套件。详见 [macOS 说明](macos/README.md)。
 
-## Linux 图形桌面 · v0.3.16 本地试用版
+## Linux 图形桌面 · v0.3.16
 
 选择与机器匹配的桌面包，解压后进入目录执行 `./infin --diagnose` 和 `./infin`。支持 Python 3.8+、PyGObject、GTK 3 和 WebKitGTK 2.40+ 的 WebKit2 4.1 或 4.0 绑定。详见 [Linux 桌面使用](../../docs/Linux桌面使用.md)。
 

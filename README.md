@@ -17,11 +17,11 @@
   <a href="https://github.com/allexxex/infin/releases/tag/v0.3.16">发布说明</a>
 </p>
 
-> **桌面稳定版 v0.3.16** 支持 Windows x64 和 macOS 13+（Apple 芯片与 Intel）。[Windows 使用指南](docs/Windows.md) · [Mac 使用指南](platforms/desktop/macos/README.md) · [Android、Linux 和 OpenWrt 下载](TUTORIAL-zh-CN.md#其他平台)
+> **桌面稳定版 v0.3.16** 支持 Windows x64 和 macOS 13+（Apple 芯片与 Intel）。[Windows 使用指南](docs/Windows.md) · [Mac 使用指南](platforms/desktop/macos/README.md)
 >
 > **Android、Linux、OpenWrt v0.3.16**　[下载与安装](TUTORIAL-zh-CN.md#其他平台)。Android 预览包为本次构建临时签名，升级前请导出加密备份。
 >
-> **iOS / iPadOS 0.3.16 R1 预览版，未上真机验证。** 适用于 iOS 17 及以上。IPA 未签名，需要自行配置应用和 VPN 扩展签名。[预览说明](docs/ios-0.3.16-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml) · [Xcode 构建与签名](platforms/apple/README.md)
+> **iOS / iPadOS 0.3.16 R1 预览版，未上真机验证。** 适用于 iOS 17 及以上。IPA 未签名，需要自行配置应用和 VPN 扩展签名。[预览下载](https://github.com/allexxex/infin/releases/tag/ios-v0.3.16-r1) · [预览说明](docs/ios-0.3.16-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml) · [Xcode 构建与签名](platforms/apple/README.md)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="预览/windows-light.png">
@@ -86,7 +86,7 @@ FINAL,Smart
 
 - **Windows 从 v0.3.5 或更早版本升级**　先在「设置 → 安全与备份」导出加密备份，再按原安装方式手动升级一次。若提示「infin 已在运行」，等可以断开连接时从旧版托盘选择「停止并退出」，再点「重试」。
 - **Windows 从 v0.3.6 起**　「设置 → 应用更新」默认每天检查 GitHub 稳定版。选择「一键更新」并确认后才会下载。重启会断开当前连接，已保存的配置、订阅和策略会保留。[查看更新和备份说明](docs/Windows.md#更新与迁移)
-- **Mac**　旧版手动安装 v0.3.16 一次。新版启动时默认每天检查一次 GitHub 正式版，也可点「∞ → 检查 infin 应用更新」。确认后下载并校验通用 ZIP，退出旧应用后手动解压替换。
+- **Mac**　v0.3.14 起支持检查更新，更早版本请先手动安装。启动时默认每天检查一次 GitHub 正式版，也可点「∞ → 检查 infin 应用更新」。确认后下载并校验通用 ZIP，退出旧应用后手动解压替换。
 - **换电脑或 Windows 账户**　用「安全与备份」导出并恢复加密备份。免安装版的配置也保存在用户账户下，只复制程序目录无法迁移订阅。
 
 请勿在公开 Issue 中附上订阅链接、二维码、令牌或含明文凭据的运行方案。
@@ -95,7 +95,7 @@ FINAL,Smart
 
 - [其他平台安装教程](TUTORIAL-zh-CN.md) · [独立控制台](控制台使用.md) · [Linux CLI](cli/README.md) · [OpenWrt](platforms/openwrt/README.md)
 - [Smart 代理链与测速（v0.2.4）](docs/Smart-0.2.4.md) · [跨网互联](docs/跨网互联.md) · [HTTPS 调试](docs/HTTPS调试.md)
-- [多平台公开构建](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) · [构建说明](BUILD-zh-CN.md) · [验收范围](ACCEPTANCE-zh-CN.md)
+- [下载与 SHA-256](下载与验收.html) · [多平台公开构建](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) · [构建说明](BUILD-zh-CN.md) · [验收范围](ACCEPTANCE-zh-CN.md)
 - [infin 源码](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-source.zip) · [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.16/sing-box-1.14.9-source.tar.gz)
 
 ## 许可

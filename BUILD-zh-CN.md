@@ -1,6 +1,6 @@
-# 构建 infin v0.3.14 · Windows x64 与 macOS 通用版
+# 构建 infin v0.3.16
 
-只想安装或升级，请直接看 [Windows 使用指南](docs/Windows.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.14 公开构建记录](https://github.com/allexxex/infin/actions/runs/50612136836) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.14)。
+只想安装或升级，请直接看 [各平台安装说明](TUTORIAL-zh-CN.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.16 公开构建记录](https://github.com/allexxex/infin/actions/runs/51726554432) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.16)。
 
 ## macOS 通用版
 
@@ -15,13 +15,13 @@
 | Git 仓库 | Git，脚本自动下载并校验构建工具和上游归档 | 免安装目录、ZIP、MSI、两份源码归档和校验清单 |
 | Release 源码 ZIP | LLVM-MinGW 和 sing-box 上游归档 | 免安装目录 |
 
-## 从 Git 仓库构建整套发布文件
+## 从 Git 仓库构建 Windows 发布文件
 
-在 PowerShell 7 中执行。已有干净的 v0.3.14 工作树时，直接从仓库根目录执行最后三行。脚本通过 `git archive HEAD` 导出源码，并检查重建后受版本控制的文件是否有变化。每次使用新的工作目录。
+在 PowerShell 7 中执行。已有干净的 v0.3.16 工作树时，直接从仓库根目录执行最后三行。脚本通过 `git archive HEAD` 导出源码，并检查重建后受版本控制的文件是否有变化。每次使用新的工作目录。
 
 ```powershell
-git clone --branch v0.3.14 --depth 1 https://github.com/allexxex/infin.git infin-v0.3.14
-Set-Location -LiteralPath ./infin-v0.3.14
+git clone --branch v0.3.16 --depth 1 https://github.com/allexxex/infin.git infin-v0.3.16
+Set-Location -LiteralPath ./infin-v0.3.16
 $work = Join-Path $HOME ("infin-build-" + [guid]::NewGuid().ToString("N"))
 pwsh -NoProfile -File ./.github/build-windows.ps1 -WorkDir $work
 if ($LASTEXITCODE -eq 0) { Get-ChildItem -LiteralPath "$work/dist" }
@@ -31,7 +31,7 @@ if ($LASTEXITCODE -eq 0) { Get-ChildItem -LiteralPath "$work/dist" }
 
 ## 从源码 ZIP 构建免安装版
 
-1. 下载 [infin 源码 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.14/infin-0.3.14-source.zip) 和 [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.14/sing-box-1.14.9-source.tar.gz)，按 [SHA256SUMS.txt](https://github.com/allexxex/infin/releases/download/v0.3.14/SHA256SUMS.txt) 核对。只解压 ZIP，把 `sing-box-1.14.9-source.tar.gz` 放在源码根目录的上一级。
+1. 下载 [infin 源码 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-source.zip) 和 [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.16/sing-box-1.14.9-source.tar.gz)，按 [SHA256SUMS.txt](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt) 核对。只解压 ZIP，把 `sing-box-1.14.9-source.tar.gz` 放在源码根目录的上一级。
 2. 解压 [LLVM-MinGW 20261202 UCRT x64](https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-x86_64.zip)，把其中的 `bin` 目录加入 `PATH`。
 3. 在含 `rebuild-windows.ps1` 的目录打开 PowerShell 7，运行以下命令。此流程无需 Git 仓库或 WiX。
 
@@ -58,9 +58,19 @@ go -C host vet ./...
 
 如需自行部署[跨网互联](docs/跨网互联.md)的中继，可在源码根目录另行执行 `go -C host build ./cmd/infin-relay`，生成 `host/infin-relay.exe`。
 
+## Linux、OpenWrt 与 Android
+
+在 Ubuntu 24.04 上，准备 Go 1.26.12、Node.js 26.15.0 和 Python 3。执行 `RUNNER_TEMP="$(mktemp -d)" bash .github/build-linux.sh`，得到三个架构的 Linux 桌面包、独立控制台、增强内核、OpenWrt 策略程序，以及通用 IPK。校验清单位于输出目录 infin-linux-dist 中。
+
+在 Windows 运行 PowerShell 7，使用新的空目录设置 `$env:RUNNER_TEMP`，然后执行 `./.github/build-android.ps1`。脚本校验工具和源码、编译三个架构的增强内核、打包四个预览 APK，在 infin-android-dist 中输出包和清单。每次使用新的临时签名。不要把工作目录里的签名文件加入附件。
+
+## iOS 与 iPadOS
+
+[预览版工作流](.github/workflows/ios-preview.yml)独立编译、检查 iPhone 与 iPad 的应用和 Packet Tunnel 两个 ARM64 可执行文件。IPA 未签名，未上真机验证。自行签名和 Apple TV 源码构建见 [Apple 指南](platforms/apple/README.md)。
+
 ## 公开构建与发布
 
-在 [GitHub Actions → Windows x64](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) 手动运行[工作流](.github/workflows/windows-release.yml)。默认执行构建和测试，成功后上传 `infin-windows-x64`，保留 14 天。在 `allexxex/infin` 的 `main` 分支上勾选创建发布草稿后，工作流会复核文件摘要及分支提交并生成草稿。验收后由维护者公开发布。
+在 [GitHub Actions → Multi-platform release](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) 手动运行[工作流](.github/workflows/windows-release.yml)。默认执行构建和测试，成功后分别上传 Windows、macOS、Android 和 Linux / OpenWrt 的产物，保留 14 天。在 `allexxex/infin` 的 `main` 分支上勾选创建发布草稿后，工作流会复核文件摘要及分支提交并生成草稿。验收后由维护者公开发布。
 
 更新版本时，同步检查 [首页](README.md)、[安装教程](TUTORIAL-zh-CN.md)、[公开下载页](下载与验收.html)和 [Windows 指南](docs/Windows.md)的版本与链接。`node src/download.cjs` 生成的是面向本地 `packages/` 目录的下载页，会覆盖公开下载页。
 

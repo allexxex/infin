@@ -22,7 +22,7 @@ Get-FileHash -Algorithm SHA256 .\infin-0.3.16-windows-x64.msi
 
 ## macOS 13+
 
-下载 [通用版 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-macos-universal.zip)，对照 [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt) 核对 SHA-256，解压后把 `infin.app` 移入「应用程序」。应用使用临时签名，未经 Apple 公证。旧版需手动升级一次。新版支持从菜单栏「∞」检查更新、下载并校验。需要 TUN 时请安装或修复一次本机服务。详见 [Mac 使用指南](platforms/desktop/macos/README.md)。
+下载 [通用版 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-macos-universal.zip)，对照 [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt) 核对 SHA-256，解压后把 `infin.app` 移入「应用程序」。应用使用临时签名，未经 Apple 公证。v0.3.14 之前的版本需手动升级一次。v0.3.14 起支持从菜单栏「∞」检查更新、下载并校验。需要 TUN 时请安装或修复一次本机服务。详见 [Mac 使用指南](platforms/desktop/macos/README.md)。
 
 ## 其他平台
 
@@ -40,7 +40,11 @@ Get-FileHash -Algorithm SHA256 .\infin-0.3.16-windows-x64.msi
 
 ## 第一次连接
 
-以下步骤适用于 v0.2.4 的图形工作台。无桌面设备请按上表进入对应指南。
+v0.3.16 请先导入订阅，在「策略组」选择 Smart 或代理链。需要限制出口时，在组内设置允许或排除的地区，保存并应用。启动后等候检测，再查看各候选路径的 IPv4 和 IPv6 结果。详见[策略示例](docs/0.3.16.md)。无桌面设备请按上表进入对应指南。
+
+## v0.2.4 历史版工作台
+
+以下步骤适用于 v0.2.4 的图形工作台。
 
 1. 升级前请从「安全与备份」导出加密备份。保持原版目录，避免两个版本同时占用端口。
 2. 打开应用，进入「订阅管理 → 导入」，粘贴订阅地址、节点链接或选择本地文件。点「解析并预览」，核对节点再确认。只导节点时，来源附带的路由和脚本不会自动接管本机。
