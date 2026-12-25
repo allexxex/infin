@@ -67,8 +67,35 @@ jobs:
 
   android:
     uses: ./.github/workflows/android-pack.yml
-    with:
-      release: ${{ inputs.draft }}
+
+  # Resolve the protected environment directly in the dispatch workflow.
+  sign-android:
+    needs: android
+    if: github.ref == 'refs/heads/main' && github.repository == 'allexxex/infin'
+    environment: android-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: infin-android-unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: Sign and verify APKs against the pinned release certificate
+        env:
+          INFIN_ANDROID_STORE_B64: ${{ secrets.INFIN_ANDROID_STORE_B64 }}
+          INFIN_ANDROID_STORE_PASSWORD: ${{ secrets.INFIN_ANDROID_STORE_PASSWORD }}
+        run: python3 -I .github/sign-android.py "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.draft
+        with:
+          name: infin-android
+          path: ${{ runner.temp }}/signed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
   linux:
     runs-on: ubuntu-24.04
@@ -97,7 +124,7 @@ jobs:
 
   draft:
     if: inputs.draft && github.ref == 'refs/heads/main' && github.repository == 'allexxex/infin'
-    needs: [build, macos, android, linux]
+    needs: [build, macos, sign-android, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
