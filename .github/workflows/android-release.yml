@@ -1,7 +1,12 @@
 name: Android signing
-run-name: Android · fixed certificate verification
+run-name: Android · ${{ inputs.android_draft && 'release candidate' || 'fixed certificate verification' }}
 on:
   workflow_dispatch:
+    inputs:
+      android_draft:
+        description: Create a draft Android-only release after verification
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       release:
@@ -56,10 +61,46 @@ jobs:
           INFIN_ANDROID_STORE_PASSWORD: ${{ secrets.INFIN_ANDROID_STORE_PASSWORD }}
         run: python3 -I .github/sign-android.py "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.release
+        if: inputs.release || inputs.android_draft
         with:
           name: infin-android
           path: ${{ runner.temp }}/signed/
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+  draft:
+    if: inputs.android_draft && github.ref == 'refs/heads/main' && github.repository == 'allexxex/infin'
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: infin-android
+          path: dist
+      - name: Verify signed packages and stage the Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import xml.etree.ElementTree as et; print(et.parse("platforms/android/AndroidManifest.xml").getroot().get("{http://schemas.android.com/apk/res/android}versionName"))')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          (cd dist
+           mv android-sha256.txt SHA256SUMS.txt
+           test "$(wc -l < SHA256SUMS.txt)" = 4
+           test "$(find . -maxdepth 1 -type f | wc -l)" = 5
+           sha256sum --check --strict SHA256SUMS.txt)
+          cp "docs/android-$version.md" "$RUNNER_TEMP/notes.md"
+          printf '\n[公开构建日志](%s/%s/actions/runs/%s) · [对应源码](%s/%s/tree/%s)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
+          gh release create "android-v$version" dist/*.apk dist/SHA256SUMS.txt --draft --latest=false \
+            --target "$GITHUB_SHA" --title "infin Android v$version · 固定签名，升级前请先备份" \
+            --notes-file "$RUNNER_TEMP/notes.md"

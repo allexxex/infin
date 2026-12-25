@@ -66,7 +66,7 @@ go -C host vet ./...
 
 [Android 发布流程](.github/workflows/android-release.yml) 在独立的 Ubuntu 作业中签名。只允许主仓库 main 分支使用 android-release 环境。环境密钥 INFIN_ANDROID_STORE_B64 为 PKCS12 密钥库的 Base64，INFIN_ANDROID_STORE_PASSWORD 是其密码，别名为 infin-release。证书指纹已固定在[签名脚本](.github/sign-android.py)中。签名作业会核对包名、版本、四种 APK 的证书、签名前后所有文件的 SHA-256 和 16 KiB 对齐。缺少密钥或指纹不符会阻止发布。
 
-更新时，AndroidManifest.xml 中的 versionName 与 host/versions.go 同步，versionCode 按「主版本 × 10000 + 次版本 × 100 + 修订号」递增，次版本和修订号各小于 100。单独手动运行 Android signing 可验证签名，不上传签名后的包或创建 Release。正式发布由 Multi-platform release 调用。
+Android 以 AndroidManifest.xml 的 versionName 为准，构建时同步到 Android 宿主副本。versionCode 按「主版本 × 10000 + 次版本 × 100 + 修订号」递增，次版本和修订号各小于 100。手动运行 Android signing 默认仅验证签名。单独发布时，准备 `docs/android-<版本>.md` 并勾选 `android_draft`，核对草稿后用 `android-v<版本>` 标签发布，保留桌面版 Latest。多平台合并发布时再与 host/versions.go 对齐，由 Multi-platform release 调用。
 
 ## iOS 与 iPadOS
 

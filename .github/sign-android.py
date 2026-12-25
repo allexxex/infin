@@ -8,6 +8,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 
 FINGERPRINT = "724793ba076dd3f45b25326a775269e040afc2370c991ad7d3983428db85def0"
@@ -61,11 +62,15 @@ def main():
     source, dest = map(Path, sys.argv[1:3])
     tools = build_tools()
     signer = ("java", "-jar", tools / "lib/apksigner.jar")
-    version = re.search(r'^const appVersion = "(\d+\.\d+\.\d+)"$',
-                        Path("host/versions.go").read_text(encoding="utf-8"), re.M).group(1)
+    manifest = ET.parse("platforms/android/AndroidManifest.xml").getroot()
+    android = "{http://schemas.android.com/apk/res/android}"
+    version = manifest.get(android + "versionName", "")
+    require(manifest.get("package") == PACKAGE and re.fullmatch(r"\d+\.\d+\.\d+", version),
+            "Invalid Android package or version")
     major, minor, patch = map(int, version.split("."))
     code = major * 10000 + minor * 100 + patch
-    require(minor < 100 and patch < 100 and 16 < code <= 2_100_000_000,
+    require(minor < 100 and patch < 100 and 317 <= code <= 2_100_000_000
+            and manifest.get(android + "versionCode") == str(code),
             "Invalid Android release version")
     names = [f"infin-android-{abi}-preview.apk" for abi in ABIS]
     lines = (source / "unsigned-sha256.txt").read_text(encoding="ascii").splitlines()
@@ -78,7 +83,7 @@ def main():
         require(badge.startswith(f"package: name='{PACKAGE}' versionCode='{code}' versionName='{version}' "),
                 "Update the Android application ID or version code before release")
     dest.mkdir(mode=0o700, exist_ok=False)
-    manifest = []
+    checksums = []
     with tempfile.TemporaryDirectory(prefix="infin-sign-") as work:
         key = Path(work) / "release.p12"
         key.write_bytes(base64.b64decode(encoded, validate=True))
@@ -99,9 +104,9 @@ def main():
             require(re.search(r"^Verified using v3 scheme .*: true\s*$", report, re.M), "Missing v3 signature")
             run(tools / "zipalign", "-P", "16", "-c", "4", signed)
             require(payload(signed) == payload(original), "APK contents changed during signing")
-            manifest.append(f"{sha(signed)}  {name}\n")
+            checksums.append(f"{sha(signed)}  {name}\n")
             print(f"Verified {name} · versionCode {code} · SHA-256 {FINGERPRINT}")
-    (dest / "android-sha256.txt").write_text("".join(manifest), encoding="ascii", newline="\n")
+    (dest / "android-sha256.txt").write_text("".join(checksums), encoding="ascii", newline="\n")
 
 
 if __name__ == "__main__":

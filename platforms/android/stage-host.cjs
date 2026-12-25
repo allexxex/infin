@@ -22,6 +22,14 @@ for(const name of fs.readdirSync(path.join(src,'internal','meshwire'))){
 for(const name of fs.readdirSync(src)){
   if (!/^(go\.(mod|sum)|.*(?<!_test)\.go)$/.test(name)) continue
   let txt=fs.readFileSync(path.join(src,name),'utf8')
+  if(name==='versions.go') {
+    // Android can ship independently of the desktop updater.
+    const manifest=fs.readFileSync(path.join(__dirname,'AndroidManifest.xml'),'utf8')
+    const version=manifest.match(/android:versionName="(\d+\.\d+\.\d+)"/)?.[1]
+    const current=/^const appVersion = "\d+\.\d+\.\d+"$/m
+    if(!version || !current.test(txt))throw Error('Review Android host version')
+    txt=txt.replace(current,'const appVersion = "'+version+'"')
+  }
   if(name==='server.go') {
     if(!txt.includes('func main()')) throw Error('Recheck console entry point')
     txt=txt.replace('func main()','func unusedDesktopMain()')
