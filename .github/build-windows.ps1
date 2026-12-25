@@ -59,6 +59,10 @@ node check.cjs
 if ($LASTEXITCODE) { throw 'Workspace validation failed' }
 node --test src/*.test.cjs
 if ($LASTEXITCODE) { throw 'Frontend tests failed' }
+$env:INFIN_TEST_EXTENDED = "$portable/app/sing-box.exe"
+go -C host test -count=1 -run '^TestExit' .
+if ($LASTEXITCODE) { throw 'Exit family and loopback forwarding tests failed' }
+$env:INFIN_TEST_EXTENDED = $null
 $env:INFIN_TEST_APP_MSI = [IO.Path]::GetFullPath("$dist/$msi")
 $env:INFIN_TEST_PORTABLE_ZIP = [IO.Path]::GetFullPath("$dist/$zip")
 $env:INFIN_TEST_MSI_VERSION = $version

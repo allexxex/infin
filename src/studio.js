@@ -164,6 +164,26 @@ function studioUpdate(selector,html){
  const el=$(selector)
  if(el&&el._studio!==html){el.innerHTML=html;el._studio=html}
 }
+function studioSyncHero(){
+ const info=$('.st-info'),html=studioHero()
+ if(!info||info._studio===html)return
+ const button=info.querySelector('.st-location')
+ // Keep the actual click target attached across a poll between down and up.
+ if(button&&tab===0&&!studioLocked()){
+  const next=document.createElement('template')
+  next.innerHTML=html
+  const title=next.content.querySelector('.st-location')
+  if(title&&title.dataset.act===button.dataset.act){
+   button.title=title.title
+   button.querySelector('span').textContent=title.title
+   info.querySelector('.st-eyebrow').replaceWith(next.content.querySelector('.st-eyebrow'))
+   info.querySelector('.st-desc').replaceWith(next.content.querySelector('.st-desc'))
+   info._studio=html
+   return
+  }
+ }
+ studioUpdate('.st-info',html)
+}
 function studioIndicator(){
  const el=$('.st-top [aria-current=page]'),line=$('.st-indicator')
  if(!line)return
@@ -196,7 +216,7 @@ function studioMount(app){
  if((changed||key!==studioContent)&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
   const shift=studioNav.indexOf(tab)<studioNav.indexOf(studioLast)?-1:1
   const show=(el,x,y)=>el.animate([{opacity:.15,transform:'translate('+x+'px,'+y+'px)'},{opacity:1,transform:'none'}],{duration:290,easing:'cubic-bezier(.21,.76,.28,1)'})
-  show(page,9*shift,4);show($('.st-copy'),10*shift,0)
+  show(page,9*shift,4);show($('.st-copy'),tab===0?0:10*shift,0)
  }
  if(key!==studioContent&&tab===3&&studioProfilesOpen())pane.pages.delete(3)
  studioContent=key;studioLast=tab
@@ -216,7 +236,7 @@ function studioSync(){
  const scene=({0:'home',2:'subs',3:'teams',4:'sessions',5:'rules'})[tab]||'more'
  studioArt?.(scene+'/'+(connected&&stat.running?'on':'off'))
  if(inlineWindows&&typeof studioAppUpdateSync==='function')studioAppUpdateSync()
- studioUpdate('.st-info',studioHero())
+ studioSyncHero()
  if($('.st-copy time'))$('.st-copy time').textContent=studioClock()
  studioNetworkSync()
  if(studioLocked())return

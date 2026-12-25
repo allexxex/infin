@@ -20,6 +20,9 @@ import (
 // GroupPlan stays outside the exported sing-box JSON. The standalone selector
 // remains a valid manual fallback when clients do not run the local sidecar.
 type GroupPlan struct {
+	ExitSources                  []string      `json:"exitSources,omitempty"` // original Smart member for each compiled chain path
+	IncludeExitCountries         exitCountries `json:"includeExitCountries,omitempty"`
+	ExcludeExitCountries         exitCountries `json:"excludeExitCountries,omitempty"`
 	Tag                          string
 	Type                         string
 	Outbounds                    []string
@@ -170,6 +173,7 @@ func (r *recentSuccess) advance(second int64) {
 }
 
 type engine struct {
+	exit           *exitGuard
 	quic           map[string]*quicWindow
 	plan           GroupPlan
 	udpNodes       []string // immutable; nil means no transport restrictions
@@ -207,8 +211,12 @@ func newEngine(p GroupPlan) *engine {
 		e.probeWake = make(chan struct{}, 1)
 	}
 	rules, _ := parsePriority(p.Priority)
-	for _, name := range p.Outbounds {
-		e.priority[name] = priorityFor(rules, name)
+	for i, name := range p.Outbounds {
+		label := name
+		if i < len(p.ExitSources) {
+			label = p.ExitSources[i]
+		}
+		e.priority[name] = priorityFor(rules, label)
 	}
 	return e
 }
@@ -360,7 +368,7 @@ func activeControl(until, now time.Time) bool {
 }
 
 func (e *engine) expireControls(now time.Time) {
-	if !activeControl(e.pinEnd, now) {
+	if !activeControl(e.pinEnd, now) || e.exit != nil && e.pin != "" && len(e.exit.eligible([]string{e.pin}, "tcp", exitBoth, nil)) == 0 {
 		e.pin = ""
 		e.pinEnd = time.Time{}
 	}
@@ -398,6 +406,9 @@ func (e *engine) control(action, node string, seconds int) error {
 	}
 	switch action {
 	case "pin":
+		if e.exit != nil && len(e.exit.eligible([]string{node}, "tcp", exitBoth, nil)) == 0 {
+			return errNoExit
+		}
 		e.pin, e.pinEnd = node, until
 		delete(e.avoid, node)
 	case "avoid":
@@ -974,6 +985,9 @@ func (e *engine) recordTransferFrom(site, node string, elapsed time.Duration, op
 }
 
 func (e *engine) members(network string) []string {
+	if e.exit != nil {
+		return e.exit.eligible(e.plan.Outbounds, network, exitBoth, nil)
+	}
 	if network == "udp" && e.udpNodes != nil {
 		return e.udpNodes
 	}
@@ -998,7 +1012,19 @@ func (e *engine) orderAt(netw, site string, now time.Time) ([]string, int) {
 }
 
 func (e *engine) orderLocked(netw, site string, now time.Time) ([]string, int) {
-	out := append([]string(nil), e.members(netw)...)
+	want := exitBoth
+	if e.exit != nil {
+		want = exitFamilyFor(site)
+	}
+	return e.orderProof(netw, site, now, want, nil)
+}
+func (e *engine) orderProof(netw, site string, now time.Time, want exitFamilies, proof map[string]exitProof) ([]string, int) {
+	var out []string
+	if e.exit != nil {
+		out = e.exit.eligible(e.plan.Outbounds, netw, want, proof)
+	} else {
+		out = append(out, e.members(netw)...)
+	}
 	if len(out) == 0 {
 		return out, len(out)
 	}
@@ -1007,6 +1033,7 @@ func (e *engine) orderLocked(netw, site string, now time.Time) ([]string, int) {
 	}
 	e.expireControls(now)
 	if e.pin != "" && !slices.Contains(out, e.pin) {
+		// A valid pin on the other family is still strict. Do not unpin it.
 		return nil, 0
 	}
 	a := e.siteFor(netw, site, now, true)
@@ -1015,7 +1042,7 @@ func (e *engine) orderLocked(netw, site string, now time.Time) ([]string, int) {
 		return []string{e.pin}, 1
 	}
 	as := e.networkFor(netw, site, now, true)
-	ranking := e.smartRanks(netw, site, now, a, as)
+	ranking := e.smartRanks(netw, site, now, a, as, out)
 	selected, reason, end := ranking.choose(out, e.plan)
 	// Only a real new flow consumes an opportunity or draws a random route.
 	if end > 1 {
@@ -1073,8 +1100,7 @@ type smartRanking struct {
 	limited                               bool
 }
 
-func (e *engine) smartRanks(netw, site string, now time.Time, a *affinity, as *networkAffinity) smartRanking {
-	out := e.members(netw)
+func (e *engine) smartRanks(netw, site string, now time.Time, a *affinity, as *networkAffinity, out []string) smartRanking {
 	h := e.transfers[site]
 	ranking := smartRanking{
 		ranks: make(map[string]smartRank, len(out)), regular: len(out),
@@ -1199,7 +1225,7 @@ func promoteRoute(out []string, selected string) {
 func (e *engine) probeNodes() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	out := append([]string(nil), e.plan.Outbounds...)
+	out := append([]string(nil), e.members("tcp")...)
 	if e.plan.Type == "smart" && len(out) > 12 {
 		type activity struct{ used, last uint64 }
 		stats := make(map[string]activity, len(out))
@@ -1261,6 +1287,9 @@ func (e *engine) snapshot() result {
 	recent, last := e.recentUsage(now)
 	for _, n := range e.plan.Outbounds {
 		row := result{"name": n, "priority": e.priority[n]}
+		if e.exit != nil {
+			row["exit"] = e.exit.report(n)
+		}
 		if v, ok := e.health.latest[n]; ok {
 			row["testedAt"] = millis(v.at)
 			row["available"] = e.acceptSample(v)
@@ -1347,6 +1376,21 @@ func (e *engine) snapshot() result {
 		decisions = append(decisions, result{"at": d.at, "site": d.site, "network": d.network, "from": d.from, "to": d.to, "reason": d.reason, "ms": d.ms})
 	}
 	out := result{"initialCheck": e.initialStatus(), "pinned": e.pin, "pinnedUntil": millis(e.pinEnd), "avoided": avoided, "avoidUntil": deadlines, "decisions": decisions, "tag": e.plan.Tag, "type": e.plan.Type, "sites": sites, "members": members, "probeCount": e.probeCount, "slowSites": slow, "siteLimited": limited}
+	if e.exit != nil {
+		count := 0
+		for _, m := range members {
+			if m["exit"].(result)["eligible"] == true {
+				count++
+			} else if m["name"] == last {
+				last = ""
+			}
+		}
+		out["eligibleExits"] = count
+		if count == 0 {
+			out["exitStatus"] = errNoExit.Error()
+		}
+	}
+
 	if e.plan.Type == "smart" {
 		out["recent"], out["last"] = recent, last
 		out["recentSeconds"], out["recentBasis"] = recentSeconds, "success_samples"

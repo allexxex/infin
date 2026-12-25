@@ -158,8 +158,8 @@ func TestDesktopRealArchives(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := map[string]int{
-		"infin-windows-x64.zip": 21, "infin-desktop-linux-amd64.tar.gz": 19,
-		"infin-desktop-linux-arm64.tar.gz": 19, "infin-desktop-linux-armv7.tar.gz": 19,
+		"infin-windows-x64.zip": 21, "infin-desktop-linux-amd64.tar.gz": 20,
+		"infin-desktop-linux-arm64.tar.gz": 20, "infin-desktop-linux-armv7.tar.gz": 20,
 		filepath.Base(kit) + ".tar.gz": 25,
 	}
 	files, err := os.ReadDir(out)

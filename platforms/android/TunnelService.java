@@ -3,6 +3,9 @@ package app.infin.workspace;
 import android.app.*;
 import android.content.*;
 import android.net.VpnService;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.ConnectivityManager;
 import android.os.*;
 import android.widget.Toast;
 import hev.htproxy.TProxyService;
@@ -24,18 +27,76 @@ public final class TunnelService extends VpnService {
     static volatile Endpoint endpoint;
     private volatile Endpoint held;
     private volatile boolean ready;
+    private final long sessionId=SystemClock.elapsedRealtimeNanos();
     private final AtomicBoolean closed=new AtomicBoolean();
     private ParcelFileDescriptor device;
     private File config;
     private boolean started;
     private ScheduledFuture<?> watchdog;
+    private volatile String path="等待出站连接";
+    private Network announced;
+
+    // sing-box control.ProtectPath passes one unconnected socket over a
+    // private Unix socket. Respond with a byte ONLY on success (EOF = error).
+    // The guard spans the console lifetime since VPN can start after the core.
+    static final class SocketGuard implements Closeable {
+        final String name="infin-"+UUID.randomUUID().toString();
+        private final android.net.LocalServerSocket listener;
+        private volatile boolean stopped;
+        private volatile Network upstream;
+        void updateNetwork(Network next){
+            if(java.util.Objects.equals(next,upstream))return;
+            upstream=next;
+            TunnelService s=live;
+            if(s!=null && s.ready && s.held!=null && s.held.guard==this){
+                io.execute(s::updateUnderlying);
+            }
+        }
+        SocketGuard() throws IOException {
+            listener=new android.net.LocalServerSocket(name);
+            Thread worker=new Thread(this::run,"infin-vpn-guard");
+            worker.setDaemon(true);
+            worker.start();
+        }
+        private void run(){
+            while(!stopped){
+                try(android.net.LocalSocket client=listener.accept()){
+                    if(stopped)return;
+                    android.net.Credentials peer=client.getPeerCredentials();
+                    if(peer==null || peer.getUid()!=android.os.Process.myUid())continue;
+                    client.setSoTimeout(1500);
+                    int marker=client.getInputStream().read();
+                    FileDescriptor[] fds=client.getAncillaryFileDescriptors();
+                    if(fds==null)continue;
+                    try{
+                        if(marker!=1 || fds.length!=1)continue;
+                        TunnelService current=live;
+                        if(current!=null && !current.prepareSocket(this,fds[0]))continue;
+                        client.getOutputStream().write(1);
+                    }finally{
+                        for(FileDescriptor fd:fds){
+                            try{android.system.Os.close(fd);}catch(android.system.ErrnoException ignored){}
+                        }
+                    }
+                }catch(IOException|RuntimeException ignored){
+                    if(!stopped)SystemClock.sleep(10);
+                }
+            }
+        }
+        @Override public void close(){
+            stopped=true;
+            try{listener.close();}catch(IOException ignored){}
+        }
+    }
 
     static final class Endpoint {
+        final SocketGuard guard;
         final int port;
         final String password=UUID.randomUUID().toString().replace("-","");
         final java.lang.Process owner;
-        Endpoint(java.lang.Process proc)throws IOException {
+        Endpoint(java.lang.Process proc,SocketGuard guard)throws IOException {
             owner=proc;
+            this.guard=guard;
             try(ServerSocket l=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))){
                 port=l.getLocalPort();
             }
@@ -62,10 +123,64 @@ public final class TunnelService extends VpnService {
         }
     }
 
+    private Network currentNetwork(){
+        Endpoint ep=held;
+        Network n=ep==null || ep.guard==null?null:ep.guard.upstream;
+        if(n==null)return null;
+        try{
+            NetworkCapabilities caps=getSystemService(ConnectivityManager.class).getNetworkCapabilities(n);
+            if(caps!=null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))return n;
+        }catch(RuntimeException ignored){}
+        return null;
+    }
+    // Serialize network announcements with interface setup and teardown.
+    private void updateUnderlying(){
+        if(!ready || closed.get() || live!=this)return;
+        Network n=currentNetwork();
+        if(java.util.Objects.equals(announced,n))return;
+        try{
+            if(setUnderlyingNetworks(n==null?null:new Network[]{n}))announced=n;
+        }catch(RuntimeException ignored){}
+    }
+    private boolean prepareSocket(SocketGuard guard,FileDescriptor fd)throws IOException{
+        if(closed.get() || held==null || held.guard!=guard)return false;
+        try(ParcelFileDescriptor socket=ParcelFileDescriptor.dup(fd)){
+            if(!protect(socket.getFd())){path="系统拒绝出站保护";return false;}
+        }
+        Network n=currentNetwork();
+        path="已保护 · 系统选路";
+        if(n!=null){
+            try{
+                n.bindSocket(fd);
+                path="已保护 · 已绑定底层网络";
+            }catch(IOException|RuntimeException unavailable){
+                // Keep protection if the network disappears during handover.
+                path="已保护 · 底层网络绑定失败，沿用系统选路";
+            }
+        }
+        return true;
+    }
+    static String pathStatus(){
+        TunnelService s=live;
+        return s==null || !s.ready || s.closed.get()?"":s.path;
+    }
     static int state(){
         TunnelService s=live;
         if(s!=null && s.ready && !s.closed.get())return 2;
         return s!=null || scheduled ? 1:0;
+    }
+    // HEV reports packets and bytes read from the VPN, then written back.
+    // Do not expose endpoint addresses, credentials or per-flow data here.
+    static String counters(){
+        TunnelService s=live;
+        if(s==null || !s.ready || s.closed.get())return "";
+        try {
+            long[] n=TProxyService.TProxyGetStats();
+            if(n==null || n.length!=4 || s!=live || !s.ready || s.closed.get())return "";
+            return s.sessionId+","+n[1]+","+n[3];
+        } catch(RuntimeException|LinkageError unavailable){return "";}
     }
     static void startFromForeground(Context app,Endpoint expected) {
         if(expected==null || expected!=endpoint || state()!=0)return;
@@ -121,6 +236,7 @@ public final class TunnelService extends VpnService {
             if(!TProxyService.TProxyIsRunning() || closed.get())throw new IOException();
             config.delete();
             ready=true;
+            updateUnderlying();
             watchdog=io.scheduleWithFixedDelay(()->{
                 if(closed.get())return;
                 if(!TProxyService.TProxyIsRunning()||!held.healthy())shutdown("本机内核或隧道不可用，已断开 VPN。");

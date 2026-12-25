@@ -849,6 +849,7 @@ function validateProfile(next){
  ensure(Array.isArray(next.groups))
  for(const group of next.groups){
   ensure(group&&typeof group.tag==='string'&&Array.isArray(group.outbounds)&&group.outbounds.every(n=>typeof n==='string')&&['selector','urltest','smart','fallback','load-balance','chain','subnet'].includes(group.type))
+  Object.assign(group,InfinGroups.exitFields(group))
   if(group.type==='subnet')InfinGroups.subnetEntries(group)
   else ensure(group.subnet===undefined)
   ensure(!InfinGroups.priority(group.priority)||group.type==='smart')
@@ -1805,9 +1806,10 @@ async function dispatch(code){
   await apply(action);break
  case 'runtime-export':{
   const runtimeFile={format:'infin-runtime-v1',config:currentModel(),plans:selectionPlan(),probe:model.probe}
-  confirmAction('导出 infin 运行方案','保存当前节点、路由与动态策略快照，包含明文凭据。可在 Linux 等平台用 infin-console --profile 运行。请勿分享。不会导出订阅刷新任务。',()=>download('infin-runtime.json',JSON.stringify(runtimeFile,null,2)),'导出');break
+  confirmAction('导出 infin 运行方案',(runtimeFile.plans.some(InfinGroups.limited)?'含实测出口限制，须使用支持此功能的 infin 运行。':'可用 infin-console --profile 运行。')+'保存当前节点、路由与动态策略快照，含明文凭据，请勿分享。不会导出订阅刷新任务。',()=>download('infin-runtime.json',JSON.stringify(runtimeFile,null,2)),'导出');break
  }
  case 'export':{
+  if(selectionPlan().some(InfinGroups.limited))issue('原生 sing-box JSON 不支持实测出口地区限制。请导出 infin 运行方案或策略文件。')
   const conf=currentModel()
   confirmAction('导出明文配置',(selectionPlan().length?'动态策略将在独立核心中变为手动选择。':'')+'含完整连接凭据。运行此文件时会启用其中的监听和路由，请勿公开分享。'+(model.system||model.policy.tun?'当前包含系统代理或 TUN。':''),()=>download('infin-config.json',JSON.stringify(conf,null,2)),'导出');break
  }

@@ -127,6 +127,11 @@ func (p *pool) packet(c net.Conn, e *engine) {
 }
 func (p *pool) packetFlow(c net.Conn, e *engine, trace *flowRecord) {
 	defer trace.finish()
+	// Immutable per-pool restriction. Reject before creating or reusing any mapping.
+	if e.exit != nil {
+		c.Write([]byte{5, 2, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
 	local := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}
 	sock, err := net.ListenUDP("udp4", local)
 	if err != nil {

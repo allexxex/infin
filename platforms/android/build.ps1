@@ -3,6 +3,8 @@ param(
  [ValidateSet('all','x86_64','arm64-v8a','armeabi-v7a','universal')] [string]$Target='all',
  [string]$Destination,
  [string]$EnhancedCoreDir,
+ [string]$ToolRoot,
+ [string]$SigningDirectory,
  [switch]$SkipNative
 )
 $ErrorActionPreference='Stop'
@@ -10,6 +12,13 @@ $project=([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')))
 if(!$Work){$Work=Join-Path $project '../../.acceptance-infin/androidqa'}
 $Work=[IO.Path]::GetFullPath($Work)
 $env:INFIN_ANDROID_QA=$Work
+$ToolRoot=if($ToolRoot){(Resolve-Path -LiteralPath $ToolRoot).Path}else{$Work}
+if($SigningDirectory){
+ $SigningDirectory=(Resolve-Path -LiteralPath $SigningDirectory).Path
+ foreach($file in 'preview.p12','preview.local'){
+  if(!(Test-Path -LiteralPath (Join-Path $SigningDirectory $file) -PathType Leaf)){throw 'Missing existing preview signing files'}
+ }
+}else{$SigningDirectory=$Work}
 $dest=if($Destination){[IO.Path]::GetFullPath($Destination)}else{Join-Path $project 'packages/android'}
 if($EnhancedCoreDir){
  $EnhancedCoreDir=(Resolve-Path -LiteralPath $EnhancedCoreDir).Path
@@ -22,17 +31,18 @@ function Invoke-BuildTool([string]$Program,[string[]]$Arguments) {
 }
 Push-Location -LiteralPath $Work
 try{
- $java='jdk/jdk-17.0.21.1+2/bin'
- $bt='tools/android-16'
- $platform='platform/android-36/android.jar'
- $env:JAVA_HOME=Join-Path $Work 'jdk/jdk-17.0.21.1+2'
- $env:ANDROID_NDK_HOME=Join-Path $Work 'android-ndk-r28c'
+ $java=Join-Path $ToolRoot 'jdk/jdk-17.0.21.1+2/bin'
+ $bt=Join-Path $ToolRoot 'tools/android-16'
+ $platform=Join-Path $ToolRoot 'platform/android-36/android.jar'
+ $env:JAVA_HOME=Join-Path $ToolRoot 'jdk/jdk-17.0.21.1+2'
+ $env:ANDROID_NDK_HOME=Join-Path $ToolRoot 'android-ndk-r28c'
  if(!$SkipNative){Invoke-BuildTool node @((Join-Path $PSScriptRoot stage-host.cjs))}
  Invoke-BuildTool node @((Join-Path $PSScriptRoot stage-web.cjs))
  New-Item -ItemType Directory -Path 'res/drawable-nodpi','dex','classes' -Force |Out-Null
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot AndroidManifest.xml) -Destination AndroidManifest.xml -Force
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot PhysicalLinks.java) -Destination PhysicalLinks.java -Force
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot MainActivity.java) -Destination MainActivity.java -Force
+ Copy-Item -LiteralPath (Join-Path $PSScriptRoot WorkspaceUnlock.java) -Destination WorkspaceUnlock.java -Force
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot TunnelService.java) -Destination TunnelService.java -Force
  if((Get-FileHash -LiteralPath 'hev.aar' -Algorithm SHA256).Hash -ne '1bbdf035cf1185bcff63a3c8396b4949cff8cf385023d3f4d16dff786902ad34'){throw "Unexpected tunnel AAR digest"}
  New-Item -Type Directory -Path 'hev' -Force|Out-Null
@@ -52,16 +62,17 @@ try{
  } finally {$font.Dispose();$icon.Dispose();$graphics.Dispose();$bmp.Dispose()}
  Invoke-BuildTool "$bt/aapt2.exe" @('compile','--dir','res','-o','resources.zip')
  Invoke-BuildTool "$bt/aapt2.exe" @('link','-I',$platform,'--manifest','AndroidManifest.xml','-A','assets','-o','base.apk','resources.zip')
- Invoke-BuildTool "$java/javac.exe" @('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',$platform,'-classpath',"$bt/core-lambda-stubs.jar;hev/classes.jar",'-d','classes','MainActivity.java','TunnelService.java','PhysicalLinks.java')
+ Invoke-BuildTool "$java/javac.exe" @('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',$platform,'-classpath',"$bt/core-lambda-stubs.jar;hev/classes.jar",'-d','classes','MainActivity.java','TunnelService.java','PhysicalLinks.java','WorkspaceUnlock.java')
  Invoke-BuildTool "$java/jar.exe" @('--create','--file','classes.jar','-C','classes','.')
  Invoke-BuildTool "$java/java.exe" @('-cp',"$bt/lib/d8.jar",'com.android.tools.r8.D8','--min-api','29','--lib',$platform,'--output','dex','classes.jar','hev/classes.jar')
  $signer="$bt/lib/apksigner.jar"
- $key='preview.p12'
+ $key=Join-Path $SigningDirectory 'preview.p12'
+ $passfile=Join-Path $SigningDirectory 'preview.local'
  if(!(Test-Path -LiteralPath $key)){
     $env:INFIN_PREVIEW_SECRET=[Guid]::NewGuid().ToString('N')
-    $env:INFIN_PREVIEW_SECRET | Set-Content -Encoding ascii -LiteralPath 'preview.local'
+    $env:INFIN_PREVIEW_SECRET | Set-Content -Encoding ascii -LiteralPath $passfile
     Invoke-BuildTool "$java/keytool.exe" @('-genkeypair','-keystore',$key,'-alias','infin-preview','-storepass:env','INFIN_PREVIEW_SECRET','-dname','CN=infin local testing','-keyalg','RSA','-keysize','3072','-validity','3650')
- }else{$env:INFIN_PREVIEW_SECRET=(Get-Content -LiteralPath 'preview.local' -Raw).Trim()}
+ }else{$env:INFIN_PREVIEW_SECRET=(Get-Content -LiteralPath $passfile -Raw).Trim()}
  $archs=@('x86_64','arm64-v8a','armeabi-v7a')
  $targets=if($Target -eq 'all'){$archs+@('universal')}else{@($Target)}
  $hashes=@()
@@ -98,6 +109,7 @@ try{
  if(Test-Path (Join-Path $PSScriptRoot 'README.md')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination $dest -Force}
  Copy-Item -LiteralPath 'assets/sing-box-LICENSE.txt' -Destination $dest -Force
  Copy-Item -LiteralPath 'assets/hev-LICENSE.txt' -Destination $dest -Force
+ Copy-Item -LiteralPath (Join-Path $project 'LICENSE') -Destination $dest -Force
 } finally {
  $env:INFIN_PREVIEW_SECRET=$null
  Pop-Location

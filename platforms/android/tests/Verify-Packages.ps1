@@ -8,14 +8,16 @@ param(
  [Parameter(Mandatory)][string]$Packages,
  [Parameter(Mandatory)][string]$EnhancedCoreDir,
  [string]$Work = $env:INFIN_ANDROID_QA,
+ [string]$ToolRoot,
  [string]$UpgradeFrom
 )
 $ErrorActionPreference = 'Stop'
 if (!$Work) { $Work = Join-Path $PSScriptRoot '../../../.acceptance-infin/androidqa' }
 $Work = (Resolve-Path -LiteralPath $Work).Path
-$bt = Join-Path $Work 'tools/android-16'
-$java = Join-Path $Work 'jdk/jdk-17.0.21.1+2/bin/java.exe'
-$reader = Join-Path $Work 'android-ndk-r28c/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe'
+$ToolRoot = if ($ToolRoot) { (Resolve-Path -LiteralPath $ToolRoot).Path } else { $Work }
+$bt = Join-Path $ToolRoot 'tools/android-16'
+$java = Join-Path $ToolRoot 'jdk/jdk-17.0.21.1+2/bin/java.exe'
+$reader = Join-Path $ToolRoot 'android-ndk-r28c/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe'
 $archs = @('arm64-v8a','armeabi-v7a','x86_64')
 $machines = @{ 'arm64-v8a'=183; 'armeabi-v7a'=40; 'x86_64'=62 }
 $pins = Get-Content -LiteralPath "$PSScriptRoot/../enhanced-core-sha256.json" -Raw | ConvertFrom-Json

@@ -2,18 +2,18 @@
 
 ## Windows x64
 
-v0.3.14 支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
+v0.3.16 支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
 
 | 安装方式 | 操作 |
 | --- | --- |
-| [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.14/infin-0.3.14-windows-x64-portable.zip) | 完整解压到新目录，双击 `infin.exe`，保留同目录的 `app` 和 `notices`。 |
-| [安装版 MSI](https://github.com/allexxex/infin/releases/download/v0.3.14/infin-0.3.14-windows-x64.msi) | 运行 MSI，安装到当前用户，从开始菜单启动。 |
+| [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-windows-x64-portable.zip) | 完整解压到新目录，双击 `infin.exe`，保留同目录的 `app` 和 `notices`。 |
+| [安装版 MSI](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-windows-x64.msi) | 运行 MSI，安装到当前用户，从开始菜单启动。 |
 
-两个包均未签名，选择一个即可。在下载目录打开 PowerShell，运行与所选文件对应的命令，将结果与 [v0.3.14 校验清单](https://github.com/allexxex/infin/releases/download/v0.3.14/SHA256SUMS.txt)中同名文件的摘要逐位核对。
+两个包均未签名，选择一个即可。在下载目录打开 PowerShell，运行与所选文件对应的命令，将结果与 [v0.3.16 校验清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt)中同名文件的摘要逐位核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\infin-0.3.14-windows-x64-portable.zip
-Get-FileHash -Algorithm SHA256 .\infin-0.3.14-windows-x64.msi
+Get-FileHash -Algorithm SHA256 .\infin-0.3.16-windows-x64-portable.zip
+Get-FileHash -Algorithm SHA256 .\infin-0.3.16-windows-x64.msi
 ```
 
 **第一次使用**　在「订阅」添加节点并启用订阅，回到「概览」点亮「系统代理」或「TUN 模式」。浏览网页后，在「连接」确认出口。要更换规则，进入「策略组 → 策略配置」。[查看完整步骤和示例](docs/Windows.md)
@@ -22,21 +22,19 @@ Get-FileHash -Algorithm SHA256 .\infin-0.3.14-windows-x64.msi
 
 ## macOS 13+
 
-下载 [通用版 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.14/infin-0.3.14-macos-universal.zip)，对照 [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.14/SHA256SUMS.txt) 核对 SHA-256，解压后把 `infin.app` 移入「应用程序」。应用使用临时签名，未经 Apple 公证。旧版需手动升级一次。新版支持从菜单栏「∞」检查更新、下载并校验。需要 TUN 时请安装或修复一次本机服务。详见 [Mac 使用指南](platforms/desktop/macos/README.md)。
+下载 [通用版 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-macos-universal.zip)，对照 [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt) 核对 SHA-256，解压后把 `infin.app` 移入「应用程序」。应用使用临时签名，未经 Apple 公证。旧版需手动升级一次。新版支持从菜单栏「∞」检查更新、下载并校验。需要 TUN 时请安装或修复一次本机服务。详见 [Mac 使用指南](platforms/desktop/macos/README.md)。
 
 ## 其他平台
 
-下表和后续操作对应 **v0.2.4**。Android、Linux、OpenWrt、iOS 和 tvOS继续使用该版的安装包或源码。旧版工作台的菜单和整份配置导入流程与新版 Windows 客户端不同。
+[0.3.16 发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.16) · [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt) · [Smart 出口筛选示例及限制](docs/0.3.16.md)
 
-[下载 v0.2.4](https://github.com/allexxex/infin/releases/tag/v0.2.4) · [v0.2.4 校验清单](https://github.com/allexxex/infin/releases/download/v0.2.4/SHA256SUMS.txt) · [v0.2.4 验收记录](https://github.com/allexxex/infin/blob/v0.2.4/ACCEPTANCE-zh-CN.md)
-
-| 系统 | 下载和启动 |
+| 平台 | 下载与安装 |
 | --- | --- |
-| Android 10+ | [通用 APK](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-android-arm64-v8a-preview.apk) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-android-armeabi-v7a-preview.apk) · [x86_64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-android-x86_64-preview.apk)。只装一个，使用本地预览签名，系统显示 0.2.4-local。电视需有 WebView。首次启用 VPN 需系统授权。[手机、平板和电视指南](https://github.com/allexxex/infin/blob/v0.2.4/platforms/android/README.md) |
-| Linux 桌面 | [x64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-amd64.tar.gz) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-arm64.tar.gz) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-desktop-linux-armv7.tar.gz)。解压后进入目录，先运行 `./infin --diagnose`，再运行 `./infin`。[Linux 桌面使用](docs/Linux桌面使用.md) |
-| Linux 无桌面 | 按 `uname -m` 选择 [终端包及同架构内核](https://github.com/allexxex/infin/blob/v0.2.4/docs/Linux-0.2.4.md)，两者解压到同一目录。动态策略请导出运行方案，执行下文的检查命令 |
-| OpenWrt 24.10 | 安装 [0.2.4-1 IPK](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-router_0.2.4-1_all.ipk)。涉及 Smart 时，另装 [本版策略程序及匹配的 Linux 增强内核](https://github.com/allexxex/infin/blob/v0.2.4/docs/OpenWrt-0.2.4.md)。先用 `infin-router check` 检查导入结果 |
-| iPhone、iPad、Apple TV | 解压[工程源码](https://github.com/allexxex/infin/releases/download/v0.2.4/infin-apple-0.2.4-source.zip)，按照[Apple 指南](https://github.com/allexxex/infin/blob/v0.2.4/platforms/apple/README.md)生成工程，在 Xcode 中配置团队、标识符和网络扩展签名。没有可直接安装的 IPA |
+| Android 10+ | [通用 APK](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-android-arm64-v8a-preview.apk) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-android-armeabi-v7a-preview.apk) · [x86_64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-android-x86_64-preview.apk)。只装一个，临时预览签名无法覆盖其他构建，请先导出加密备份。电视需有 WebView。首次启用 VPN 需系统授权。[手机、平板和电视指南](https://github.com/allexxex/infin/blob/v0.3.16/platforms/android/README.md) |
+| Linux 桌面 | [x64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-desktop-linux-amd64.tar.gz) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-desktop-linux-arm64.tar.gz) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-desktop-linux-armv7.tar.gz)。解压后进入目录，先运行 `./infin --diagnose`，再运行 `./infin`。[Linux 桌面使用](docs/Linux桌面使用.md) |
+| Linux 无桌面 | 下载同架构的 infin-console-linux 和 infin-core-1.14.9-linux，解压到同一目录。使用[控制台](host/README.md)运行导出的运行方案。 |
+| OpenWrt 24.10 | 选择 0.3.16-1 IPK、router-core 及同架构的增强内核。详见[安装说明](platforms/openwrt/README.md)。 |
+| iPhone、iPad、Apple TV | [iOS / iPadOS 预览说明](docs/ios-0.3.16-r1.md)。IPA 未签名，未上真机验证。Apple TV 仅同步源码。 |
 
 下载后将本版校验清单和所选文件放在一起。Windows 可用 `Get-FileHash -Algorithm SHA256 .\文件名`，Linux 可用 `sha256sum -c --ignore-missing SHA256SUMS.txt`，macOS 可用 `shasum -a 256 文件名` 核对。
 

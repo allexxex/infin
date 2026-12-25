@@ -34,9 +34,57 @@ replace('r.interfaceUpdateAccess.Unlock()\n\t\tif runtime.GOOS == "windows" {',`
  if runtime.GOOS=="windows"{`)
 const out=path.join(dir,'mobile-network')
 fs.mkdirSync(out,{recursive:true})
+// Resolve through the same dialer's initialized DNS transport. Leave chained
+// dials (non-parallel) on their original path, including remote resolution.
+const resolveFile=path.join(src,'common','dialer','resolve.go')
+const resolve=fs.readFileSync(Replace[resolveFile]||resolveFile,'utf8')
+if(!resolve.includes('func (d *resolveDialer) DialContext('))throw Error('Review Android address selection')
+const resolveOverlay=path.join(out,'resolve.go')
+fs.writeFileSync(resolveOverlay,resolve+`
+func (d *resolveDialer) InfinHY2Addresses(ctx context.Context, host string) ([]netip.Addr,error) {
+ if !d.parallel{return nil,nil}
+ if err:=d.initialize(); err!=nil{return nil,err}
+ return d.router.Lookup(log.ContextWithOverrideLevel(ctx, log.LevelDebug), host, d.queryOptions)
+}
+`)
+Replace[resolveFile]=resolveOverlay
+const hyDir=path.join(src,'infinquic','hysteria2')
+const hyFile=path.join(hyDir,'client.go')
+const client=path.join(out,'hy2-client.go'),attempt=path.join(out,'hy2-attempt.go')
+let hy=fs.readFileSync(Replace[hyFile],'utf8').replaceAll('\r','')
+function patchHY2(a,b){
+ if(hy.split(a).length!==2)throw Error('Review Android Hysteria2 integration: '+a)
+ hy=hy.replace(a,()=>b)
+}
+patchHY2('dialCtx := ctx',`return c.infinOffer(ctx)
+}
+func (c *Client) infinDial(ctx context.Context, selected M.Socksaddr, counters *infinHandshake) (*clientQUICConnection,error) {
+ dialCtx := ctx`)
+patchHY2('if c.geckoPassword == "" && c.salamanderPassword == "" {','udpConn = counters.count(udpConn)\n if c.geckoPassword == "" && c.salamanderPassword == "" {')
+patchHY2('rawConn, err = dialFunc(c.serverAddr)','rawConn, err = dialFunc(selected)')
+fs.writeFileSync(client,hy)
+fs.copyFileSync(path.join(__dirname,'android-hy2.go.in'),attempt)
+Replace[hyFile]=client
+Replace[path.join(hyDir,'infin_android_offer.go')]=attempt
+cp.execFileSync('gofmt',['-w',client,attempt,resolveOverlay],{stdio:'inherit'})
 const manager=path.join(out,'network.go'),link=path.join(out,'infin_app_link.go')
 fs.writeFileSync(manager,text)
 fs.copyFileSync(path.join(__dirname,'android-network.go.in'),link)
+// Only the APK's local DNS transport uses Android's network-aware resolver.
+// Keep explicit DNS servers, hosts, mDNS and fake-IP handling unchanged.
+const dnsDir=path.join(src,'dns','transport','local')
+const dnsFile=path.join(dnsDir,'local.go')
+const dnsSource=fs.readFileSync(Replace[dnsFile]||dnsFile,'utf8').replaceAll('\r','')
+const lookup='systemConfig := t.configSource.Configuration()'
+const exchange=dnsSource.indexOf('func (t *Transport) ExchangeAsync(')
+const hook=dnsSource.indexOf(lookup,exchange)
+if(exchange<0||hook<0||hook<dnsSource.indexOf('t.mdnsTransport.ExchangeAsync(',exchange))throw Error('Review Android DNS integration')
+const local=path.join(out,'local.go'), resolver=path.join(out,'infin_resolver_android.go')
+fs.writeFileSync(local,dnsSource.slice(0,hook)+'if C.IsAndroid && !t.preferGo {infinAndroidDNS(ctx,message,callback);return}\n'+dnsSource.slice(hook))
+fs.copyFileSync(path.join(__dirname,'android-resolver.go.in'),resolver)
+Replace[dnsFile]=local
+Replace[path.join(dnsDir,'infin_resolver_android.go')]=resolver
+cp.execFileSync('gofmt',['-w',local,resolver],{stdio:'inherit'})
 Replace[route]=manager
 Replace[path.join(src,'route','infin_app_link.go')]=link
 cp.execFileSync('gofmt',['-w',manager,link],{stdio:'inherit'})

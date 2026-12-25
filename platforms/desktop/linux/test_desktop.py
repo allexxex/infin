@@ -33,6 +33,19 @@ class DesktopTests(unittest.TestCase):
             self.assertIsNone(d.window_address("infin-window " + invalid))
         self.assertIsNone(d.window_address(url))
 
+    def test_web_import_link_and_launcher(self):
+        d = self.d
+        self.assertTrue(d.web_import_link("infin://import?url=https%3A%2F%2Fexample.org"))
+        self.assertTrue(d.web_import_link("infin://import/?url=test"))
+        for bad in ("file:///tmp/file", "infin://start?url=test", "infin://import?x=#",
+                    'infin://import?x="', "infin://import?x=\\", "infin://import?x= ",
+                    "infin://import?" + "a"*8192):
+            self.assertFalse(d.web_import_link(bad))
+        self.assertIn("MimeType=x-scheme-handler/infin;", d.launcher())
+        self.assertIn(" %u\n", d.launcher())
+        self.assertNotIn(" %u", d.launcher(True))
+        self.assertNotIn("x-scheme-handler", d.launcher(True))
+
     def test_local_start_order(self):
         d = self.d
         bundled = self.base / "sing-box"

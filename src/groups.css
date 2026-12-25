@@ -36,3 +36,16 @@
 .igroups .ig-net-row .w-split{padding:0 0 8px;gap:6px;flex-wrap:wrap;font-weight:600}
 .igroups .ig-net select{width:100%;text-overflow:ellipsis}
 .igroups .ig-net .w-actions{flex-wrap:wrap}
+
+.ig-exit,.ig-regions,.sg-exit{display:grid;gap:10px;min-width:0;grid-column:1/-1}
+.ig-exit [hidden],.ig-exit[hidden]{display:none}
+.ig-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:5px;max-height:144px;overflow:auto;overscroll-behavior:contain}
+.ig-tags{display:flex;flex-wrap:wrap;gap:4px}
+.ig-exit .work-btn{font-size:12px;text-align:left;height:auto;white-space:normal;justify-content:flex-start;padding:6px 10px}
+.ig-tags .work-btn,.ig-exit [aria-pressed=true]{background:#6563db;color:white}
+.sg-exit{padding:14px 0;font-size:13px;line-height:1.6}
+.sg-exit details{border:1px solid #8893ad40;border-radius:12px;padding:10px 15px}
+.sg-exit summary{cursor:pointer}
+.sg-exit .sg-path{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid #8893ad33;overflow-wrap:anywhere}
+.sg-exit .sg-path small{display:block;opacity:.8;font-size:12px}
+.sg-exit .sg-path button{flex-shrink:0}

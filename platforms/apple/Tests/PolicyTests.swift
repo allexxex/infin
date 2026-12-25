@@ -69,11 +69,17 @@ enum PolicyTests {
             profile.smartPriority = invalid
             precondition((try? profile.smartSettings()) == nil)
         }
+        profile.smartExitInclude = "ZZ"
+        precondition((try? profile.smartSettings()) == nil)
+        profile.smartExitInclude = "jp,SG,JP"
+        profile.smartExitExclude = "US"
         profile.smartPriority = "^node-b:0.7;node:1.2"
         profile.smartProbe = true
         profile.smartEvaluateBeforeUse = true
         profile = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(profile))
         let smart = try JSONSerialization.jsonObject(with: profile.smartSettings()) as! [String: Any]
+        precondition(smart["includeExitCountries"] as? [String] == ["JP", "SG"])
+        precondition(smart["excludeExitCountries"] as? [String] == ["US"])
         precondition(smart["priority"] as? String == profile.smartPriority && smart["probe"] as? Bool == true)
         precondition(smart["evaluateBeforeUse"] as? Bool == true)
         precondition(smart["names"] as? [String] == ["node-a", "node-b"])

@@ -38,7 +38,10 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
 .studio .st-right .st-update-link{padding:0 11px;color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--paper));font-size:12px;white-space:nowrap}
 @media(max-width:1050px){.studio .st-right .st-update-link span{display:none}}
 .studio .st-hero{margin:0 calc(var(--gut) * .52);border-radius:16px;isolation:isolate;position:relative;overflow:hidden;display:flex;align-items:center;padding:0 calc(var(--gut) * .95);height:clamp(156px,18vw,218px);transition:height .36s cubic-bezier(.21,.78,.25,1)}
-.studio .st-hero.st-tall{height:clamp(272px,29vw,380px);padding:0 calc(var(--gut) * 1.22)}
+/* Home hit targets must not move while a pointer is down. Keep the
+   landscape cross-fade, but lay out the two controls at their final height. */
+.studio .st-hero.st-tall{height:clamp(272px,29vw,380px);padding:0 calc(var(--gut) * 1.22);transition:none}
+.studio .st-tall .st-copy{width:max(52%,340px);min-width:min(100%,340px)}
 .studio .st-land{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden;
  --az:light-dark(#999dd9,#1c2656);--lilac:light-dark(#e4c1cf,#61598a);--blush:light-dark(#ffc6a0,#a57696);--gold:light-dark(#ffe8bd,#d39481);--sun:light-dark(#fff7d3,#fff0dc);--lit:light-dark(#ffe8cd,#d2acc6);--snow:light-dark(#faf1ee,#c5c9f2);--peak:light-dark(#737eb9,#333d79);--rock:light-dark(#656aa3,#252655);--sunset:light-dark(#eaa5a9,#a5668c);--far:light-dark(#e69d98,#745680);--mid:light-dark(#b67b91,#504778);--ridge:light-dark(#534e80,#212952);--hill:light-dark(#947592,#483b70);--trees:light-dark(#3f3966,#192041);--ink:light-dark(#242245,#0e1432);--waterfall:light-dark(#ba96b4,#655083);--mist:light-dark(#fff3eb,#171e37);
  background:var(--mist)}
@@ -203,3 +206,7 @@ body.studio .desk.inline{--radius:14px;--ink:var(--text);--muted:var(--sub);--li
  .studio .desk.inline article[data-st="6"] .ipol .ip-pane:first-child{grid-row:span 2}
 }
 @media(prefers-reduced-motion:reduce){.studio *{animation:none!important;transition:none!important}}
+
+.studio .st-hero .st-copy{position:relative;z-index:1;pointer-events:auto}
+.studio .st-land *,.studio .st-location *,.studio .st-switch *{pointer-events:none}
+.studio .st-hero button{touch-action:manipulation;user-select:none}

@@ -56,9 +56,20 @@ func (e *engine) explain(network, host string) (result, error) {
 	now := time.Now()
 	a := e.siteFor(network, site, now, false)
 	as := e.networkFor(network, site, now, false)
-	ranking := e.smartRanks(network, site, now, a, as)
+	var out []string
+	if e.exit != nil {
+		out = e.exit.eligible(e.plan.Outbounds, network, exitFamilyFor(host), nil)
+	} else {
+		out = append(out, e.members(network)...)
+	}
+	ranking := e.smartRanks(network, site, now, a, as, out)
 	explore := e.exploreIn[network] <= 0
 	pin := e.pin
+	if e.exit != nil {
+		if len(e.exit.eligible([]string{pin}, "tcp", exitBoth, nil)) == 0 {
+			pin = ""
+		}
+	}
 	if !activeControl(e.pinEnd, now) {
 		pin = ""
 	}
@@ -66,11 +77,16 @@ func (e *engine) explain(network, host string) (result, error) {
 	e.mu.Unlock()
 
 	// The plan and precomputed priority factors are immutable after setup.
-	out := append([]string(nil), e.members(network)...)
 	if len(out) == 0 {
+		if e.exit != nil {
+			return nil, errNoExit
+		}
 		return nil, errors.New("该 Smart 组的节点均不支持 UDP")
 	}
 	if _, ok := ranking.ranks[pin]; pin != "" && !ok {
+		if e.exit != nil {
+			return nil, errors.New("当前固定线路不支持该地址族，请恢复自动选择")
+		}
 		return nil, errors.New("当前固定的节点不支持 UDP，请恢复自动或改选支持 UDP 的节点")
 	}
 	selected, reason, end := ranking.choose(out, e.plan)

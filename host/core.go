@@ -307,6 +307,7 @@ func prepare(in configRequest) (*target, error) {
 	defer ln.Close()
 	t := &target{address: ln.Addr().String(), secret: "infin-v1-" + randomToken(), port: port, mixedPort: mixedPort, pool: newPool(), probe: in.Probe}
 	t.systemProxy, t.tun = systemProxy, tun
+	t.pool.lookupExit = t.lookupExit
 	t.strictTun = strictTun
 	if tun && configureDesktopTun != nil {
 		t.tunEgress = configureDesktopTun(m)

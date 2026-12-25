@@ -13,7 +13,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"infin.local/console/internal/mactun"
 )
+
+func attachAndroidDiagnostics(c *console, p *process) {
+	p.tunLog = mactun.NewCoreDiagnostics(func(kind string) { c.event("Android 网络 · " + kind) })
+	p.cmd.Stdout, p.cmd.Stderr = p.tunLog, p.tunLog
+}
 
 type androidRequest struct {
 	ID            int
@@ -23,6 +30,7 @@ type androidRequest struct {
 	Method        string
 	Path          string
 	Data          json.RawMessage
+	VPNDomains    bool
 	// Injected by the Activity after receiving a local start request.
 	VPN *struct {
 		Port int
@@ -81,8 +89,14 @@ func dispatchAndroid(ctx context.Context, s *server, msg androidRequest) (result
 			}
 			rules, _ := route["rules"].([]any)
 			route["rules"] = append([]any{map[string]any{"inbound": tag, "port": 53, "action": "hijack-dns"}}, rules...)
-			msg.Data, _ = json.Marshal(in)
 		}
+		if os.Getenv("INFIN_ANDROID_X86") == "1" {
+			tuneAndroidX86(in.Config)
+		}
+		if msg.VPNDomains && msg.VPN != nil && msg.Path == "start" {
+			androidVPNDomains(in.Config)
+		}
+		msg.Data, _ = json.Marshal(in)
 	}
 	req, err := http.NewRequestWithContext(ctx, msg.Method, "/api/"+msg.Path, bytes.NewReader(msg.Data))
 	if err != nil {

@@ -384,3 +384,71 @@ test('pre-0.3.7 profiles restore without tunDomains and retain subscriptions, no
  optedOut.policy.tunDomains=false
  assert.equal(a.validate(optedOut).policy.tunDomains,false)
 })
+
+// Exit policy is part of the editable profile and the runtime plan, never a
+// name filter. Reuse the real import, persistence and export paths above.
+test('country fields round trip without turning a Smart group into REGEX',async()=>{
+ const app=setup()
+ app.initial(nodes)
+ await app.insert('地区.conf','[Proxy Group]\nS = smart, include-all-proxies=true, include-exit-country=" hk, jp,HK, SG"\nC = chain, A, S, exclude-exit-country="jp,cn"\n[Rule]\nFINAL,C')
+ app.activate(1)
+ const s=app.state.groups[0]
+ assert.equal(String(s.includeExitCountries),'HK,JP,SG')
+ s.excludeExitCountries=['US','CN']
+ app.sync()
+ const raw=app.library.files[1].raw
+ assert.match(raw,/exclude-exit-country="US,CN"/)
+ assert.match(raw,/C = chain, A, S, exclude-exit-country="JP,CN"/)
+ app.reload()
+ assert.equal(app.plans()[1].excludeExitCountries.join(','),'JP,CN,US')
+ const fresh=setup()
+ fresh.initial(nodes)
+ await fresh.insert('副本.conf',raw)
+ fresh.activate(1)
+ assert.equal(JSON.stringify(app.plans()),JSON.stringify(fresh.plans()))
+ fresh.state.profiles[0].nodes[1].server_port=8089
+ fresh.reload()
+ assert.equal(fresh.plans()[1].includeExitCountries.join(','),'HK,JP,SG')
+ assert(fresh.config.outbounds.some(x=>x.detour&&x.server_port===8089))
+ delete fresh.state.groups[0].excludeExitCountries
+ fresh.sync()
+ assert(!fresh.library.files[1].raw.includes('US,CN'))
+})
+test('Smart and chain validate regions and retain each ordered concrete path',()=>{
+ const n=nodes+'\nC = socks5,127.0.0.1,9003\nD = socks5,127.0.0.1,9004'
+ for(const kind of ['smart','chain']){
+  for(const opt of ['',', include-exit-country="hk,SG"',', exclude-exit-country="us,cn"',', include-exit-country=JP, exclude-exit-country=JP']){
+   const app=setup()
+   app.initial(n+'\n[Proxy Group]\nT = '+kind+', A, B'+opt+'\n[Rule]\nFINAL,T')
+   const p=app.plans()[0]
+   if(!opt&&kind==='chain'){assert(!p);continue}
+   assert.equal(!!p.includeExitCountries,opt.includes('include'))
+   assert.equal(!!p.excludeExitCountries,opt.includes('exclude'))
+  }
+  for(const opt of ['""','"HK,,"','ZZ','USA','UK','00','XK','" , jp"','US, include-exit-country=HK']){
+   assert.throws(()=>setup().initial(n+'\n[Proxy Group]\nT = '+kind+', A, B, include-exit-country='+opt+'\n[Rule]\nFINAL,T'))
+  }
+ }
+ const app=setup()
+ app.initial(n+'\n[Proxy Group]\nS = smart, A, B, C, include-exit-country="HK,SG,JP"\nE = chain, A, S, exclude-exit-country=JP\nF = chain, S, D, include-exit-country=MO\nB2 = chain, A, B, include-exit-country=HK\nM = chain, A, C, D, exclude-exit-country=CN\n[Rule]\nFINAL,E')
+ const map=new Map(app.config.outbounds.map(x=>[x.tag,x]))
+ const paths=app.plans().map(p=>p.outbounds.map(name=>{
+  const seq=[]
+  while(name){const row=map.get(name);seq.unshift(row.server_port);name=row.detour}
+  return seq.join('>')
+ }).join('|'))
+ assert.equal(paths.join(';'),'9001|9002|9003;9001>9002|9001>9003;9001>9004|9002>9004|9003>9004;9001>9002;9001>9003>9004')
+ const empty=app.plans()[2]
+ assert(empty.includeExitCountries.every(code=>empty.excludeExitCountries.includes(code)))
+})
+test('exit filters preserve unrelated routes and the unrestricted default',()=>{
+ const app=setup()
+ const rules='[Rule]\nDOMAIN,api.example.org,Filtered\nDOMAIN,www.example.org,DIRECT\nFINAL,Smart'
+ app.initial(nodes+'\n[Proxy Group]\nSmart = smart, include-all-proxies=true\nFiltered = smart, include-all-proxies=true, exclude-exit-country="US,CN"\n'+rules)
+ const plans=app.plans()
+ assert.equal(plans.length,2)
+ assert.equal(plans[0].excludeExitCountries,undefined)
+ assert.equal(plans[1].excludeExitCountries.join(','),'US,CN')
+ assert(app.config.route.rules.some(r=>r.outbound==='Filtered'&&[].concat(r.domain).includes('api.example.org')))
+ assert(app.config.route.rules.some(r=>r.outbound==='DIRECT'&&[].concat(r.domain).includes('www.example.org')))
+})

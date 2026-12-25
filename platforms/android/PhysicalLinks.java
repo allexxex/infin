@@ -32,15 +32,20 @@ final class PhysicalLinks<K,V> {
     // A blocked, lost or ambiguous snapshot must not inherit an old network
     // simply because that network had a more complete list of addresses.
     V unique(String type){
+        K id=uniqueId(type);
+        return id==null?null:networks.get(id).link;
+    }
+    K uniqueId(String type){
         if(!"ethernet".equals(type)&&!"wifi".equals(type)&&!"cellular".equals(type))return null;
-        State<V> matched=null;
-        for(State<V> s:networks.values()){
+        K matched=null;
+        for(Map.Entry<K,State<V>> entry:networks.entrySet()){
+            State<V> s=entry.getValue();
             if(s.type==null)return null;
             if(!type.equals(s.type))continue;
-            if(matched!=null)return null;
-            matched=s;
+            if(matched!=null||s.link==null)return null;
+            matched=entry.getKey();
         }
-        return matched==null?null:matched.link;
+        return matched;
     }
     static boolean owned(boolean active,boolean vpn,int owner,int uid,boolean exactAddresses){
         return active&&vpn&&(owner==uid||(owner<0&&exactAddresses));

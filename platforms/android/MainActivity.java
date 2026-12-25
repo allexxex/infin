@@ -20,7 +20,7 @@ import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
     private static final int OPEN = 71, SAVE = 72, VPN = 73, NOTIFY = 74;
-    private TunnelService.Endpoint requested;
+    private volatile TunnelService.Endpoint requested;
     private static final String ORIGIN = "https://appassets.androidplatform.net/workspace";
     private final ExecutorService tasks = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<Runnable>(32), new ThreadPoolExecutor.AbortPolicy());
@@ -38,14 +38,30 @@ public final class MainActivity extends Activity {
     private final java.util.concurrent.atomic.AtomicReference<String> incoming =
             new java.util.concurrent.atomic.AtomicReference<>();
     private void offerShare(Intent intent) {
-        if (intent==null || !Intent.ACTION_SEND.equals(intent.getAction()) ||
+        if (intent==null || !(Intent.ACTION_SEND.equals(intent.getAction()) || Intent.ACTION_VIEW.equals(intent.getAction())) ||
                 (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)!=0) return;
         try {
-            if (!"text/plain".equalsIgnoreCase(intent.getType()) ||
-                    intent.getData()!=null || intent.hasExtra(Intent.EXTRA_STREAM)) {
-                toast("请使用应用内的文件选择器导入附件。"); return;
+            CharSequence shared;
+            if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+                String link=intent.getDataString();
+                if (link==null || link.length()>8192 ||
+                        !(link.startsWith("infin://import?") || link.startsWith("infin://import/?"))) {
+                    toast("导入链接无效。"); return;
+                }
+                for(int i=0;i<link.length();i++){
+                    char c=link.charAt(i);
+                    if(c<=32 || c>=127 || c=='"' || c=='#' || c=='\\'){
+                        toast("导入链接无效。"); return;
+                    }
+                }
+                shared=link;
+            } else {
+                if (!"text/plain".equalsIgnoreCase(intent.getType()) ||
+                        intent.getData()!=null || intent.hasExtra(Intent.EXTRA_STREAM)) {
+                    toast("请使用应用内的文件选择器导入附件。"); return;
+                }
+                shared=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
             }
-            CharSequence shared=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
             if (shared==null || shared.length()>262144) {
                 toast("分享内容为空或过大，请改用文件导入。"); return;
             }
@@ -176,32 +192,43 @@ public final class MainActivity extends Activity {
         return uri!=null && ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())
                 && uri.getAuthority()!=null && !uri.getAuthority().isEmpty();
     }
-    private void chooseVPN() {
+    private void chooseVPN(boolean enable) {
         if(closed)return;
-        if(TunnelService.state()!=0){TunnelService.stopCurrent(this);return;}
-        if(requested!=null)return;
+        if(!enable){
+            if(TunnelService.state()==2)TunnelService.stopCurrent(this);
+            return;
+        }
+        if(requested!=null||TunnelService.state()!=0)return;
         TunnelService.Endpoint ep=TunnelService.endpoint;
         if(ep==null){toast("请先启动内核");return;}
-        new AlertDialog.Builder(this).setTitle("开启 Android VPN？")
-            .setMessage("将其他应用的 IPv4、IPv6 流量交给当前内核处理，包括 DNS 请求。infin 自身除外。系统可能会断开正在运行的另一条 VPN。请先确认节点与分流规则可信。")
-            .setNegativeButton("取消",null).setPositiveButton("继续授权",(d,i)->{
-                if(ep!=TunnelService.endpoint||closed)return;
-                requested=ep;
-                try {
-                    Intent consent=VpnService.prepare(this);
-                    if(consent!=null)startActivityForResult(consent,VPN);
-                    else vpnPrepared();
-                }catch(RuntimeException ex){requested=null;toast("系统未提供 VPN 授权，请使用本机代理。");}
-            }).show();
+        requested=ep;
+        // Only a user-initiated connect reaches prepare. Never cache Android consent.
+        try {
+            Intent consent=VpnService.prepare(this);
+            if(consent!=null)startActivityForResult(consent,VPN);
+            else vpnPrepared();
+        }catch(RuntimeException ex){requested=null;toast("系统未提供 VPN 授权，请使用本机代理。");}
+    }
+    private boolean pendingVPN(){
+        return !closed && requested!=null && requested==TunnelService.endpoint && TunnelService.state()==0;
     }
     private void vpnPrepared() {
-        if(requested==null||closed)return;
-        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFY);
-        } else startApproved();
+        if(!pendingVPN()){requested=null;return;}
+        SharedPreferences ui=getSharedPreferences("vpn_ui",MODE_PRIVATE);
+        ui.edit().putBoolean("introSeen",true).apply();
+        if(Build.VERSION.SDK_INT>=33 && !ui.getBoolean("notificationsAsked",false)) {
+            ui.edit().putBoolean("notificationsAsked",true).apply();
+            if(checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+                try {
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFY);
+                    return;
+                }catch(RuntimeException ignored){ /* Notifications are optional. */ }
+            }
+        }
+        startApproved();
     }
     private void startApproved(){
-        if(!closed)TunnelService.startFromForeground(this,requested);
+        if(pendingVPN())TunnelService.startFromForeground(this,requested);
         requested=null;
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
@@ -233,6 +260,7 @@ public final class MainActivity extends Activity {
             },"infin-save").start();
         }
     }
+    private volatile TunnelService.SocketGuard socketGuard;
     private void launch() throws IOException {
         File exe = new File(getApplicationInfo().nativeLibraryDir,"libinfin.so");
         File dir = new File(getCacheDir(),"core");
@@ -242,7 +270,20 @@ public final class MainActivity extends Activity {
         pb.environment().put("HOME",getNoBackupFilesDir().getAbsolutePath());
         pb.environment().put("XDG_CONFIG_HOME",getNoBackupFilesDir().getAbsolutePath());
         pb.environment().put("GODEBUG","netdns=cgo");
-        java.lang.Process child=pb.start();
+        // A translated ARM APK may be running on an x86 Android guest.
+        for(String abi:Build.SUPPORTED_ABIS){
+            if(!"x86_64".equals(abi) && !"x86".equals(abi))continue;
+            pb.environment().put("INFIN_ANDROID_X86","1");
+            pb.environment().put("QUIC_GO_DISABLE_GSO","true");
+            pb.environment().put("QUIC_GO_DISABLE_ECN","true");
+            break;
+        }
+        TunnelService.SocketGuard guard=new TunnelService.SocketGuard();
+        pb.environment().put("INFIN_ANDROID_GUARD","@"+guard.name);
+        java.lang.Process child;
+        try { child=pb.start(); }
+        catch(IOException|RuntimeException failure){guard.close();throw failure;}
+        socketGuard=guard;
         backend=child;
         new Thread(()->{
             try(InputStream errors=child.getErrorStream()) {
@@ -265,6 +306,7 @@ public final class MainActivity extends Activity {
             if(!child.waitFor(6,TimeUnit.SECONDS))child.destroyForcibly();
         } catch(InterruptedException ignored){child.destroy();}
         try{if(reader!=null)reader.close();}catch(IOException ignored){}
+        if(socketGuard!=null){socketGuard.close();socketGuard=null;}
     }
     private void answer(int id,String json) {
         if(closed)return;
@@ -286,8 +328,8 @@ public final class MainActivity extends Activity {
     private final PhysicalLinks<android.net.Network,android.net.LinkProperties> physical=new PhysicalLinks<>();
     private volatile boolean observingPhysical;
 
-    // Listen passively. No process/socket binding, location request, or new
-    // cellular connection. Use only the primary callback outside our VPN.
+    // Observe only existing networks. Never request a new cellular connection
+    // or bind the app process. Only protected core sockets use this selection.
     private void observePhysical(){
         if(networks==null)return;
         try{
@@ -410,6 +452,15 @@ public final class MainActivity extends Activity {
         }catch(org.json.JSONException|RuntimeException ignored){return fallback;}
     }
     private void publishNetwork()throws IOException{
+        TunnelService.SocketGuard guard=socketGuard;
+        if(guard!=null){
+            android.net.Network candidate=null;
+            if(tracked!=null && lastLink!=null && !transport.isEmpty()){
+                if(!viaTunnel)candidate=tracked;
+                else if(ownTunnel())candidate=physical.uniqueId(transport);
+            }
+            guard.updateNetwork(candidate);
+        }
         if(generation==0||writer==null)return;
         writer.write(networkFrame());
         writer.newLine();writer.flush();
@@ -442,11 +493,25 @@ public final class MainActivity extends Activity {
         }
     }
     private final class Bridge {
+        @JavascriptInterface public boolean vpnIntroSeen(){
+            return !closed && getSharedPreferences("vpn_ui",MODE_PRIVATE).getBoolean("introSeen",false);
+        }
+        @JavascriptInterface public boolean rememberWorkspace(String salt,String key){
+            return !closed && WorkspaceUnlock.remember(MainActivity.this,salt,key);
+        }
+        @JavascriptInterface public String loadWorkspaceKey(String salt){
+            return closed?null:WorkspaceUnlock.load(MainActivity.this,salt);
+        }
+        @JavascriptInterface public boolean forgetWorkspaceKey(){
+            return !closed && WorkspaceUnlock.forget(MainActivity.this);
+        }
         @JavascriptInterface public boolean hasShare(){return !closed&&incoming.get()!=null;}
         @JavascriptInterface public String takeShare(){return closed?null:incoming.getAndSet(null);}
         @JavascriptInterface public boolean cancelProbe(String key){return !closed&&cancelTransfer(key,false);}
-        @JavascriptInterface public int vpnState(){return TunnelService.state();}
-        @JavascriptInterface public void toggleVPN(){runOnUiThread(MainActivity.this::chooseVPN);}
+        @JavascriptInterface public int vpnState(){return requested!=null?1:TunnelService.state();}
+        @JavascriptInterface public String vpnCounters(){return TunnelService.counters();}
+        @JavascriptInterface public String vpnPath(){return TunnelService.pathStatus();}
+        @JavascriptInterface public void setVPN(boolean enable){runOnUiThread(()->chooseVPN(enable));}
         @JavascriptInterface public void request(int id,String msg) {
             if(closed || id<1 || msg==null || msg.indexOf('\n')!=-1 || msg.indexOf('\r')!=-1
                     || msg.getBytes(StandardCharsets.UTF_8).length>9*1024*1024) {
@@ -460,13 +525,13 @@ public final class MainActivity extends Activity {
                         JSONObject req=new JSONObject(msg);
                         String action=req.getString("path");
                         if(req.has("networkChange")||req.has("mobileLink")||req.has("interrupt")||req.getInt("id")!=id){answer(id,"{\"ok\":false,\"error\":\"无效的请求编号\"}");return;}
-                        if(("start".equals(action)||"stop".equals(action)) && TunnelService.state()!=0){
+                        if(("start".equals(action)||"stop".equals(action)) && (requested!=null||TunnelService.state()!=0)){
                             answer(id,"{\"ok\":false,\"error\":\"请先断开 Android VPN，再停止或重新应用配置。\"}");return;
                         }
                         String wire=msg;
                         TunnelService.Endpoint candidate=null;
                         if("start".equals(action)) {
-                            candidate=new TunnelService.Endpoint(backend);
+                            candidate=new TunnelService.Endpoint(backend,socketGuard);
                             req.put("vpn",new JSONObject().put("port",candidate.port).put("key",candidate.password));
                             wire=req.toString();
                         }

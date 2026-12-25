@@ -1,4 +1,4 @@
-# infin 0.2.4 配套 Linux 增强内核
+# infin 0.3.16 配套 Linux 增强内核
 
 此包为 infin 自行构建的增强版，基于 SagerNet sing-box 1.14.9 与本版 infin 的 `core-extensions/`。在本目录运行 `./sing-box version` 应显示 `1.14.9` 与 `infin telemetry v1`。桌面包已内置同架构的相同二进制。终端包需要将本包解压到 `infin-console` 所在目录。
 

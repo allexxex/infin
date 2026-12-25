@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/experimental/infinquality"
 	box "github.com/sagernet/sing-box/experimental/libbox"
 )
@@ -93,6 +95,22 @@ func Start(folder, config, mode, smartSettings, session string) int32 {
 		}
 	}
 	if relay != nil {
+		if instance := svc.StartedService.Instance(); instance != nil && instance.Box() != nil {
+			router := instance.Box().InfinDNSRouter()
+			relay.lookupMu.Lock()
+			relay.lookupExit = func(ctx context.Context, name string, family int) ([]netip.Addr, error) {
+				if router == nil {
+					return nil, errNoExit
+				}
+				var options adapter.DNSQueryOptions
+				options.Strategy = C.DomainStrategyIPv4Only
+				if family == 1 {
+					options.Strategy = C.DomainStrategyIPv6Only
+				}
+				return router.Lookup(ctx, name, options)
+			}
+			relay.lookupMu.Unlock()
+		}
 		relay.monitorNetwork()
 		relay.startNativeProbes()
 		// Read from the embedded outbound manager. No listener is opened.

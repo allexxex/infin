@@ -39,9 +39,10 @@ function spGroupLine(g,state){
  const tag=g.sourceTag||g.tag
  const data=[({selector:'select',urltest:'url-test'})[g.type]||g.type]
  const ref=name=>state.groups.find(x=>x.tag===name)?.sourceTag||name
- if(g.type==='chain')return spField(tag)+' = chain, '+g.outbounds.map(t=>spField(ref(t))).join(', ')
+
  const option=(k,v)=>data.push(k+'='+spField(v))
- if(g.type==='subnet'){
+ if(g.type==='chain')data.push(...g.outbounds.map(t=>spField(ref(t))))
+ else if(g.type==='subnet'){
   option('default',ref(g.default))
   for(const row of g.subnet)option(spField(InfinGroups.subnetLabel(row.test)),ref(row.target))
  }else{
@@ -69,6 +70,9 @@ function spGroupLine(g,state){
    if(g.tolerance!==undefined&&g.tolerance!==(g.type==='smart'?50:100))option('tolerance',g.tolerance)
   }
  }
+ const exit=InfinGroups.exitFields(g)
+ if(exit.includeExitCountries)option('include-exit-country',exit.includeExitCountries.join(','))
+ if(exit.excludeExitCountries)option('exclude-exit-country',exit.excludeExitCountries.join(','))
  return spField(tag)+' = '+data.join(', ')
 }
 function spCondition(r,state){
@@ -105,7 +109,7 @@ function spInlineTargets(state){
  for(const p of state.profiles)for(const n of p.nodes)targets.delete(n.detour)
  return new Map(state.groups.filter(g=>g.ruleRegex&&targets.has(g.tag)&&g.type==='smart'&&g.scheduled&&
   g.filter&&!g.priority&&!g.underlyingProxy&&!g.includes&&!g.proxyScope&&!g.externalId&&
-  !g.outbounds.length&&!g.evaluateBeforeUse&&!g.noAlert).map(g=>[g.tag,'REGEX('+g.filter+')']))
+  !InfinGroups.limited(g)&&!g.outbounds.length&&!g.evaluateBeforeUse&&!g.noAlert).map(g=>[g.tag,'REGEX('+g.filter+')']))
 }
 function spGroupLines(state,inline){
  return state.groups.filter(g=>!inline.has(g.tag)).map(g=>spGroupLine(g,state))

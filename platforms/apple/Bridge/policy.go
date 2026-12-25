@@ -421,6 +421,14 @@ func prepareRules(m map[string]any, settings string) (string, *pool, error) {
 		if _, ok := plans[plan.Tag]; ok || (plan.Interval < 30 && !(plan.Interval == 0 && plan.Type == "smart" && !plan.Scheduled)) || plan.Interval > 86400 {
 			return "", nil, badPlan
 		}
+		if !plan.normalizeExit() {
+			return "", nil, badPlan
+		}
+		for _, member := range plan.ExitSources {
+			if labels[member] == "" {
+				return "", nil, badPlan
+			}
+		}
 		plans[plan.Tag] = plan
 	}
 	for i := range data.Kinds {
@@ -531,8 +539,12 @@ func prepareRules(m map[string]any, settings string) (string, *pool, error) {
 			}
 			e.mu.Lock()
 			e.priority = map[string]float64{}
-			for _, tag := range e.plan.Outbounds {
-				e.priority[tag] = priorityFor(rules, labels[tag])
+			for i, tag := range e.plan.Outbounds {
+				member := tag
+				if i < len(e.plan.ExitSources) {
+					member = e.plan.ExitSources[i]
+				}
+				e.priority[tag] = priorityFor(rules, labels[member])
 			}
 			e.mu.Unlock()
 		}

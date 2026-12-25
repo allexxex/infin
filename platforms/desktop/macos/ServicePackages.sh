@@ -86,7 +86,7 @@ fi
 REMOVE
 chmod 755 "$install/preinstall" "$install/postinstall" "$remove/postinstall"
 for f in "$install/preinstall" "$install/postinstall" "$remove/postinstall"; do /bin/sh -n "$f"; done
-/usr/bin/pkgbuild --identifier "$label" --version 0.3.14.0 --root "$payload" \
+/usr/bin/pkgbuild --identifier "$label" --version 0.3.16.0 --root "$payload" \
     --install-location / --ownership recommended --scripts "$install" "$resources/Install-TUN.pkg"
-/usr/bin/pkgbuild --identifier "$label.remove" --version 0.3.14.0 --nopayload \
+/usr/bin/pkgbuild --identifier "$label.remove" --version 0.3.16.0 --nopayload \
     --scripts "$remove" "$resources/Remove-TUN.pkg"

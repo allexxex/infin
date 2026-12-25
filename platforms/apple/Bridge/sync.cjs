@@ -5,15 +5,23 @@ const { join } = require('node:path')
 const host = join(__dirname, '../../../host')
 for (const filename of ['smart.go','chain.go','quic.go','smart_explain.go','relay.go','flow.go','endpoints.go','udp.go','transport.go','upstream.go',
   'telemetry_windows.go','telemetry_linux.go','telemetry_darwin.go','native_probe.go','probe_udp.go','probe_transfer.go','network_sample.go','auto_group.go',
-  'meter_dns.go','asn.go']) {
+  'meter_dns.go','asn.go','exit_country.go','exit_destination.go']) {
   const body=fs.readFileSync(join(host,filename),'utf8').replace(/\r\n/g,'\n')
     .replace('package main','package tunnel').replace(/\bGroupPlan\b/g,'groupPlan')
+    .replace(/func \(t \*target\) lookupExit[\s\S]*?(?=\/\/ One destination)/,'')
+    .replace(filename==='exit_destination.go'?/\t"(?:encoding\/json|net\/http)"\n/g:/$^/,'')
   fs.writeFileSync(join(__dirname,filename),'// Adapted from infin/host by sync.cjs. Keep private to the packet extension.\n'+body)
 }
 for (const name of ['asn.bin','country.bin'])fs.copyFileSync(join(host,name),join(__dirname,name))
 for (const name of ['address.cjs','address.go.in','quic.cjs','quic.go.in','identity.cjs','identity.go.in','notices.cjs','notices.go.in','links.cjs','subnet.cjs','subnet.go.in','android-local.cjs','android-local.go.in','local-lan.go.in','http_pool.go.in','http_stream.go.in','http_udp.go.in','http-rules.cjs','http_fields.go.in','http_item.go.in','http_state.go.in'])fs.copyFileSync(join(host,'../core-extensions',name),join(__dirname,name))
 
 fs.copyFileSync(join(host,'../core-extensions/network_item.go.in'),join(__dirname,'network_item.go.in'))
+
+// Use the same reserved-address checks as the desktop controller.
+const fetch=fs.readFileSync(join(host,'fetch.go'),'utf8').replace(/\r/g,'')
+const shared=fetch.match(/var excludedRanges[\s\S]*?(?=func validSubscription)/)
+if(!shared)throw Error('Review shared IP exclusions')
+fs.writeFileSync(join(__dirname,'exit_address.go'),'// Generated from host/fetch.go by sync.cjs\npackage tunnel\n\nimport (\n\t"net/netip"\n\t"strings"\n)\n\n'+shared[0].trimEnd()+'\n')
 
 // Keep data-only parsers in the source package synchronized with desktop.
 for(const name of ['codec','proxy-profile','groups','surge-rules','policy']){

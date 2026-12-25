@@ -106,8 +106,25 @@ let seen={};
 for (let p in plans) {
     need(type(p)=='object' && type(p.tag)=='string' && !seen[p.tag],'Missing or duplicate group');
     for (let k in keys(p))
-        need(index(['type','tag','outbounds','interval','tolerance','priority','evaluateBeforeUse','onDemand','timeoutMS','strategy','scheduled','noAlert','smartProbe'],k)>=0,'Unsupported group field');
-    need(index(['smart','fallback','load-balance','urltest'],p.type)>=0,'Invalid dynamic policy');
+        need(index(['type','tag','outbounds','interval','tolerance','priority','evaluateBeforeUse','onDemand','timeoutMS','strategy','scheduled','noAlert','smartProbe','includeExitCountries','excludeExitCountries','exitSources'],k)>=0,'Unsupported group field');
+    need(index(['smart','fallback','load-balance','urltest','chain'],p.type)>=0,'Invalid dynamic policy');
+    let filtered=false;
+    for(let field in ['includeExitCountries','excludeExitCountries']) {
+        if (!exists(p,field)) continue;
+        filtered=true;
+        need((p.type=='smart'||p.type=='chain') && type(p[field])=='array' && length(p[field])>0,'Invalid exit country filter');
+        for (let code in p[field])
+            need(type(code)=='string' && match(code,/^[A-Za-z]{2}$/),'Invalid exit country code');
+    }
+    if (p.type=='chain') {
+        need(filtered && type(p.outbounds)=='array' && length(p.outbounds)==1,'Invalid fixed chain');
+        if (!exists(p,'interval')) p.interval=300;
+        if (!exists(p,'tolerance')) p.tolerance=0;
+    }
+    if (exists(p,'exitSources')) {
+        need(filtered && p.type=='smart' && type(p.exitSources)=='array' && length(p.exitSources)==length(p.outbounds),'Invalid exit source list');
+        for (let source in p.exitSources) need(type(source)=='string' && targets[source],'Invalid exit source');
+    }
     for(let flag in ['onDemand','scheduled','noAlert'])
         need(!exists(p,flag)||p[flag]===true||p[flag]===false,'Invalid policy switch');
     if(exists(p,'strategy')) need(p.type=='load-balance' && index(['persistent','random','round-robin'],p.strategy)>=0,'Invalid load balancing mode');

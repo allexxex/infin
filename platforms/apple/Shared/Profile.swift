@@ -78,6 +78,7 @@ struct FileLayout: Codable {
         var description: String {
             switch kind {
             case "smart": return "Smart"
+            case "chain": return "固定链 · 出口筛选"
             case "selector": return "手动选择"
             case "subnet": return "按网络选择"
             case "fallback": return "故障转移"
@@ -312,6 +313,8 @@ struct Profile: Identifiable, Codable {
     var chosenMode: ExitMode?
     // Nil on profiles saved before the Smart settings were added.
     var smartPriority: String?
+    var smartExitInclude: String?
+    var smartExitExclude: String?
     var smartProbe: Bool?
     var smartEvaluateBeforeUse: Bool?
     var layout: FileLayout?
@@ -361,7 +364,21 @@ struct Profile: Identifiable, Codable {
         let priority = (smartPriority ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let probe = smartProbe ?? false
         let evaluate = smartEvaluateBeforeUse ?? false
-        guard !priority.isEmpty || probe || evaluate else { return Data() }
+        func countries(_ text: String?) throws -> [String] {
+            let raw = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if raw.isEmpty { return [] }
+            let valid = Set("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(separator: " ").map(String.init))
+            var result: [String] = []
+            for field in raw.replacingOccurrences(of: "，", with: ",").components(separatedBy: ",") {
+                let code = field.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                guard valid.contains(code) else { throw Problem("请使用两位地区码，用逗号分隔，例如 JP,SG。") }
+                if !result.contains(code) { result.append(code) }
+            }
+            return result
+        }
+        let include = try countries(smartExitInclude)
+        let exclude = try countries(smartExitExclude)
+        guard !include.isEmpty || !exclude.isEmpty || !priority.isEmpty || probe || evaluate else { return Data() }
         if !priority.isEmpty {
             let rules = priority.split(separator: ";", omittingEmptySubsequences: false)
             guard priority.utf8.count <= 4096, rules.count <= 32 else {
@@ -379,7 +396,9 @@ struct Profile: Identifiable, Codable {
                 }
             }
         }
-        let settings: [String: Any] = ["priority": priority, "probe": probe, "evaluateBeforeUse": evaluate, "names": nodes.map(\.tag)]
+        var settings: [String: Any] = ["priority": priority, "probe": probe, "evaluateBeforeUse": evaluate, "names": nodes.map(\.tag)]
+        if !include.isEmpty { settings["includeExitCountries"] = include }
+        if !exclude.isEmpty { settings["excludeExitCountries"] = exclude }
         let data = try JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys])
         guard data.count <= 64 * 1024 else { throw Problem("Smart 节点名称过长，请减少节点。") }
         return data

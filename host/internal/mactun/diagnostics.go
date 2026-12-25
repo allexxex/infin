@@ -27,6 +27,11 @@ func (d *Diagnostics) LastIssue() string {
 }
 
 func NewDiagnostics(event func(string)) *Diagnostics {
+	return NewCoreDiagnostics(func(key string) { event("Mac TUN R7 · " + key) })
+}
+
+// NewCoreDiagnostics reports only fixed categories, without a platform label.
+func NewCoreDiagnostics(event func(string)) *Diagnostics {
 	return &Diagnostics{event: event, seen: make(map[string]time.Time)}
 }
 
@@ -53,7 +58,7 @@ func (d *Diagnostics) Write(p []byte) (int, error) {
 			if key != "" && time.Since(d.seen[key]) >= 15*time.Second {
 				d.seen[key] = time.Now()
 				d.last = key
-				d.event("Mac TUN R7 · " + key)
+				d.event(key)
 			}
 		}
 		clear(d.tail)
@@ -75,6 +80,16 @@ func failureKind(line string) string {
 		return ""
 	}
 	switch {
+	case has("infin-hy2-exhausted"):
+		return "Hysteria2 多个地址均未连通，最后一次 UDP 无回包"
+	case has("infin-hy2-silent"):
+		return "Hysteria2 已发送 UDP，未收到回包"
+	case has("infin-hy2-replied"):
+		return "Hysteria2 已收到 UDP 回包，握手超时"
+	case has("failed to protect fd", "open protect socket", "connect protect path"):
+		return "VPN 出站保护失败"
+	case has("context canceled", "failed to sufficiently increase receive buffer", "failed to sufficiently increase send buffer"):
+		return ""
 	case has("loopback connection", "loop detected", "routing loop", "recursive dial"):
 		return "检测到出站回环"
 	case has("cannot assign requested address", "can't assign requested address", "no such interface", "bind interface", "interface not found", "no such device", "bind:"):
@@ -114,10 +129,10 @@ func failureKind(line string) string {
 			return "UDP 或 QUIC 连接超时"
 		}
 		return "连接超时"
-	case has("quic", "hysteria", "tuic"):
-		return "QUIC 会话建立或传输失败"
 	case has("connection refused"):
 		return "连接被拒绝"
+	case has("quic", "hysteria", "tuic"):
+		return "QUIC 会话建立或传输失败"
 	case has("reset by peer", "unexpected eof", "connection aborted", "broken pipe"):
 		return "对端中断连接"
 	case has("outbound", "dial ", "open connection"):

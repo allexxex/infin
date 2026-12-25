@@ -54,7 +54,7 @@ const InfinApplePolicy=(()=>{
     title:specs[i].sourceTag||g.tag,tag:ref(g.tag),kind:specs[i].type,
     nativeTest:g.type==='urltest',members:[...new Set(g.outbounds.map(ref))],
     ...(g.infin_subnet?{subnet:g.infin_subnet.map(r=>({test:r.test,target:ref(r.target)}))}:{}),
-    selection:ref(g.default||g.outbounds[0]),interval:specs[i].interval,tolerance:specs[i].tolerance
+    selection:ref(g.default||g.outbounds[0]),interval:specs[i].interval??300,tolerance:specs[i].tolerance??0
   }))
   const probe=InfinAppleProbe.settings(sections)
   const origins=InfinGroups.originTags(all,tags)
@@ -68,7 +68,7 @@ const InfinApplePolicy=(()=>{
       if(Object.keys(selected).length)settings.nodes=selected
       if(Object.keys(settings).length)plan.smartProbe=settings
     }
-    return {...plan,tag:ref(plan.tag),outbounds:plan.outbounds.map(ref)}
+    return {...plan,...(plan.type==="chain"?{interval:300,tolerance:0}:{}),...(plan.exitSources?{exitSources:plan.exitSources.map(ref)}:{}),tag:ref(plan.tag),outbounds:plan.outbounds.map(ref)}
   })
   const {table,sets}=parseRules(text,sections,group.alias,[...tags,...all.map(g=>g.tag)])
   const final=table.final||group.alias||all[0]?.tag||tags[0]

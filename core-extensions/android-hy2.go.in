@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package hysteria2
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/sagernet/sing/common/bufio"
+	E "github.com/sagernet/sing/common/exceptions"
+	M "github.com/sagernet/sing/common/metadata"
+)
+
+// A UDP connect can succeed even if the selected address never responds.
+// Keep the same TLS identity, port, credentials and resolver on every try.
+// No application streams exist yet. Never replay data or retry a TLS error.
+type infinAddressSource interface {
+	InfinHY2Addresses(context.Context, string) ([]netip.Addr, error)
+}
+
+type infinHandshake struct {
+	rx, tx atomic.Int64
+}
+
+func (h *infinHandshake) count(c net.Conn) net.Conn {
+	return bufio.NewInt64CounterConn(c, []*atomic.Int64{&h.rx}, []*atomic.Int64{&h.tx})
+}
+
+func (c *Client) infinOffer(ctx context.Context) (*clientQUICConnection, error) {
+	endpoints := []M.Socksaddr{c.serverAddr}
+	resolver, ok := c.dialer.(infinAddressSource)
+	// Port hopping and detours retain their own resolution and lifetime.
+	if ok && len(c.serverPorts) == 0 && c.serverAddr.IsDomain() {
+		ips, err := resolver.InfinHY2Addresses(ctx, c.serverAddr.Fqdn)
+		if err != nil {
+			return nil, err
+		}
+		if len(ips) > 0 {
+			endpoints = nil
+			seen := make(map[netip.Addr]bool)
+			for _, ip := range ips {
+				ip = ip.Unmap()
+				if !ip.IsValid() || seen[ip] {
+					continue
+				}
+				seen[ip] = true
+				endpoints = append(endpoints, M.SocksaddrFrom(ip, c.serverAddr.Port))
+				if len(endpoints) == 3 {
+					break
+				}
+			}
+			if len(endpoints) == 0 {
+				return nil, E.New("resolve domain: empty result")
+			}
+		}
+	}
+	budget := c.tlsConfig.HandshakeTimeout()
+	if budget <= 0 {
+		budget = defaultHandshakeTimeout
+	}
+	deadline := time.Now().Add(budget)
+	for i, addr := range endpoints {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		left := len(endpoints) - i
+		attempt := ctx
+		var cancel context.CancelFunc
+		if len(endpoints) > 1 {
+			duration := time.Until(deadline)
+			if duration <= 0 {
+				return nil, E.New("infin-hy2-silent: timeout")
+			}
+			if left > 1 {
+				duration = min(4*time.Second, duration/time.Duration(left))
+			}
+			attempt, cancel = context.WithTimeout(ctx, duration)
+		}
+		counters := new(infinHandshake)
+		conn, err := c.infinDial(attempt, addr, counters)
+		expired := errors.Is(attempt.Err(), context.DeadlineExceeded)
+		if cancel != nil {
+			cancel()
+		}
+		if err == nil {
+			return conn, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		var netErr net.Error
+		timedOut := expired || errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout())
+		unreachable := errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ECONNREFUSED)
+		if counters.rx.Load() > 0 {
+			if timedOut {
+				return nil, E.Cause(err, "infin-hy2-replied")
+			}
+			return nil, err
+		}
+		silent := timedOut && counters.tx.Load() > 0
+		if left > 1 && (silent || unreachable) {
+			continue
+		}
+		if silent {
+			if len(endpoints) > 1 {
+				return nil, E.Cause(err, "infin-hy2-exhausted")
+			}
+			return nil, E.Cause(err, "infin-hy2-silent")
+		}
+		return nil, err
+	}
+	return nil, E.New("resolve domain: empty result")
+}

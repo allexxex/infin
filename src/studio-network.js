@@ -242,7 +242,8 @@ async function studioStartNetwork(job,mode){
  log(job.pid&&job.pid===stat.pid?'已应用更改':studioNetNames[job.target]+'已开启')
 }
 async function studioRunNetwork(target,mode=model.mode,serviceAction=''){
- if(studioJob||busy||serviceAction&&!inlineWindows)return
+ if(studioJob||busy)issue('正在处理上一个操作，请稍后重试。')
+ if(serviceAction&&!inlineWindows)return
  if(!connected||readIssues.status)issue('暂时无法确认内核状态，请稍后重试。')
  if(!target&&!stat.running&&!serviceAction)return
  if(target){

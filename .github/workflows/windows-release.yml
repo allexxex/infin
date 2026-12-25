@@ -1,5 +1,5 @@
-name: Desktop release
-run-name: Windows x64 + macOS Universal · ${{ inputs.draft && 'release candidate' || 'build and test' }}
+name: Multi-platform release
+run-name: Windows · macOS · Android · Linux · OpenWrt · ${{ inputs.draft && 'release candidate' || 'build and test' }}
 on:
   workflow_dispatch:
     inputs:
@@ -65,11 +65,61 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+  android:
+    runs-on: windows-2025
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Build and verify all four Android preview APKs
+        run: ./.github/build-android.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: infin-android
+          path: ${{ runner.temp }}/infin-android-dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Build and verify Linux desktop, console and OpenWrt
+        run: bash .github/build-linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: infin-linux
+          path: ${{ runner.temp }}/infin-linux-dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   draft:
     if: inputs.draft && github.ref == 'refs/heads/main' && github.repository == 'allexxex/infin'
-    needs: [build, macos]
+    needs: [build, macos, android, linux]
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     permissions:
       contents: write
     steps:
@@ -84,6 +134,14 @@ jobs:
         with:
           name: infin-macos-universal
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: infin-android
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: infin-linux
+          path: dist
       - name: Verify artifacts and create an unpublished GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -97,10 +155,16 @@ jobs:
           done
           (cd dist
            sed -i 's/\r$//' SHA256SUMS.txt
-           cat mac-sha256.txt >> SHA256SUMS.txt
-           rm mac-sha256.txt
+           cat mac-sha256.txt linux-sha256.txt android-sha256.txt >> SHA256SUMS.txt
+           rm mac-sha256.txt linux-sha256.txt android-sha256.txt
+           sed -i 's/\r$//' SHA256SUMS.txt
+           test "$(wc -l < SHA256SUMS.txt)" = 23
+           test "$(find . -maxdepth 1 -type f | wc -l)" = 24
            sha256sum --check --strict SHA256SUMS.txt)
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          cp "docs/$VERSION.md" "$RUNNER_TEMP/notes.md"
+          printf '\n[公开构建日志](%s/%s/actions/runs/%s) · [对应源码](%s/%s/tree/%s)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" dist/* --draft --target "$GITHUB_SHA" \
-            --title "infin v$VERSION · Windows x64 与 macOS 通用版" \
-            --notes-file "docs/$VERSION.md"
+            --title "infin v$VERSION · Smart 出口地区筛选与独立双栈验证" \
+            --notes-file "$RUNNER_TEMP/notes.md"

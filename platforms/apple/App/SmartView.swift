@@ -101,6 +101,20 @@ private struct SmartReport: Decodable {
             }
         }
         var quic: Transport?
+        struct Exit: Decodable {
+            struct Sample: Decodable {
+                let country: String
+                let checking: Bool
+                let reason: String
+                var label: String {
+                    [country, checking ? "检测中" : reason].filter { !$0.isEmpty }.joined(separator: " · ")
+                }
+            }
+            let family: String
+            let v4: Sample
+            let v6: Sample
+        }
+        var exit: Exit?
     }
     struct Decision: Decodable {
         var at: Int64
@@ -331,6 +345,13 @@ struct SmartView: View {
                 LabeledContent("QUIC 会话", value: transport.details)
                 Text("近两分钟的会话统计，多个应用和网站可能共用同一会话。").font(.footnote)
             }
+            if let result = report?.members?.first(where: { $0.name == edge })?.exit {
+                LabeledContent("实测出口", value: result.family)
+                LabeledContent("IPv4", value: result.v4.label)
+                LabeledContent("IPv6", value: result.v6.label)
+                Button("复检出口") { Task { await send("exit-recheck") } }
+            }
+            if group?.kind != "chain" {
             Button("测试该节点并更新评分") { Task { await send("test") } }
             if let profile = store.profile, profile.mode == .rules,
                profile.fileProbeSettings == true, let summary = profile.layout?.probeSummary {
@@ -350,6 +371,7 @@ struct SmartView: View {
             }
             Button("恢复自动并清除临时设置") { Task { await send("reset") } }
             Text("固定后只用所选节点。避开的节点仅在其他出口都失败时尝试。仅影响新连接。").font(.footnote)
+            }
         }
     }
 

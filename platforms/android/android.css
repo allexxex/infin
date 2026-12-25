@@ -1,3 +1,6 @@
+/* Keep keyboard/remote focus rings and native text selection. Suppress only
+   WebView's system-colored rectangular tap overlay on touch. */
+html,html *{-webkit-tap-highlight-color:transparent}
 button,.w-nav,.w-menu{-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .android-note{background:var(--soft);color:var(--blue);border-radius:9px;padding:10px 14px;margin:0;font-size:13px;line-height:1.5}
 html{overscroll-behavior:none}
@@ -22,3 +25,13 @@ body[data-device=workspace]{-webkit-text-size-adjust:100%}
 }
 @media(max-width:480px){.android-note{font-size:12px}}
 @media(min-width:1150px){.tv-control .w-dashboard{grid-template-columns:minmax(0,1.25fr) minmax(280px,1fr)}}
+
+.mobile-editor{--text:var(--ink);--paper:var(--p);--pale:var(--soft);--accent:var(--blue);--green:var(--teal);--off:var(--line);--sub:var(--muted);--rad:14px;min-width:0;max-width:100%}
+.mobile-editor :is(.sg-page,.ss-page,.sp-page){max-width:100%;overflow-wrap:anywhere}
+.mobile-editor .sg-nav .studioModes{display:flex;flex-wrap:wrap}
+.mobile-editor .sg-nav .studioModes button{min-height:42px;padding:8px 14px}
+@media(max-width:650px){
+ .mobile-editor :is(.sp-item,.sp-bottom,.sp-tools,.ss-head,.ss-actions,.sg-tools){flex-wrap:wrap;min-width:0}
+ .mobile-editor :is(.sp-page,.ss-page,.sg-page) :is(textarea,input,select){max-width:100%;min-width:0}
+ .mobile-editor .sp-page .sp-actions{flex-wrap:wrap}
+}

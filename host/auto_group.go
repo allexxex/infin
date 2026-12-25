@@ -28,6 +28,9 @@ type groupHealth struct {
 }
 
 func (g GroupPlan) validTestParams() bool {
+	if !g.normalizeExit() {
+		return false
+	}
 	if g.SmartProbe != nil && (g.Type != "smart" || !g.SmartProbe.valid(g.Outbounds)) {
 		return false
 	}
@@ -263,6 +266,7 @@ func (p *pool) monitorNetwork() {
 	}
 	watch := watchNetwork()
 	initial := observeNetwork().Key
+	p.exits.start()
 	go func() {
 		defer watch.close()
 		ticker := time.NewTicker(5 * time.Second)
@@ -279,6 +283,7 @@ func (p *pool) monitorNetwork() {
 			next := observeNetwork().Key
 			if next != initial || current != revision {
 				initial, revision = next, current
+				p.exits.invalidate()
 				if p.linkSample != nil {
 					p.linkSample("", time.Now(), "reset")
 				}

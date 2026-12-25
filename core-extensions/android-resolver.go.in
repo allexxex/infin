@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//go:build android && cgo
+
+package local
+
+/*
+#cgo LDFLAGS: -landroid
+#include <android/multinetwork.h>
+*/
+import "C"
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+	"unsafe"
+
+	mDNS "github.com/miekg/dns"
+	"golang.org/x/sys/unix"
+)
+
+// The APK runs the core as a subprocess of the excluded VPN owner. Use its
+// current Android network on every lookup, including first-hop hostnames.
+// A desktop resolv.conf and a nameserver on localhost:53 are not required.
+var infinDNSConcurrency = make(chan struct{}, 48)
+
+func infinAndroidDNS(ctx context.Context, msg *mDNS.Msg, callback func(*mDNS.Msg, error)) {
+	packet, err := msg.Pack()
+	if err != nil {
+		callback(nil, err)
+		return
+	}
+	q, id := msg.Question[0], msg.Id
+	go func() {
+		answer, err := infinResolve(ctx, packet)
+		if err != nil {
+			callback(nil, err)
+			return
+		}
+		var reply mDNS.Msg
+		if reply.Unpack(answer) != nil || !reply.Response || len(reply.Question) != 1 ||
+			reply.Question[0].Qclass != q.Qclass || reply.Question[0].Qtype != q.Qtype ||
+			!strings.EqualFold(reply.Question[0].Name, q.Name) {
+			callback(nil, errors.New("invalid Android DNS answer"))
+			return
+		}
+		// Android can randomize the transaction ID on this private result fd.
+		reply.Id = id
+		callback(&reply, nil)
+	}()
+}
+
+func infinResolve(parent context.Context, packet []byte) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+	defer cancel()
+	select {
+	case infinDNSConcurrency <- struct{}{}:
+		defer func() { <-infinDNSConcurrency }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	fd := C.android_res_nsend(C.NETWORK_UNSPECIFIED, (*C.uint8_t)(unsafe.Pointer(&packet[0])), C.size_t(len(packet)), 0)
+	if fd < 0 {
+		return nil, unix.Errno(-fd)
+	}
+	// nresult takes ownership even on errors. Only cancel an unread descriptor.
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	for {
+		if ctx.Err() != nil {
+			C.android_res_cancel(fd)
+			return nil, ctx.Err()
+		}
+		n, err := unix.Poll(fds, 100)
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			C.android_res_cancel(fd)
+			return nil, err
+		}
+		if n == 0 {
+			continue
+		}
+		var code C.int
+		answer := make([]byte, 65535)
+		size := C.android_res_nresult(fd, &code, (*C.uint8_t)(unsafe.Pointer(&answer[0])), C.size_t(len(answer)))
+		if size < 0 {
+			return nil, unix.Errno(-size)
+		}
+		if int(size) > len(answer) {
+			return nil, errors.New("oversized Android DNS answer")
+		}
+		return answer[:size], nil
+	}
+}

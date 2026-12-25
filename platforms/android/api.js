@@ -16,7 +16,8 @@ async function api(endpoint,data,method=data?'POST':'GET'){
  const result=await new Promise(resolve=>{
     const timeout=setTimeout(()=>{waitingNative.delete(id);resolve({ok:false,error:'请求超时，请检查内核状态'})},endpoint==='probe'?155000:65000)
     waitingNative.set(id,r=>{clearTimeout(timeout);resolve(r)})
-    try{ NativeInfin.request(id,JSON.stringify({id,method,path:endpoint,data:data??null})) }
+    const vpnDomains=endpoint==='start'&&model.mode===1&&!model.policy.dnsProfile
+    try{ NativeInfin.request(id,JSON.stringify({id,method,path:endpoint,data:data??null,vpnDomains})) }
     catch {waitingNative.delete(id);clearTimeout(timeout);resolve({ok:false,error:'Android 服务不可用，请重新打开应用'})}
  })
  if(result?.ok===false)issue(String(result.error||'操作未完成').slice(0,150),result.code)

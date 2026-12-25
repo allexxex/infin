@@ -1,10 +1,12 @@
-# infin 0.3.14 R1 · iPhone 与 iPad 预览源码
+# infin 0.3.16 R1 · iPhone 与 iPad 预览源码
+
+**未上真机验证。** Smart 设置可输入允许和排除的地区码，例如 JP,SG。策略文件支持 `include-exit-country="JP,SG"` 和 `exclude-exit-country=US`。入口或出口为 Smart 的链按整条路径判断。IPv4 和 IPv6 独立检测，只允许通过验证的 TCP。启用筛选会通过候选线路访问 ipify，地区在本地判断。
 
 > **iOS 预览版未上真机验证。** 尚未在 iPhone 或 iPad 实测安装、系统 VPN 授权、DNS、网络切换和实际收发流量。
 
 适用于 iOS、iPadOS 17 和 tvOS 17 及以上的原生 SwiftUI 源码。可在 Mac 上生成 Xcode 工程并自行签名。[iOS 公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml) 提供未签名的 iOS 真机目标，源码包不含证书或预编译 XCFramework。
 
-## 0.3.14 R1 手机概览与 VPN
+## 0.3.16 R1 手机概览与 VPN
 
 - iPhone 和 iPad 使用原生 SwiftUI 概览。连接后暮色富士切换为青绿色，开启系统「减弱动态效果」时直接切换。Apple TV 保留原有遥控器布局。
 - 连接时通过系统扩展消息读取内核的上传、下载和活跃连接数。首个样本只显示累计值，第二个样本起显示速率。「—」表示还没有可用读数。离开概览或进入后台时暂停刷新。
@@ -51,7 +53,7 @@ Smart 会在 TCP 建连迟滞时分批尝试最多三条线路，业务数据仅
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
-ditto -x -k infin-apple-0.3.14-r1-source.zip .
+ditto -x -k infin-apple-0.3.16-r1-source.zip .
 cd apple
 ```
 

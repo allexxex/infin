@@ -378,9 +378,9 @@ private struct FileGroups: View {
                             }
                         }
                     }
-                    if group.kind == "smart" && store.status == .connected {
+                    if ["smart", "chain"].contains(group.kind) && store.status == .connected {
                         NavigationLink { SmartView(group: group).id(group.tag) } label: {
-                            Label("最近选路与临时固定", systemImage: "arrow.triangle.branch")
+                            Label(group.kind == "chain" ? "查看与复检出口" : "最近选路与临时固定", systemImage: "arrow.triangle.branch")
                         }
                     }
                 }
@@ -426,6 +426,11 @@ struct PolicyView: View {
         List {
             Section("配置名称") { TextField("名称", text: $draft.label) }
             if draft.mode == .smart {
+                Section("Smart 出口地区") {
+                    TextField("仅允许，例如 JP,SG", text: Binding(get: { draft.smartExitInclude ?? "" }, set: { draft.smartExitInclude = $0 }))
+                    TextField("排除，例如 US", text: Binding(get: { draft.smartExitExclude ?? "" }, set: { draft.smartExitExclude = $0 }))
+                    Text("留空关闭。通过各候选线路访问 ipify，分别核验 IPv4、IPv6。只放行验证通过的 TCP，排除优先。").font(.footnote)
+                }
                 Section("Smart 智能选择") {
                     TextField("Premium:0.9;Backup:1.3", text: Binding(
                         get: { draft.smartPriority ?? "" },

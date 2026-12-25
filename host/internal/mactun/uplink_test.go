@@ -76,6 +76,37 @@ func TestBindOnlyFirstHop(t *testing.T) {
 	}
 }
 
+func TestAndroidHandshakeFailures(t *testing.T) {
+	for marker, expected := range map[string]string{
+		"infin-hy2-silent":    "Hysteria2 已发送 UDP，未收到回包",
+		"infin-hy2-exhausted": "Hysteria2 多个地址均未连通，最后一次 UDP 无回包",
+		"infin-hy2-replied":   "Hysteria2 已收到 UDP 回包，握手超时",
+	} {
+		d := NewCoreDiagnostics(func(string) {})
+		d.Write([]byte("ERROR outbound/hysteria2[privateName]: " + marker + ": context deadline exceeded\n"))
+		if d.LastIssue() != expected {
+			t.Fatalf("wrong handshake diagnostic for %s", marker)
+		}
+	}
+}
+
+func TestCoreDiagnosticCategories(t *testing.T) {
+	var events []string
+	d := NewCoreDiagnostics(func(line string) { events = append(events, line) })
+	for _, part := range []string{
+		"WARN quic: failed to sufficiently increase receive buffer size\n",
+		"ERROR outbound/hysteria2[privateMarker]: context canceled\n",
+		"ERROR outbound/hysteria2[privateMarker]: authentication fai",
+		"led, status code: 404\nERROR outbound/hysteria2[privateMarker]: timeout: no recent network activity\n",
+		"ERROR outbound/hysteria2[privateMarker]: x509: certificate is not valid\n",
+	} {
+		d.Write([]byte(part))
+	}
+	if strings.Join(events, "/") != "节点认证失败/UDP 或 QUIC 连接超时/TLS 或证书校验失败" {
+		t.Fatal("unexpected categories", events)
+	}
+}
+
 func TestRedactedDiagnostics(t *testing.T) {
 	var calls []string
 	d := NewDiagnostics(func(line string) { calls = append(calls, line) })

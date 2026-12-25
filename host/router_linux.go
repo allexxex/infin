@@ -83,6 +83,26 @@ func runRouter() error {
 	gatewayPort := routerLoopbackPort(cfg)
 	pool := newPool()
 	defer pool.cancel()
+	// Only a restricted plan needs DNS lookups. Do not accept controller
+	// settings from the imported file. The permission-0600 runtime file is
+	// transient and holds the random loopback credentials for this run.
+	var deferRelease func() error
+	for _, plan := range groups {
+		if !plan.restricted() {
+			continue
+		}
+		listener, err := planListener(cfg)
+		if err != nil {
+			return err
+		}
+		defer listener.Close()
+		t := &target{address: listener.Addr().String(), secret: "infin-v1-" + randomToken()}
+		pool.lookupExit = t.lookupExit
+		cfg["experimental"] = map[string]any{"clash_api": map[string]any{"external_controller": t.address, "secret": t.secret}}
+		// Keep the port reserved until all private relay sockets are allocated.
+		deferRelease = listener.Close
+		break
+	}
 	if err := pool.configure(cfg, groups); err != nil {
 		return err
 	}
@@ -114,6 +134,9 @@ func runRouter() error {
 				break
 			}
 		}
+	}
+	if deferRelease != nil {
+		_ = deferRelease()
 	}
 	if err = cmd.Start(); err != nil {
 		return errors.New("cannot launch /usr/bin/sing-box")

@@ -10,6 +10,10 @@ const arches={
   'armeabi-v7a':['arm','armv7a-linux-androideabi']
 }
 fs.mkdirSync(work,{recursive:true})
+// Stage only the portable, redacting log writer. No desktop TUN code.
+const diagnostics=path.join(work,'internal','mactun')
+fs.mkdirSync(diagnostics,{recursive:true})
+fs.copyFileSync(path.join(src,'internal','mactun','diagnostics.go'),path.join(diagnostics,'diagnostics.go'))
 const wire = path.join(work,'internal','meshwire')
 fs.mkdirSync(wire,{recursive:true})
 for(const name of fs.readdirSync(path.join(src,'internal','meshwire'))){
@@ -25,7 +29,11 @@ for(const name of fs.readdirSync(src)){
   if(name==='core.go') {
     const old='if p.cmd.Start() != nil {'
     if(txt.split(old).length!==2)throw Error('Review Android core startup')
-    txt=txt.replace(old,'if androidLinks.start(p.cmd,p.done) != nil {')
+    txt=txt.replace(old,'attachAndroidDiagnostics(c,p)\n\tif androidLinks.start(p.cmd,p.done) != nil {')
+    const ready='t.hot.private = len(arr(asMap(m["route"])["rules"])) - t.hot.public'
+    if(txt.split(ready).length!==2)throw Error('Review Android outbound protection')
+    // Add only our trusted local endpoint after validating the entire input.
+    txt=txt.replace(ready,ready+'\n\tprotectAndroidOutbounds(m, os.Getenv("INFIN_ANDROID_GUARD"))')
   }
   if(name==='core.go' || name==='isolated_probe.go') {
     const before='setupChild(cmd)'
@@ -52,6 +60,7 @@ for(const name of fs.readdirSync(src)){
 for(const f of ['asn.bin','country.bin'])fs.copyFileSync(path.join(src,f),path.join(work,f))
 fs.writeFileSync(path.join(work,'infin.html'),'')
 fs.copyFileSync(path.join(__dirname,'bridge.go'),path.join(work,'android_pipe.go'))
+fs.copyFileSync(path.join(__dirname,'transport.go'),path.join(work,'android_transport.go'))
 fs.copyFileSync(path.join(__dirname,'mobile_link.go'),path.join(work,'infin_link.go'))
 const env={...process.env,PATH:clang+path.delimiter+process.env.PATH,GOWORK:'off',GOFLAGS:'-mod=readonly',GOOS:'android',CGO_ENABLED:'1'}
 const run=(exe,args)=>cp.execFileSync(exe,args,{cwd:work,env,stdio:'inherit'})

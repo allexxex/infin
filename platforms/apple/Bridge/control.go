@@ -49,7 +49,7 @@ func smartMessage(p *pool, request string) string {
 	// A scoped request can access exactly one declared Smart group.
 	// Unscoped requests are reserved for the legacy single-group bridge.
 	for _, candidate := range p.engines {
-		if candidate.plan.Type != "smart" {
+		if candidate.plan.Type != "smart" && !(candidate.plan.Type == "chain" && (req.Action == "status" || req.Action == "exit-recheck")) {
 			continue
 		}
 		if seen["group"] && candidate.plan.Tag == req.Group || !seen["group"] && len(p.engines) == 1 && candidate.plan.Tag == "PROXY" {
@@ -82,7 +82,10 @@ func smartMessage(p *pool, request string) string {
 		if req.Node != "" || req.Seconds != 0 {
 			return failed
 		}
-	case "pin", "avoid", "unavoid", "test":
+	case "pin", "avoid", "unavoid", "test", "exit-recheck":
+		if req.Action == "exit-recheck" && (e.exit == nil || req.Seconds != 0) {
+			return failed
+		}
 		found := false
 		for _, tag := range e.plan.Outbounds {
 			if req.Node == tag {

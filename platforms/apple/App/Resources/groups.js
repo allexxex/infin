@@ -157,7 +157,7 @@
     return pattern=>{
       if(cache.has(pattern))return cache.get(pattern)
       const existing=batch.merged.find(g=>g.ruleRegex&&g.type==='smart'&&g.filter===pattern&&
-        !g.outbounds.length&&!g.includes&&!g.externalId&&!g.proxyScope&&!g.underlyingProxy)
+        !limited(g)&&!g.outbounds.length&&!g.includes&&!g.externalId&&!g.proxyScope&&!g.underlyingProxy)
       if(!existing)requireValue(batch.merged.filter(g=>managed(g.type)||g.onDemand).length<48,'最多使用 48 个动态组，请合并重复的节点正则')
       regexMembers(pattern,tags)
       let tag=existing?.tag
@@ -253,6 +253,58 @@
     return rows
   }
 
+  const exitCodes='AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ')
+  const exitKeys=['includeExitCountries','excludeExitCountries']
+  function exitFields(group){
+    const result={}
+    for(const key of exitKeys){
+      if(group[key]===undefined)continue
+      requireValue(['smart','chain'].includes(group.type),'出口地区限制仅支持 Smart 或 chain')
+      const list=group[key]
+      requireValue(Array.isArray(list)&&list.length,'出口地区列表不能为空')
+      result[key]=[...new Set(list.map(v=>{
+        const code=typeof v==='string'&&/^[a-z]{2}$/i.test(v.trim())?v.trim().toUpperCase():''
+        requireValue(exitCodes.includes(code),'出口地区须填写有效的 ISO 两位代码，例如 HK、MO、TW')
+        return code
+      }))]
+    }
+    return result
+  }
+  function limited(g){return !!(g&&exitKeys.some(k=>g[k]!==undefined))}
+  function exitIntersection(chain,smart){
+    const result={},include=chain.includeExitCountries||smart?.includeExitCountries
+    const deny=new Set([...(chain.excludeExitCountries||[]),...(smart?.excludeExitCountries||[])])
+    // Keep an empty intersection explicit by denying the entire first list.
+    if(include){
+      result.includeExitCountries=include
+      if(smart?.includeExitCountries)for(const cc of include)if(!smart.includeExitCountries.includes(cc))deny.add(cc)
+    }
+    if(deny.size)result.excludeExitCountries=[...deny]
+    return result
+  }
+  // A restricted chain compiles to a guarded selector over fully pinned
+  // native paths. Never re-run the entry Smart group while probing a path.
+  function restrictedChain(g,allocate,derived){
+    const policies=exitIntersection(g,g.smart),members=g.smart?.outbounds||[null]
+    const routes=[]
+    for(const member of members){
+      const hops=g.outbounds.map((name,i)=>i===g.smartIndex?member:name)
+      const steps=[]
+      let previous=''
+      for(const [i,source] of hops.entries()){
+        const tag=allocate(g.tag+' · path '+(routes.length+1)+' · '+(i+1))
+        requireValue(derived.size<4096,'完整代理链超过 4096 个派生节点，请缩小候选范围')
+        derived.set(tag,{source,...(previous?{detour:previous}:{})})
+        steps.push(tag)
+        previous=tag
+      }
+      routes.push({hops,steps})
+    }
+    const outbounds=routes.map(r=>r.steps.at(-1))
+    g.routes=routes
+    g.exitPlan={...(g.smart||{type:'chain'}),...policies,tag:g.tag,outbounds,default:outbounds[0]}
+    if(g.smart)g.exitPlan.exitSources=members.slice()
+  }
   function graph(groups,tags,derived=new Map()){
     requireValue(Array.isArray(groups),'策略组数据无效')
     const names=nodes(tags),index=new Map(),counts=new Map()
@@ -363,6 +415,7 @@
        requireValue(g.timeoutMS===undefined||Number.isInteger(g.timeoutMS)&&g.timeoutMS>0&&g.timeoutMS<=600000&&g.onDemand,'可用性上限须为 0.001 至 600 秒')
        requireValue(!g.strategy||g.type==='load-balance'&&['persistent','random','round-robin'].includes(g.strategy),'不支持的负载均衡方式')
        const spec={tag:g.tag,type:g.type,outbounds,default:(g.type==='selector'||g.type==='subnet')&&preferred||outbounds[0],interval:g.scheduled?300:g.interval,tolerance:g.tolerance}
+       Object.assign(spec,exitFields(g))
        if(smartIndex>=0){
          const smart=resolve(index.get(outbounds[smartIndex]))
          requireValue(smart.outbounds.every(n=>names.has(n)),'链内 Smart 组只能使用原始节点，不能再设置前置代理')
@@ -399,6 +452,7 @@
       return name
     }
     for(const g of resolved)if(g.type==='chain'){
+      if(limited(g)||limited(g.smart)){restrictedChain(g,allocate,derived);continue}
       g.steps=g.outbounds.map((n,i)=>i===g.outbounds.length-1?g.tag:allocate(g.tag+' · hop '+(i+1)))
       if(!g.smart)continue
       const i=g.smartIndex
@@ -419,7 +473,7 @@
     return resolved
   }
   function managedPlans(resolved){
-    return resolved.flatMap(g=>g.smart?[g.smart]:managed(g.type)||g.onDemand?[g]:[])
+    return resolved.flatMap(g=>g.exitPlan?[g.exitPlan]:g.smart?[g.smart]:managed(g.type)||g.onDemand?[g]:[])
   }
   function plan(groups=[],tags=[]){
     return managedPlans(expand(groups,tags))
@@ -489,11 +543,20 @@
     return opts
   }
   function configGroup(line,settings={}){
-    const [header,...items]=configFields(line)
+    const [header,...allItems]=configFields(line)
     requireValue(header.name!==null,'请使用「组名 = 类型, 成员」格式')
     requireValue(validName(header.name)&&header.name.length<=64&&!header.name.includes('://'),'请填写 1 至 64 个字符的策略组名称')
     const kind=header.value.toLowerCase()
     const tag=configTag(header.name)
+    const raw={type:kind==='relay'?'chain':kind}
+    const items=allItems.filter(({name,value})=>{
+      const key=({'include-exit-country':'includeExitCountries','exclude-exit-country':'excludeExitCountries'})[name?.toLowerCase()]
+      if(typeof key!=='string')return true
+      requireValue(!raw[key],'参数重复 · '+name)
+      raw[key]=value.split(',')
+      return false
+    })
+    const exit=exitFields(raw)
     if(kind==='subnet'||kind==='ssid')return networkGroup(tag,items,settings)
     if(kind==='chain'||kind==='relay'){
       requireValue(items.length>=2&&items.length<=64,'链式代理需要按顺序填写 2 至 64 个节点')
@@ -501,12 +564,12 @@
         requireValue(name===null&&validName(value)&&!value.includes('://'),'第 '+(index+1)+' 跳应填写节点名，包含等号时请加引号')
         return configTag(value)
       })
-      return {tag,type:'chain',outbounds}
+      return {tag,type:'chain',outbounds,...exit}
     }
     const type=new Map([['smart','smart'],['select','selector'],['url-test','urltest'],['fallback','fallback'],['load-balance','load-balance']]).get(kind)
     requireValue(type,'仅支持 smart、select、url-test、fallback、load-balance、chain、subnet')
     const standard=type!=='smart'&&type!=='selector'
-    const g={tag,type,outbounds:[],interval:standard?600:300,tolerance:standard?100:50}
+    const g={tag,type,...exit,outbounds:[],interval:standard?600:300,tolerance:standard?100:50}
     if(standard)g.onDemand=true
     if(type==='smart'&&settings.scheduled)g.scheduled=true
     if(type==='load-balance')g.strategy='random'
@@ -751,6 +814,15 @@
       const {tag,type,outbounds,interval,tolerance}=g
       if(type==='chain'){
         let previous=''
+        if(g.exitPlan){
+          for(const {hops} of g.routes)for(const [i,name] of hops.entries()){
+            const node=sources.get(name)
+            requireValue(node&&(i===0&&node.type==='wireguard'||proxyTypes.has(node.type)&&node.server&&node.server_port),'受限链缺少支持的代理节点')
+            requireValue(!node.detour&&!node.bind_interface&&!node.bind_address&&!node.routing_mark,'受限链的节点已设置其他拨号路径')
+          }
+          const {outbounds,default:choice}=g.exitPlan
+          return [{type:'selector',tag,outbounds,default:choice}]
+        }
         return outbounds.map((name,i)=>{
           const id=g.steps[i]
           if(i===g.smartIndex){
@@ -788,7 +860,7 @@
     for(const [tag,{source,detour}] of derived){
       const node=sources.get(source)
       requireValue(node,'underlying-proxy 缺少原节点配置')
-      extra.push({...node,tag,detour})
+      extra.push({...node,tag,...(detour?{detour}:{})})
     }
     checkDetours(nodes,extra,resolved)
     return extra
@@ -817,6 +889,58 @@
     return i
   }
   const note=s=>el('p','w-note',s)
+  function exitPicker(g={}){
+    const mode=el('select',''),fields=exitFields(g),sections=[]
+    const box=el('section','ig-exit',field('实测出口地区',mode))
+    for(const label of ['不限制','黑名单','白名单','混合'])mode.add(new Option(label,label))
+    mode.selectedIndex=(fields.includeExitCountries?2:0)+(fields.excludeExitCountries?1:0)
+    let zh,en
+    if(typeof Intl.DisplayNames==='function'){
+      zh=new Intl.DisplayNames(['zh-Hans'],{type:'region'})
+      en=new Intl.DisplayNames(['en'],{type:'region'})
+    }
+    for(const [i,key] of exitKeys.entries()){
+      const selected=new Set(fields[key]),search=input('','', 'search'),list=el('div','ig-options'),tags=el('div','ig-tags')
+      search.placeholder='搜索名称或代码，如 香港、Japan、SG'
+      const panel=el('div','ig-regions',field(i?'排除地区':'允许地区',search),tags,list)
+      function render(){
+        const term=search.value.trim().toLowerCase()
+        tags.replaceChildren(...[...selected].map(code=>button(code+' ×',()=>{selected.delete(code);render()})))
+        list.replaceChildren()
+        for(const code of exitCodes){
+          const name=code+' '+(zh?.of(code)||'')
+          if(!(name+' '+(en?.of(code)||'')).toLowerCase().includes(term))continue
+          const option=button(name,()=>{
+            if(selected.has(code))selected.delete(code)
+            else selected.add(code)
+            const scroll=list.scrollTop
+            render();list.scrollTop=scroll
+          })
+          option.setAttribute('aria-pressed',String(selected.has(code)))
+          list.append(option)
+        }
+        if(!list.childElementCount)list.append(note('没有匹配的地区'))
+      }
+      search.oninput=render
+      box.append(panel)
+      sections.push({key,panel,selected,render})
+    }
+    const info=note('按整条路径的最终出口判断，黑名单优先。ipify 会看到出口 IP。IPv4 和 IPv6 分别判断，只走合格的地址族。域名使用内核 DNS 解析。受限路径拒绝未验证的 UDP。按目标分流、出口轮换和地区库差异可能导致网站看到不同的结果。')
+    box.append(info)
+    mode.onchange=()=>{
+      info.hidden=!mode.selectedIndex
+      for(const [index,s] of sections.entries()){
+        s.panel.hidden=!(mode.selectedIndex & (index?1:2))
+        if(!s.panel.hidden&&!s.panel.querySelector('button'))s.render()
+      }
+    }
+    mode.onchange()
+    return {box,read(){
+      const obj={type:'smart'}
+      for(const s of sections)if(!s.panel.hidden)obj[s.key]=[...s.selected]
+      return exitFields(obj)
+    }}
+  }
   function priorityField(raw,evaluateBeforeUse=false){
     const control=input('priority',raw)
     control.placeholder='Premium:0.9;Backup:1.3'
@@ -977,6 +1101,7 @@
       const tolerance=input('tolerance',g.tolerance??50,'number')
       tolerance.min='0';tolerance.max='10000'
       const weight=priorityField(g.priority,g.evaluateBeforeUse)
+      const regions=exitPicker(g)
       const method=el('select','');method.name='method'
       for(const [kind,label] of [['random','随机分配'],['persistent','按主机保持出口'],['round-robin','顺序轮询']])method.append(new Option(label,kind))
       method.value=g.strategy||(g.type==='load-balance'?'round-robin':'random')
@@ -1034,6 +1159,7 @@
       const net=el('div','ig-net-wrap')
       let subnet
       function sync(){
+        regions.box.hidden=!['smart','chain'].includes(type.value)
         const network=type.value==='subnet'
         net.hidden=!network
         tools.hidden=checks.hidden=order.hidden=extra.hidden=network
@@ -1196,6 +1322,8 @@
           }
         }
         try{
+          if(!regions.box.hidden)Object.assign(item,regions.read())
+          else if(limited(g)&&!confirm('此类型无法执行出口限制。确认移除地区限制吗？'))return
           requireValue(!next.some(parent=>parent!==item&&parent.outbounds.includes(item.tag)&&!canReference(parent.type,item.type)),'其他组正在引用它，请先取消嵌套')
           if(nodeRows.length)build(next,tags,nodeRows)
           else expand(next,tags)
@@ -1206,7 +1334,7 @@
         tools,checks,order,net)
       if(missing.length)editor.append(el('p','ig-error',`有 ${missing.length} 个失效成员，保存时会移除。`,missing.slice(0,4).filter(t=>typeof t==='string').join('、')))
       if(index>=0)editor.append(note('改名后请检查引用原组名的路由规则。'))
-      editor.append(manual,auto,weight.box,extra,warning,actions(button('取消',close),button('保存策略组',save,'primary')))
+      editor.append(manual,auto,weight.box,regions.box,extra,warning,actions(button('取消',close),button('保存策略组',save,'primary')))
       for(const b of rows)b.disabled=true
       add.disabled=true
       name.focus()
@@ -1238,7 +1366,7 @@
     close()
     return root
   }
-  globalThis.InfinGroups=Object.freeze({build,view,plan,originTags,subnetEntries,subnetLabel,configFields,externalOptions,filterNodes,regexMembers,regexTargets,parseConfig,parseBatch,priority,priorityField,configTag,globalTag,mapReferences})
+  globalThis.InfinGroups=Object.freeze({build,view,plan,originTags,exitFields,limited,exitPicker,exitCodes,subnetEntries,subnetLabel,configFields,externalOptions,filterNodes,regexMembers,regexTargets,parseConfig,parseBatch,priority,priorityField,configTag,globalTag,mapReferences})
 })()
 
 

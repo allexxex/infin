@@ -179,6 +179,7 @@ func linuxDesktop(bin, cores, arch, base, dest string) error {
 		root, file, name string
 		mode             os.FileMode
 	}{
+		{"..", "LICENSE", "LICENSE", 0644},
 		{gui, "infin", "infin", 0755},
 		{gui, "infin-tray.py", "infin-tray.py", 0755},
 		{"../assets", "infin.svg", "infin.svg", 0644},

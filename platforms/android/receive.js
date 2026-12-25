@@ -30,6 +30,17 @@ window.infinReceiveShare=()=>{
  }
  const source=NativeInfin.takeShare()
  if(typeof source!=='string'||!source.trim())return
+ if(source.startsWith('infin://')){
+  try{studioWebOpen(source)}catch(e){say(problem(e))}
+  return
+ }
+ // An explicitly shared policy file gets its own preview. Ordinary
+ // subscription URLs and Shadowrocket node lists still use node-only import.
+ if(/^\s*\[\s*(proxy\s+group|rule)\s*\]/im.test(source)&&InfinProxyProfile.recognize(source)){
+  try{
+   if(parse(source).format!=='Shadowrocket'){strategyImport(source);return}
+  }catch{/* Leave unsupported shares in the editable input below. */}
+ }
  importDialog()
  const field=document.querySelector('dialog[open] textarea[name=source]')
  if(!field)return

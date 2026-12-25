@@ -81,6 +81,7 @@ func (e *engine) completedDial(site string, started time.Time, revision uint64, 
 }
 
 type attempt struct {
+	proof exitProof
 	node  string
 	start time.Time
 	conn  net.Conn
@@ -96,13 +97,23 @@ func canHedgeNext(next, regular, total int) bool {
 // Only transport setup may race. Each result has exactly one owner: the
 // receiver on this unbuffered channel, or the canceled dial goroutine.
 func chooseConnection(parent context.Context, e *engine, site string, dial connectFunc) (attempt, bool) {
-	return chooseConnectionFlow(parent, e, site, nil, dial)
+	return chooseConnectionFlow(parent, e, site, nil, exitBoth, func(ctx context.Context, n string, proof exitProof) (net.Conn, exitProof, error) {
+		if !e.exit.valid(n, proof) {
+			return nil, proof, errNoExit
+		}
+		conn, err := dial(ctx, n)
+		return conn, proof, err
+	})
 }
-func chooseConnectionFlow(parent context.Context, e *engine, site string, flow *flowRecord, dial connectFunc) (attempt, bool) {
+func chooseConnectionFlow(parent context.Context, e *engine, site string, flow *flowRecord, want exitFamilies, dial func(context.Context, string, exitProof) (net.Conn, exitProof, error)) (attempt, bool) {
 	defer flow.finish()
 	started := time.Now()
 	e.mu.Lock()
-	nodes, regular := e.orderLocked("tcp", site, started)
+	var proof map[string]exitProof
+	if e.exit != nil {
+		proof = make(map[string]exitProof)
+	}
+	nodes, regular := e.orderProof("tcp", site, started, want, proof)
 	revision := e.health.revision
 	e.mu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
@@ -135,7 +146,7 @@ func chooseConnectionFlow(parent context.Context, e *engine, site string, flow *
 		}
 		go func() {
 			r := attempt{node: n, start: time.Now()}
-			r.conn, r.err = dial(ctx, n)
+			r.conn, r.proof, r.err = dial(ctx, n, proof[n])
 			select {
 			case results <- r:
 			case <-ctx.Done():
@@ -164,6 +175,14 @@ func chooseConnectionFlow(parent context.Context, e *engine, site string, flow *
 		case r := <-results:
 			rank := active[r.node]
 			delete(active, r.node)
+			if r.err == nil && r.conn != nil && e.exit != nil {
+				guarded := e.exit.attach(r.node, r.proof, r.conn)
+				if guarded == nil {
+					r.err = errNoExit
+				} else {
+					r.conn = guarded
+				}
+			}
 			if r.err == nil && r.conn != nil {
 				if ctx.Err() != nil {
 					r.conn.Close()

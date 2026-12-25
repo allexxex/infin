@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Standalone Linux GTK window with an optional status indicator."""
+import base64
 import errno
 import os
 from pathlib import Path
@@ -60,17 +61,24 @@ CORE_BUTTONS = r"""
 """
 
 
+def web_import_link(value):
+    return (isinstance(value, str) and len(value) <= 8192
+            and value.startswith(("infin://import?", "infin://import/?"))
+            and all(32 < ord(c) < 127 and c not in '"\\#' for c in value))
+
+
 def launcher(silent=False):
     # Exec quoting is parsed after desktop-entry string escapes.
     script = str(ROOT / "infin-tray.py")
     if any(ord(c) < 32 for c in script):
         raise ValueError("桌面入口不支持包含控制字符的路径。")
     escaped = re.sub(r'(["$\x60\\])', r'\\\1', script).replace("%", "%%").replace("\\", "\\\\")
-    command = 'python3 "' + escaped + '"' + (" --silent" if silent else "")
+    command = 'python3 "' + escaped + '"' + (" --silent" if silent else " %u")
     return "\n".join([
         "[Desktop Entry]", "Type=Application", "Name=infin",
         "Comment=管理订阅、节点和本机代理", "Categories=Network;",
         "Terminal=false", "StartupNotify=true", "StartupWMClass=" + APP_ID,
+        *([] if silent else ["MimeType=x-scheme-handler/infin;"]),
         "Exec=" + command, "Icon=" + str(ICON).replace("\\", "\\\\"),
         MARKER, "",
     ])
@@ -175,7 +183,9 @@ def diagnose():
 
 class Desktop:
     def __init__(self, silent):
-        self.app = Gtk.Application(application_id=APP_ID)
+        from gi.repository import Gio
+        self.app = Gtk.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        self.app.connect("open", self.open_files)
         self.app.connect("activate", self.activate)
         self.app.connect("shutdown", self.quit)
         self.window = self.view = self.child = self.tray = None
@@ -189,12 +199,31 @@ class Desktop:
         self.after_load = None
         self.compatible = False
 
-    def run(self):
+    def open_files(self, app, files, count, _hint):
+        if count != 1 or self.closing or self.confirming:
+            return
+        link = files[0].get_uri()
+        if not web_import_link(link):
+            return
+        self.silent = False
+        app.activate()
+        if self.after_load:
+            self.inform("请先处理正在打开的内容，再重新点击导入链接。")
+            return
+        # Only the base64 alphabet is embedded in the fixed JavaScript call.
+        data = base64.b64encode(link.encode("ascii")).decode("ascii")
+        def deliver():
+            if self.action_ready(deliver):
+                self.evaluate("window.infinDesktop?.importLink(atob('%s')) === true" % data,
+                              self.action_result)
+        deliver()
+
+    def run(self, link=None):
         GLib.set_application_name("infin")
         GLib.set_prgname(APP_ID)
         for sig in (signal.SIGTERM, signal.SIGINT):
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, self.quit)
-        return self.app.run([sys.argv[0]])
+        return self.app.run([sys.argv[0]] + ([link] if link else []))
 
     def activate(self, app):
         # Gtk.Application forwards a second launch over the session bus.
@@ -224,8 +253,8 @@ class Desktop:
             keyval, mods = Gtk.accelerator_parse("<Control>" + key)
             shortcuts.connect(keyval, mods, Gtk.AccelFlags.VISIBLE, lambda *_: (action(), True)[1])
 
-        for n in range(5):
-            shortcut(str(n + 1), lambda page=n: self.go(page))
+        for n, destination in enumerate((0, 3, 2, 4, 5)):
+            shortcut(str(n + 1), lambda page=destination: self.go(page))
         shortcut("o", lambda: self.go(2))
         shortcut("q", self.request_quit)
         layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -321,8 +350,11 @@ class Desktop:
         item("启动本机代理", self.start_proxy)
         item("停止本机代理", self.stop_proxy)
         menu.append(Gtk.SeparatorMenuItem())
-        item("代理节点", lambda: self.go(1))
-        item("订阅管理", lambda: self.go(2))
+        item("概览", lambda: self.go(0))
+        item("策略组", lambda: self.go(3))
+        item("订阅", lambda: self.go(2))
+        item("连接", lambda: self.go(4))
+        item("路由规则", lambda: self.go(5))
         item("内核管理", lambda: self.go(11))
         item("安装或更新标准内核…", lambda: self.relaunch(UPDATE_CORE))
         item("本次使用随附内核…", lambda: self.relaunch(BUNDLED))
@@ -482,8 +514,7 @@ class Desktop:
                 and view.get_uri() == DESKTOP_PAGE and not view.is_loading())
 
     def evaluate(self, script, callback):
-        # Only fixed local scripts are evaluated. Never interpolate messages
-        # received from the WebView, node names, URLs or user configuration.
+        # Use fixed scripts, numeric page IDs and base64-encoded import data only.
         def done(view, result):
             try:
                 value = view.evaluate_javascript_finish(result)
@@ -508,14 +539,10 @@ class Desktop:
         return True
 
     def go(self, page):
-        if page not in (0, 1, 2, 3, 4, 11) or self.confirming:
+        if page not in (0, 3, 2, 4, 5, 11) or self.confirming:
             return
         if self.action_ready(lambda: self.go(page)):
-            self.evaluate("""(() => {
-              const b = document.querySelector('.w-side [data-act="goto:%d"]');
-              if (!b || !window.infinLinuxCanChange?.()) return false;
-              b.click(); return true;
-            })()""" % page, self.action_result)
+            self.evaluate("window.infinDesktop?.go(%d) === true" % page, self.action_result)
 
     def action_result(self, ok):
         if not ok:
@@ -523,14 +550,7 @@ class Desktop:
 
     def start_proxy(self):
         if not self.confirming and self.action_ready(self.start_proxy):
-            self.evaluate("""(() => {
-              const box = document.querySelector('#desk-power');
-              if (!box || !window.infinLinuxCanChange?.()) return false;
-              const b = box.querySelector('[data-act="unlock"],[data-act="start"],[data-act="goto:11"]');
-              if (box.querySelector('[data-act="stop"]')) return true;
-              if (!b || b.disabled) return false;
-              b.click(); return true;
-            })()""", self.action_result)
+            self.evaluate("window.infinDesktop?.start() === true", self.action_result)
 
     def stop_proxy(self):
         if not self.ready or self.stopping or not self.send("stop"):
@@ -551,9 +571,9 @@ class Desktop:
             ROLLBACK: "将回退到上一个已校验的标准内核。",
             BUNDLED: "本次使用随附内核，下次启动仍按原设置选择。",
         }[mode] + "此操作会停止当前代理并断开连接。是否继续？"
-        check = "window.infinLinuxCanChange?.() === true"
+        check = "window.infinDesktop?.canChange() === true"
         if from_page:
-            check += """ && !!document.querySelector('.w-side [data-act="goto:11"].current')"""
+            check += """ && !!document.querySelector('#app article[data-st="11"]')"""
 
         def approved(ok):
             if not ok:
@@ -682,10 +702,10 @@ class Desktop:
 
             def checked(ok):
                 if ok and self.opening:
-                    self.evaluate("typeof window.infinLinuxCanChange === 'function'", loaded)
+                    self.evaluate("typeof window.infinDesktop?.canChange === 'function'", loaded)
 
             self.evaluate("typeof window.infinCanClose === 'function' && "
-                          "!!document.querySelector('#app .w-side')", checked)
+                          "!!document.querySelector('#app .st-top, #app .w-side')", checked)
         return True
 
     def core_message(self, manager, message):
@@ -792,7 +812,8 @@ def main(argv):
             return 1
         print("已添加应用菜单入口。" if install else "已移除应用菜单入口。")
         return 0
-    if argv and argv not in (["--silent"], ["--diagnose"]):
+    link = argv[0] if len(argv) == 1 and web_import_link(argv[0]) else None
+    if argv and not link and argv not in (["--silent"], ["--diagnose"]):
         print("Usage: ./infin [--silent | --diagnose | --install-launcher | --remove-launcher]")
         return 0 if argv == ["--help"] else 2
     try:
@@ -812,7 +833,7 @@ def main(argv):
     if not Gtk.init_check()[0]:
         print("没有可用的图形会话。无桌面 Linux 请使用 ./infin-console --help。", file=sys.stderr)
         return 1
-    return Desktop("--silent" in argv).run()
+    return Desktop("--silent" in argv).run(link)
 
 
 if __name__ == "__main__":

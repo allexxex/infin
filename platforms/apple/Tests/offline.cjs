@@ -263,10 +263,26 @@ for(const invalid of [
 }
 console.log('本地规则模块、内联列表、命中提醒和拒绝外部内容通过')
 
+const filteredChains=[]
+for(const [pair,kind] of [['Smart, JP-01','smart'],['JP-01, Smart','smart'],['HK-01, JP-01','chain']]){
+ const filtered=readProfile(tutorial.replace('chain, Smart, JP-01','chain, '+pair+', include-exit-country="JP,SG", exclude-exit-country=US'))
+ filteredChains.push(filtered)
+ assert.ok(filtered.policy,filtered.error)
+ const row=filtered.policy.groups.find(g=>g.title==='Relay')
+ const plan=JSON.parse(filtered.policy.plans).find(g=>g.tag===row?.tag)
+ assert.equal(row.kind,kind)
+ assert.deepEqual(plan.includeExitCountries,['JP','SG'])
+ assert.deepEqual(plan.excludeExitCountries,['US'])
+ if(kind==='smart')assert.ok(plan.exitSources.length===plan.outbounds.length&&plan.exitSources.every(s=>/^edge-\d+$/.test(s)))
+ for(const member of plan.outbounds)assert.match(filtered.outbounds[Number(member.slice(5))].detour,/^edge-\d+$/)
+}
+assert.ok(readProfile(tutorial.replace('include-all-proxies=true','include-all-proxies=true, include-exit-country=ZZ')).error)
+console.log('实测出口地区 · Smart 入口、出口与固定链通过')
+
 if(process.argv[2]==='--fixture'&&process.argv[3]){
  const fs=require('node:fs'),path=require('node:path')
  // Hand the real parser output to the bridge test without starting a VPN.
- const chains=[entry,exit,fixed].map(({outbounds,policy})=>({
+ const chains=[entry,exit,fixed,...filteredChains].map(({outbounds,policy})=>({
    outbounds:outbounds.map((node,i)=>({...node,tag:'edge-'+i})).concat(
      policy.groups.map(g=>({type:'selector',tag:g.tag,outbounds:g.members,default:g.selection})),
      {type:'direct',tag:'direct'}),

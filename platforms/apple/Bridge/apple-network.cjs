@@ -14,6 +14,10 @@ function patch(name,...pairs){
  fs.writeFileSync(filename,body)
 }
 
+// Access the running DNS router without a loopback API.
+patch('box.go',['func (s *Box) Router() adapter.Router {',
+ 'func (s *Box) InfinDNSRouter() adapter.DNSRouter { return s.dnsRouter }\n\nfunc (s *Box) Router() adapter.Router {'])
+
 // NWPath and OS interface enumeration can disagree during a handoff. Clear
 // the previous policy snapshot first, then publish only an exact match from
 // both lists. Do not pause transport on transient enumeration failures.

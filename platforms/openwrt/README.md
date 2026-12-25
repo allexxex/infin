@@ -2,6 +2,10 @@
 
 适用于使用 opkg 的 OpenWrt 24.10。软件包提供 procd 服务、命令行、LuCI 管理页和按来源 IPv4 分流的 HTTP/SOCKS 代理。默认只监听路由器自身的 `127.0.0.1:2080`，安装后需要手动启动。
 
+## 0.3.16 实测出口筛选
+
+请使用本次发布的 IPK、对应架构的 infin-router-core 和 infin-core 增强内核。从客户端导出运行方案。仅在策略含出口地区限制时，为内核 DNS 查询在本机回环地址分配随机控制端口和随机凭据。两种地址族独立核验，受限路径拒绝未验证的 UDP。详见[策略示例](../../docs/0.3.16.md)。
+
 ## 安装
 
 1. 在路由器上安装适合 CPU 架构的 sing-box 1.14.x，执行 `/usr/bin/sing-box version` 确认路径和版本。安装包不含内核。确保有足够的闪存及内存，避免其他服务占用代理端口。
@@ -9,7 +13,7 @@
 3. 在路由器 SSH 终端执行以下命令。安装前建议备份现有配置。
 
 ```sh
-opkg install /tmp/infin-router_0.2.4-1_all.ipk
+opkg install /tmp/infin-router_0.3.16-1_all.ipk
 /etc/init.d/rpcd reload
 ```
 

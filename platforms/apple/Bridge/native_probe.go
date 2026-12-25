@@ -297,6 +297,9 @@ func (p *pool) smartControl(ctx context.Context, group, action, node string, sec
 		if e.plan.Tag != group {
 			continue
 		}
+		if action == "exit-recheck" {
+			return e.exit.recheck(node)
+		}
 		if action == "test" {
 			if !slices.Contains(e.plan.Outbounds, node) {
 				return badPlan
@@ -405,6 +408,12 @@ func (p *pool) probeRound(ctx context.Context, e *engine, names []string) int {
 // All first requests share one round. With no usable sample, fail this round
 // closed and let a later use try again instead of choosing an untested path.
 func (p *pool) beforeUse(e *engine) bool {
+	return p.beforeUseFor(e, exitBoth)
+}
+func (p *pool) beforeUseFor(e *engine, want exitFamilies) bool {
+	if !e.exit.ready(want) {
+		return false
+	}
 	if e.plan.Type != "smart" && (e.plan.OnDemand || e.plan.EvaluateBeforeUse || e.plan.Type == "urltest") {
 		return p.testOnUse(e)
 	}
@@ -412,7 +421,8 @@ func (p *pool) beforeUse(e *engine) bool {
 		return true
 	}
 	e.mu.Lock()
-	pinned := e.pin != "" && activeControl(e.pinEnd, time.Now())
+	e.expireControls(time.Now())
+	pinned := e.pin != ""
 	e.mu.Unlock()
 	if pinned {
 		return true

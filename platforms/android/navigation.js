@@ -155,6 +155,13 @@
      const neighbor=vertical?(sibling?.matches('.node-row')&&controls(sibling)[slot]):buttons[slot+(forward?1:-1)]
      if(neighbor){focus(neighbor);return}
    }
+   // On compact tablets, keep Down focused on the original page action.
+   // The extra editor toolbar remains reachable with Up.
+   if(!d&&vertical&&forward&&el.matches('.w-menu')){
+     const selector={'goto:2':'[data-act="resources"]','goto:3':'[id^="route-choice-"],.w-sm-fold'}[nav()?.dataset.act]
+     const first=selector&&scope.querySelector(selector)
+     if(visible(first)){focus(first);return}
+   }
    const items=controls(scope)
    const target=next(el,row?items.filter(x=>!row.contains(x)):items,vertical,forward,!!side&&!vertical)
    if(target)focus(target)

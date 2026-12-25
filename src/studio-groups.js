@@ -110,6 +110,7 @@ function sgHeader(graph,g,eye,home=false){
  if(graph.error)return {eye,title:'检查策略配置',detail:'部分成员或引用无效'}
  if(!g.members.length)return {eye,title:'暂无线路',detail:'请添加并启用订阅'}
  const snap=sgSnapshot(g)
+ if(stat.running&&!dirty&&!readIssues.status&&!readIssues.strategies&&strategyStats.some(r=>r.tag===g.tag&&r.eligibleExits===0))return {eye,title:g.tag,detail:'无合格出口 · 请查看实测出口详情'}
  let title=sgCaption(snap.selected),detail=sgNames[g.type]
  if(g.type==='chain')return {eye,title:g.tag,detail:'链式代理 · '+g.members.length+' 跳'}
  if(snap.stats?.pinned)detail+=' · 临时固定'
@@ -173,7 +174,7 @@ function sgChainName(base,groups=model.groups){
  for(let j=2;used.has(tag.normalize('NFKC').toUpperCase());j++)tag=base+' '+j
  return tag
 }
-function sgChainCandidate(index,name,hops,use,newSmart=''){
+function sgChainCandidate(index,name,hops,use,newSmart='',regions){
  const original=model.groups[index]
  if(index!==-1&&original?.type!=='chain')issue('代理链已变更，请重新打开。')
  const tag=original?.tag||name.trim()
@@ -182,6 +183,7 @@ function sgChainCandidate(index,name,hops,use,newSmart=''){
  if(hops.length<2||hops.length>64||hops.some(x=>!x))issue('请按顺序选择入口和出口节点。')
  if(new Set(hops).size!==hops.length)issue('每一跳需要使用不同的节点。')
  const chain={...original,type:'chain',tag,outbounds:hops.slice()}
+ if(regions){delete chain.includeExitCountries;delete chain.excludeExitCountries;Object.assign(chain,regions)}
  const groups=model.groups.slice()
  if(original)groups[index]=chain
  else groups.push(chain)
@@ -237,7 +239,7 @@ function sgChainEditor(index=-1){
  const form=openDialog('链式代理',header+'<div class="sg-compose"></div>',data=>{
   if(typeof spGuard==='function')spGuard()
   if(initial!==model||version!==rev)issue('配置有变化，请重新打开代理链。')
-  const {next,tag}=sgChainCandidate(index,data.get('name'),data.getAll('hop'),data.get('use'),newSmart)
+  const {next,tag}=sgChainCandidate(index,data.get('name'),data.getAll('hop'),data.get('use'),newSmart,picker.read())
   Object.assign(model,next)
   sgReset(sgState(),tag)
   delays.delete(tag);measured.delete(tag)
@@ -245,6 +247,8 @@ function sgChainEditor(index=-1){
  },'保存代理链')
  const box=form.querySelector('.sg-compose')
  const drafts=new Map()
+ let picker
+ const pickers=new Map()
  function smartHint(){
   const hops=new FormData(form).getAll('hop')
   const index=hops.findIndex(h=>smart.has(h))
@@ -281,6 +285,8 @@ function sgChainEditor(index=-1){
   box.innerHTML='<label class="w-field"><span>代理链名称</span><input name="name" required maxlength="64" value="'+esc(name)+'"'+(source?' readonly':'')+'></label>'+
    '<p class="sg-smart-hint sg-purpose" role="status"></p><div class="sg-steps"></div><button type="button" data-move="add" class="work-btn">'+i('plus',15)+'添加一跳</button>'+
    '<label class="w-field"><span>用途</span><select name="use"><option value="keep">'+(source?'保留当前用途':'仅添加到策略组')+'</option><option value="final">用作规则默认出口 · FINAL</option><option value="global">用作全局出口 · Global</option></select></label><p class="sg-purpose"></p>'
+  if(!pickers.has(index))pickers.set(index,InfinGroups.exitPicker(source))
+  picker=pickers.get(index);box.append(picker.box)
   if(draft)form.elements.use.value=draft.get('use')
   draw(draft?.getAll('hop')||source?.outbounds||['',''])
   purpose()
@@ -335,6 +341,7 @@ function sgChainView(graph,g){
   }).join('')+'</ol>'
 }
 function sgType(g,type,pick=''){
+ if(type!==g.type&&InfinGroups.limited(model.groups[g.index]))issue('请先在出口地区编辑器中明确移除限制。')
  if(!['selector','smart','urltest','fallback','load-balance'].includes(type))issue('请选择有效策略。')
  if(type===g.type&&!pick)return
  if(!g.members.length)issue('请先导入线路。')
@@ -502,13 +509,66 @@ function studioGroupPage(){
   (model.mode===1?'<div class="w-stack">'+groupPage()+'<div id="w-groups"></div></div>':strategyPage())+'</div>'
  const quick=g.members.length&&!graph.error&&!['chain','subnet'].includes(g.type)
  const tools=model.mode===2?'':quick?mini('sg-type','调整策略','sliders-horizontal'):mini('sg-advanced','高级编辑','sliders-horizontal')
- const header='<div class="sg-nav">'+studioModes()+sgTabs(graph,g)+'<span class="sg-space"></span>'+tools+mini('sg-chain','链式代理','link-2')+mini('sp-list','策略配置','file-text')+'</div>'
+ const header='<div class="sg-nav">'+studioModes()+sgTabs(graph,g)+'<span class="sg-space"></span>'+tools+(model.mode!==2&&g.index>=0&&['smart','chain'].includes(g.type)?mini('sg-exit','出口地区','globe'):'')+mini('sg-chain','链式代理','link-2')+mini('sp-list','策略配置','file-text')+'</div>'
  let body
  if(model.mode===2)body='<div class="sg-empty">'+i('globe',25)+'<h3>当前使用直连</h3>'+mini('goto:4','查看连接','chevron-right')+'</div>'
  else if(graph.error)body='<div class="sg-empty">'+note(graph.error)+mini('sg-advanced','检查策略组','pencil')+'</div>'
  else if(!g.members.length)body='<div class="sg-empty">'+i('layers',27)+'<h3>暂无可用线路</h3>'+mini('goto:2','管理订阅','layers')+mini('add','手动添加','plus')+'</div>'
- else body=sgSwitch(g,state)+'<div id="sg-controls">'+(g.type==='chain'||g.type==='smart'&&state.live?'':sgToolbar(g))+'</div><div id="w-probe-status" role="status">'+probeStatus()+'</div><div id="sg-list">'+sgContents(graph,g)+'</div>'
+ else body=sgSwitch(g,state)+'<div id="sg-controls">'+(g.type==='chain'||g.type==='smart'&&state.live?'':sgToolbar(g))+'</div><div id="w-probe-status" role="status">'+probeStatus()+'</div><div id="sg-exits">'+sgExits(graph,g)+'</div><div id="sg-list">'+sgContents(graph,g)+'</div>'
  return '<section id="sg-root" class="sg-page">'+header+body+'</section>'
+}
+function sgExitPolicy(g){
+ const source=model.groups[g.index]
+ if(!source||!['smart','chain'].includes(source.type))return null
+ const nested=source.type==='chain'&&model.groups.find(x=>x.type==='smart'&&source.outbounds.includes(x.tag))
+ if(!InfinGroups.limited(source)&&!InfinGroups.limited(nested))return null
+ return selectionPlan().find(p=>p.tag===g.tag&&InfinGroups.limited(p))
+}
+function sgExitRows(g,plan){
+ if(!plan||dirty||!stat.running||readIssues.strategies||readIssues.status)return
+ const rows=strategyStats.find(x=>x.tag===g.tag)?.members
+ if(rows?.length===plan.outbounds.length&&rows.every((r,k)=>r.name===plan.outbounds[k]&&r.exit))return rows
+}
+function sgExitInfo(x){
+ if(!x)return '应用配置后检测'
+ const family=(key,f)=>key+' '+(f.country||'未知')+' · '+(f.checking?'检测中':f.eligible?'通过':f.reason||'未通过')+
+  (f.checkedAt?' · '+when(f.checkedAt):'')+(f.expiresAt?' · 有效至 '+when(f.expiresAt):'')
+ return (x.family||(x.eligible?'合格':'无合格出口'))+' · '+family('IPv4',x.v4)+' / '+family('IPv6',x.v6)
+}
+function sgExits(graph,g){
+ const plan=sgExitPolicy(g)
+ if(!plan)return ''
+ const rows=sgExitRows(g,plan),count=rows?.filter(r=>r.exit.eligible).length||0
+ const title=!rows?'待应用或等待检测结果':count?'合格 '+count+' / '+rows.length:'无合格出口'
+ const policy=[plan.includeExitCountries&&'允许 '+plan.includeExitCountries.join('、'),plan.excludeExitCountries&&'排除 '+plan.excludeExitCountries.join('、')].filter(Boolean).join(' · ')
+ const paths=plan.outbounds.map((name,k)=>{
+  const parts=[],seen=new Set()
+  for(let n=name;n&&!seen.has(n);n=(graph.built.get(n)||graph.sources.get(n)?.node)?.detour){
+   seen.add(n);parts.unshift(graph.origins.get(n)||n)
+  }
+  return '<div class="sg-path"><div>'+esc(parts.join(' → '))+'<small>'+esc(sgExitInfo(rows?.[k].exit))+'</small></div>'+
+   (rows?mini('sg-recheck:'+k,'复检','refresh-cw'):'')+'</div>'
+ }).join('')
+ return '<section class="sg-exit"><details><summary>实测出口 · '+esc(title)+' · '+esc(policy)+'</summary>'+
+  note('IPv4 和 IPv6 分别判断。域名由内核 DNS 解析，仅连接通过检测的地址族。UDP 未验证，已拒绝。ipify 会看到查询的出口 IP。目标分流、轮换出口或地区库差异可能使实际地区不同。')+paths+'</details></section>'
+}
+function sgEditExit(g){
+ const original=model.groups[g.index],initial=model,version=rev
+ if(!original||!['smart','chain'].includes(g.type))issue('请重新选择策略组。')
+ const picker=InfinGroups.exitPicker(original)
+ const form=openDialog('出口地区 · '+original.tag,'',()=>{
+  spGuard()
+  if(initial!==model||version!==rev)issue('配置已变化，请重新打开。')
+  const row={...original}
+  delete row.includeExitCountries;delete row.excludeExitCountries
+  Object.assign(row,picker.read())
+  const next={...model,groups:model.groups.slice()}
+  next.groups[g.index]=row
+  currentModel(next);selectionPlan(next)
+  model.groups=next.groups
+  markChanged('出口地区已保存'+(stat.running?'，请在概览应用更改':''))
+ })
+ form.querySelector('.w-body').append(picker.box)
 }
 function sgUpdate(node,html){
  if(!node||node.sgHtml===html)return
@@ -526,6 +586,9 @@ function studioGroupRefresh(){
   const saved=sgFavoriteSet()
   stars.textContent=g.members.filter(n=>saved.has(n)).length
  }
+ const exits=$('#sg-exits'),expanded=exits?.querySelector('details')?.open
+ sgUpdate(exits,sgExits(graph,g))
+ if(expanded&&exits?.querySelector('details'))exits.querySelector('details').open=true
  sgUpdate(box,sgContents(graph,g))
 }
 function studioGroupReady(){
@@ -569,10 +632,11 @@ function sgProbeGroup(g,items){
 function sgInspect(g,snap,k){
  const name=g.members[k]
  const member=snap.stats?.members?.find(n=>n.name===name)
- const maySelect=!['chain','subnet'].includes(g.type)
+ const maySelect=!['chain','subnet'].includes(g.type)&&!InfinGroups.limited(model.groups[g.index])
  let body=note(sgLabel(g)+' · '+sgNames[g.type])
  if(member)body+=note('TCP　'+smartStat(member.tcp))+note('UDP　'+smartStat(member.udp))+note(smartMetrics(member))
  if(snap.selected===name)body+=note(snap.stats?.pinned?'临时固定':g.type==='smart'?'最近成功':'当前出口')
+ if(member?.exit)body+=note(sgExitInfo(member.exit))+'<button class="work-btn" type="button" data-verify>复检出口</button>'
  if(member)body+='<button class="work-btn" type="button" data-temp>临时固定或避开</button>'
  if(maySelect)body+=note('切换到手动选择后，本组将固定使用这条线路。'+(stat.running?'应用更改后生效。':''))
  body+=probeSummary(name)
@@ -580,6 +644,7 @@ function sgInspect(g,snap,k){
  if(member){
   const dialog=form.closest('dialog')
   dialog.dataset.smartPid=stat.pid
+  if(member.exit)form.querySelector('[data-verify]').onclick=()=>{dialog.close();sgDispatch('sg-recheck:'+k)}
   form.querySelector('[data-temp]').onclick=()=>{dialog.close();smartControl(snap.stats,member)}
  }
 }
@@ -592,6 +657,15 @@ async function studioGroupAction(code){
  if(action==='default')return sgPreset()
  sgCanEdit()
  const state=sgState(),graph=sgGraph(),g=sgGroup(graph),snap=sgSnapshot(g)
+ if(action==='exit')return sgEditExit(g)
+ if(action==='recheck'){
+  const rows=sgExitRows(g,sgExitPolicy(g))
+  if(!rows?.[k])issue('请先应用配置并等待实况更新。')
+  await api('smart',{group:g.tag,node:rows[k].name,action:'exit-recheck',seconds:0})
+  say('已请求复检完整出口路径')
+  void poll()
+  return
+ }
  if(action==='chain')return sgChainEditor()
  if(action==='chain-edit'&&g.type==='chain')return sgChainEditor(g.index)
  if(action==='chain-test'&&g.type==='chain'){

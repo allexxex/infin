@@ -24,8 +24,8 @@ try{
   if($ABI -ne 'all' -and $t[0] -ne $ABI){continue}
   $env:GOARCH=$t[1]
   if($env:GOARCH -eq 'arm'){$env:GOARM='7'}
-  $env:CC='clang.exe --target='+$t[2]+'26'
-  $env:CXX='clang++.exe --target='+$t[2]+'26'
+  $env:CC='clang.exe --target='+$t[2]+'29'
+  $env:CXX='clang++.exe --target='+$t[2]+'29'
   $dir=Join-Path $Out $t[0]
   [void](New-Item -ItemType Directory $dir -Force)
   $dest=Join-Path $dir 'libsingbox.so'

@@ -166,10 +166,11 @@ func prepare(config, mode, smartSettings string) (string, *pool, error) {
 	}
 	plan := groupPlan{Tag: final, Type: mode, Outbounds: members, Tolerance: 80}
 	var options struct {
-		Priority          string   `json:"priority"`
-		Probe             bool     `json:"probe"`
-		EvaluateBeforeUse bool     `json:"evaluateBeforeUse"`
-		Names             []string `json:"names"`
+		IncludeExitCountries, ExcludeExitCountries exitCountries
+		Priority                                   string   `json:"priority"`
+		Probe                                      bool     `json:"probe"`
+		EvaluateBeforeUse                          bool     `json:"evaluateBeforeUse"`
+		Names                                      []string `json:"names"`
 	}
 	if smartSettings != "" {
 		d := json.NewDecoder(strings.NewReader(smartSettings))
@@ -182,6 +183,7 @@ func prepare(config, mode, smartSettings string) (string, *pool, error) {
 				return "", nil, badPlan
 			}
 		}
+		plan.IncludeExitCountries, plan.ExcludeExitCountries = options.IncludeExitCountries, options.ExcludeExitCountries
 		plan.Priority = options.Priority
 		plan.EvaluateBeforeUse = options.EvaluateBeforeUse
 		if options.Probe {

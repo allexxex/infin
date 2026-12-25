@@ -153,7 +153,7 @@ func TestWebImportChains(t *testing.T) {
 		Settings         map[string]any
 		Final            string
 	}
-	if err := json.Unmarshal(data, &chains); err != nil || len(chains) != 3 {
+	if err := json.Unmarshal(data, &chains); err != nil || len(chains) != 6 {
 		t.Fatal("missing web import fixtures", err)
 	}
 	for i, chain := range chains {
@@ -172,13 +172,16 @@ func TestWebImportChains(t *testing.T) {
 		if json.Unmarshal([]byte(run), &generated) != nil || strings.Contains(run, "JP-01") {
 			t.Fatalf("import %d has invalid output or leaked a node label", i)
 		}
+		if (p.exits != nil) != (i >= 3) {
+			t.Fatalf("unexpected exit state for import %d", i)
+		}
 		linked := 0
 		for _, item := range arr(generated["outbounds"]) {
 			if asMap(item)["detour"] != nil {
 				linked++
 			}
 		}
-		if linked < []int{1, 2, 1}[i] {
+		if linked < []int{1, 2, 1, 2, 2, 1}[i] {
 			t.Fatalf("import %d lost a chain hop", i)
 		}
 		checkAppleConfig(t, run)

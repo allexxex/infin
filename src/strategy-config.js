@@ -384,8 +384,8 @@ function attachSmartProbes(entries,m,tags){
  for(const plan of entries){
   if(plan.type!=='smart')continue
   const selected=Object.create(null)
-  for(const tag of plan.outbounds){
-   const v=options.get(origins.get(tag)||tag)
+  for(const [index,tag] of plan.outbounds.entries()){
+   const v=options.get(plan.exitSources?.[index]||origins.get(tag)||tag)
    if(v)selected[tag]=v
   }
   if(Object.keys(selected).length)plan.smartProbe={...general,nodes:selected}

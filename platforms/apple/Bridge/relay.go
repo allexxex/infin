@@ -43,6 +43,9 @@ func chooseListener(cfg map[string]any, open func(int) (net.Listener, error)) (n
 }
 
 type pool struct {
+	lookupMu     sync.Mutex // Apple publishes the DNS router after the extension has started.
+	lookupExit   exitLookup
+	exits        *exitBook
 	linkSample   func(string, time.Time, string)
 	quicAliases  map[string]string
 	chains       map[string]*chainPath
@@ -92,6 +95,10 @@ func newPool() *pool {
 func asMap(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func arr(v any) []any            { a, _ := v.([]any); return a }
 func (p *pool) configure(m map[string]any, plans []groupPlan) error {
+	guards, err := p.bindExits(m, plans)
+	if err != nil {
+		return err
+	}
 	if err := p.expandChains(m, plans); err != nil {
 		return err
 	}
@@ -170,7 +177,7 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 		if !pl.validTestParams() || (pl.Priority != "" && pl.Type != "smart") || !ok || len(pl.Outbounds) == 0 || len(pl.Outbounds) > 1024 || pl.Tolerance < 0 || pl.Tolerance > 10000 || pl.Interval < 0 || pl.Interval > 86400 {
 			return badPlan
 		}
-		if pl.Type != "smart" && pl.Type != "urltest" && pl.Type != "fallback" && pl.Type != "load-balance" {
+		if pl.Type != "chain" && pl.Type != "smart" && pl.Type != "urltest" && pl.Type != "fallback" && pl.Type != "load-balance" {
 			return badPlan
 		}
 		for _, n := range pl.Outbounds {
@@ -184,6 +191,7 @@ func (p *pool) configure(m map[string]any, plans []groupPlan) error {
 		}
 		delete(selectors, pl.Tag)
 		e := newEngine(pl)
+		e.exit = guards[pl.Tag]
 		if pl.Type == "smart" {
 			// A UDP ASSOCIATE to the local ingress may succeed before the
 			// selected proxy even sees a packet. Filter by the original
@@ -404,7 +412,20 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	if e.plan.Type == "chain" || e.plan.NoAlert {
 		feedback = nil
 	}
-	if !p.beforeUse(e) {
+	var destination *exitDestination
+	want := exitBoth
+	if e.exit != nil {
+		p.lookupMu.Lock()
+		lookup := p.lookupExit
+		p.lookupMu.Unlock()
+		destination = makeExitDestination(host, dst, lookup)
+		if destination == nil {
+			c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
+			return
+		}
+		want = destination.want
+	}
+	if !p.beforeUseFor(e, want) {
 		if feedback != nil && p.ctx.Err() == nil {
 			feedback(e.siteKey(host), started, "gate")
 		}
@@ -413,9 +434,12 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	}
 	site := e.siteKey(host)
 	started = time.Now()
-	winner, ok := chooseConnectionFlow(p.ctx, e, site, flow, func(ctx context.Context, node string) (net.Conn, error) {
+	winner, ok := chooseConnectionFlow(p.ctx, e, site, flow, want, func(ctx context.Context, node string, proof exitProof) (net.Conn, exitProof, error) {
+		if e.exit != nil {
+			return destination.dial(ctx, p, e.exit, node, proof)
+		}
 		conn, _, err := p.dial(ctx, node, 1, dst)
-		return conn, err
+		return conn, proof, err
 	})
 	if !ok {
 		if feedback != nil && p.ctx.Err() == nil {
@@ -426,6 +450,9 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	}
 	upstream, node := winner.conn, winner.node
 	defer upstream.Close()
+	if c, ok := upstream.(*exitConn); ok && !c.g.valid(c.name, c.proof) {
+		return
+	}
 	end := context.AfterFunc(p.ctx, func() { upstream.Close() })
 	defer end()
 	if _, err = c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0}); err != nil {
