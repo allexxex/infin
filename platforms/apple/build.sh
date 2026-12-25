@@ -5,8 +5,9 @@ selection=all
 schemes=(Infin InfinTV)
 case "${1:-all}" in
   ios) selection=ios; schemes=(Infin) ;;
+  devices) selection=devices ;;
   generate|all) ;;
-  *) echo '用法：bash build.sh [ios|all|generate]' >&2; exit 2 ;;
+  *) echo '用法：bash build.sh [ios|devices|all|generate]' >&2; exit 2 ;;
 esac
 if [[ ! -f .build/framework-platform || "$(cat .build/framework-platform)" != "$selection" ]]; then
   bash build-engine.sh "$selection"

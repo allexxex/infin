@@ -44,7 +44,7 @@ async function test(browser){
   case '/api/desktop/state':
    if(data)record=data.record
    return reply({ok:true,record,appliedPid:stat.pid})
-  case '/api/desktop/app-update':return reply({ok:true,phase:'idle',current:'0.3.16',automatic:false})
+  case '/api/desktop/app-update':return reply({ok:true,phase:'idle',current:'0.3.18',automatic:false})
   case '/api/desktop/tun-service':return reply({ok:true,installed:true,elevated:false,ready:true})
   case '/api/desktop/apply':
    actions.push(data.allowTun?'tun':'system'); record=data.record

@@ -1,8 +1,12 @@
-# infin 0.3.16 macOS 通用版
+# infin 0.3.18 macOS 通用版
 
 ## 直接使用
 
-下载 [macOS 通用版 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-macos-universal.zip)，在终端运行 `shasum -a 256 infin-0.3.16-macos-universal.zip`，核对发布页清单。解压后将 `infin.app` 移入「应用程序」。支持 macOS 13 及以上的 Apple 芯片和 Intel 设备，无需自行编译。应用使用临时签名，未经 Apple 公证。若系统阻止启动，请核对来源，也可使用下面的本地套件。
+下载 [macOS 通用版 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-macos-universal.zip)，在终端运行 `shasum -a 256 infin-0.3.18-macos-universal.zip`，核对发布页清单。解压后将 `infin.app` 移入「应用程序」。支持 macOS 13 及以上的 Apple 芯片和 Intel 设备，无需自行编译。应用使用临时签名，未经 Apple 公证。若系统阻止启动，请核对来源，也可使用下面的本地套件。
+
+0.3.18 支持从「∞ → 检查 infin 应用更新」校验并替换应用，更新后自动重启。应用须放在可写目录，首次确认系统权限时请核对应用名。旧应用保留在同级隐藏目录 `.infin-update-*`。如果有未保存的编辑，请保存后重试。TUN 服务可能需要单独修复。
+
+以下适用于已发布的 v0.3.16 及更早版本。
 
 升级前请先导出加密备份。v0.3.14 之前的版本请手动升级。v0.3.14 起默认在启动时每天检查一次 GitHub 正式版。「∞ → 检查 infin 应用更新」可手动检查。确认下载后，程序会校验大小和 SHA-256，在 Finder 中显示 ZIP。退出旧版，解压并替换应用即可。使用 TUN 时请再修复一次本机服务。
 
@@ -12,7 +16,7 @@
 
 ### 本地编译
 
-1. 先核对来源和摘要。将压缩包与配套的 `SHA256SUMS.txt` 放到同一目录，在终端进入该目录执行 `shasum -a 256 infin-0.3.16-macos-local.tar.gz`，确认同名压缩包通过校验。
+1. 先核对来源和摘要。将压缩包与配套的 `SHA256SUMS.txt` 放到同一目录，在终端进入该目录执行 `shasum -a 256 infin-0.3.18-macos-local.tar.gz`，确认同名压缩包通过校验。
 2. 解压到自己的可写目录。打开解压后的目录，若 Mac 还没有 Apple 命令行开发工具，请先按 Apple 的方式安装。
 3. 双击 `Build.command`。也可在终端进入套件目录，运行 `sh build.sh --check` 做构建前检查，再运行 `sh build.sh --launch` 构建并打开。若系统阻止运行，请先核对来源与系统提示。
 4. 在「订阅」添加来源，到「策略组」选择线路。仅供指定应用使用时，在「设置 → 网络设置」选择「仅运行本机端口」。如需让应用接管系统流量，可在概览单独开启系统代理或 TUN。

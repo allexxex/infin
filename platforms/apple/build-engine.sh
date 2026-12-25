@@ -7,8 +7,9 @@ xcrun --sdk iphoneos --show-sdk-path >/dev/null
 selection=${1:-all}
 case "$selection" in
   ios) targets=ios/arm64 ;;
+  devices) targets=ios/arm64,tvos/arm64; xcrun --sdk appletvos --show-sdk-path >/dev/null ;;
   all) targets=ios,tvos; xcrun --sdk appletvos --show-sdk-path >/dev/null ;;
-  *) echo '用法：bash build-engine.sh [ios|all]' >&2; exit 2 ;;
+  *) echo '用法：bash build-engine.sh [ios|devices|all]' >&2; exit 2 ;;
 esac
 mkdir -p "$ROOT/.build/bin" "$ROOT/Frameworks"
 export GOBIN="$ROOT/.build/bin"
@@ -52,11 +53,11 @@ node "$ROOT"/Bridge/apple-network.cjs "$PWD"
 (
   cd "$ROOT/Bridge/Tools"
   go install -mod=readonly -trimpath github.com/sagernet/gomobile/cmd/gobind
-  if [[ "$selection" == ios ]]; then
+  if [[ "$selection" == ios || "$selection" == devices ]]; then
     # v0.1.13 probes every SDK before reading -target. Limit the probe in
     # a disposable copy of the pinned tool, keeping the Go cache immutable.
     tool=$(go list -mod=readonly -m -f '{{.Dir}}' github.com/sagernet/gomobile)
-    node "$ROOT/Bridge/ios-tool.cjs" "$tool" "$work/gomobile"
+    node "$ROOT/Bridge/ios-tool.cjs" "$tool" "$work/gomobile" "$selection"
     cp go.mod "$work/tools.mod"
     cp go.sum "$work/tools.sum"
     go mod edit -modfile="$work/tools.mod" -replace="github.com/sagernet/gomobile=$work/gomobile"

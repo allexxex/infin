@@ -1,4 +1,4 @@
-// Restrict SDK discovery in the isolated iPhone build of gomobile v0.1.13.
+// Restrict SDK discovery in the isolated device build of gomobile v0.1.13.
 // Leave target parsing, tool dependencies and the shared module cache alone.
 'use strict'
 const fs=require('node:fs'), path=require('node:path')
@@ -23,4 +23,5 @@ function writableDirectory(dir){
 writableDirectory(destination)
 const target=path.join(destination,name)
 fs.chmodSync(target,0o644)
-fs.writeFileSync(target,text.replace(loop,'for _, platform := range []string{"ios"} {'))
+const platforms=process.argv[4]==='devices'?'{"ios","tvos"}':'{"ios"}'
+fs.writeFileSync(target,text.replace(loop,'for _, platform := range []string'+platforms+' {'))

@@ -27,6 +27,7 @@ public final class MainActivity extends Activity {
     private WebView page;
     private ValueCallback<Uri[]> chooser;
     private byte[] file;
+    private AndroidUpdates updates;
     private volatile boolean closed;
     private java.lang.Process backend;
     private BufferedWriter writer;
@@ -89,6 +90,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        updates=new AndroidUpdates(this);
         if(state==null)offerShare(getIntent());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         boolean tv = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
@@ -183,8 +185,8 @@ public final class MainActivity extends Activity {
         });
     }
     @Override public void onBackPressed(){navigateBack();}
-    @Override protected void onPause(){if(page!=null)page.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(page!=null){page.onResume();page.evaluateJavascript("if(typeof infinResume==='function')infinResume()",null);}}
+    @Override protected void onPause(){updates.pause();if(page!=null)page.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();updates.resume();if(page!=null){page.onResume();page.evaluateJavascript("if(typeof infinResume==='function')infinResume()",null);}}
     private void toast(String text) {
         runOnUiThread(()->{if(!closed)Toast.makeText(this,text,Toast.LENGTH_LONG).show();});
     }
@@ -493,6 +495,10 @@ public final class MainActivity extends Activity {
         }
     }
     private final class Bridge {
+        @JavascriptInterface public void appUpdate(){
+            runOnUiThread(()->{if(!closed)updates.show();});
+        }
+        @JavascriptInterface public String appUpdateLabel(){return updates.label();}
         @JavascriptInterface public boolean vpnIntroSeen(){
             return !closed && getSharedPreferences("vpn_ui",MODE_PRIVATE).getBoolean("introSeen",false);
         }
@@ -594,6 +600,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onDestroy(){
+        updates.close();
         closed=true;
         incoming.set(null);
         cancelTransfer("",true);

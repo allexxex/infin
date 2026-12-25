@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 @main
 struct InfinApp: App {
     @StateObject private var workspace = Workspace()
+    @StateObject private var releases = AppleReleases()
     @State private var pendingImport: WebImportRequest?
     @Environment(\.scenePhase) private var phase
 
@@ -16,6 +17,14 @@ struct InfinApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(workspace)
+                .environmentObject(releases)
+                .task(id: phase) {
+                    guard phase == .active else { return }
+                    while !Task.isCancelled {
+                        await releases.check(manual:false)
+                        do { try await Task.sleep(for:.seconds(3600)) } catch { return }
+                    }
+                }
                 .tint(Color(red: 0.08, green: 0.55, blue: 0.76))
                 .onOpenURL { link in
                     guard pendingImport == nil else { return }
@@ -199,6 +208,7 @@ struct Dashboard: View {
                     }.disabled(!store.canEdit)
                 }
             }
+            ApplicationUpdates()
             Section("存储与隐私") {
                 #if os(tvOS)
                 Text("Apple TV 的本地配置经设备密钥加密。系统可能清理缓存，请在其他设备留存原订阅。")

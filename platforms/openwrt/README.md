@@ -2,9 +2,15 @@
 
 适用于使用 opkg 的 OpenWrt 24.10。软件包提供 procd 服务、命令行、LuCI 管理页和按来源 IPv4 分流的 HTTP/SOCKS 代理。默认只监听路由器自身的 `127.0.0.1:2080`，安装后需要手动启动。
 
-## 0.3.16 实测出口筛选
+## 0.3.18 实测出口筛选
 
-请使用本次发布的 IPK、对应架构的 infin-router-core 和 infin-core 增强内核。从客户端导出运行方案。仅在策略含出口地区限制时，为内核 DNS 查询在本机回环地址分配随机控制端口和随机凭据。两种地址族独立核验，受限路径拒绝未验证的 UDP。详见[策略示例](../../docs/0.3.16.md)。
+请使用本次发布的 IPK、对应架构的 infin-router-core 和 infin-core 增强内核。从客户端导出运行方案。仅在策略含出口地区限制时，为内核 DNS 查询在本机回环地址分配随机控制端口和随机凭据。两种地址族独立核验，受限路径拒绝未验证的 UDP。详见[策略示例](../../docs/0.3.18.md)。
+
+## 0.3.18 应用更新
+
+LuCI 的「应用更新」在打开页面时按浏览器记录每天检查一次。需在路由器上安装 curl、ca-bundle，确保系统时钟准确、可访问 GitHub。先保存并应用设置，再确认「一键更新」。也可运行 `infin-router update-check` 和 `infin-router update-install`。升级前建议备份 /etc/config/infin 和 /etc/infin-router。
+
+程序校验 IPK 及清单，使用 opkg 升级。若已安装独立的 infin-router-core，还会核对并更新对应架构的程序。外部 sing-box 仍由用户维护。更新可能短暂停服，只在原服务正在运行时重启。升级后请刷新管理页。
 
 ## 安装
 
@@ -13,7 +19,7 @@
 3. 在路由器 SSH 终端执行以下命令。安装前建议备份现有配置。
 
 ```sh
-opkg install /tmp/infin-router_0.3.16-1_all.ipk
+opkg install /tmp/infin-router_0.3.18-1_all.ipk
 /etc/init.d/rpcd reload
 ```
 

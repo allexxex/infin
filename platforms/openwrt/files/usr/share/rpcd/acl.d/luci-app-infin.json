@@ -11,6 +11,7 @@
         ]
       },
       "file": {
+        "/usr/bin/infin-router update-check": ["exec"],
         "/usr/bin/infin-router status": [
           "exec"
         ]
@@ -33,6 +34,7 @@
         "/usr/bin/infin-router smart *": [
           "exec"
         ],
+        "/usr/bin/infin-router update-install": ["exec"],
         "/usr/bin/infin-router upload": [
           "exec"
         ],

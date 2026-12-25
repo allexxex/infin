@@ -3,6 +3,9 @@
 
 <p align="center">基于 sing-box 的代理客户端。用订阅管理节点，用策略文件配置分流，让 Smart 按站点和协议选择线路。</p>
 
+> [!WARNING]
+> **升级到 0.3.18，请先手动更新一次。** 保存配置并将加密备份导出到应用目录外，确认备份和密码可用。Android 0.3.17 官方包直接覆盖安装，**无需卸载**。Android 0.3.16 及更早的不同签名包，请先备份、再卸载旧版，安装后恢复备份。 [分平台升级步骤](docs/0.3.18.md)
+
 > [!IMPORTANT]
 > **用途声明与免责声明**
 >
@@ -11,32 +14,32 @@
 > 请遵守使用地适用的法律法规及相关网络服务条款，不得使用本项目从事违法活动。第三方节点和订阅不由本项目运营或担保。
 
 <p align="center">
-  <a href="https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-windows-x64-portable.zip"><strong>Windows 免安装 ZIP</strong></a>　·
-  <a href="https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-windows-x64.msi"><strong>Windows 安装版 MSI</strong></a>　·
-  <a href="https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-macos-universal.zip"><strong>macOS 通用版 ZIP</strong></a>　·
-  <a href="https://github.com/allexxex/infin/releases/tag/v0.3.16">发布说明</a>
+  <a href="https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-windows-x64-portable.zip"><strong>Windows 免安装 ZIP</strong></a>　·
+  <a href="https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-windows-x64.msi"><strong>Windows 安装版 MSI</strong></a>　·
+  <a href="https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-macos-universal.zip"><strong>macOS 通用版 ZIP</strong></a>　·
+  <a href="https://github.com/allexxex/infin/releases/tag/v0.3.18">发布说明</a>
 </p>
 
-> **桌面稳定版 v0.3.16** 支持 Windows x64 和 macOS 13+（Apple 芯片与 Intel）。[Windows 使用指南](docs/Windows.md) · [Mac 使用指南](platforms/desktop/macos/README.md)
+> **桌面稳定版 v0.3.18** 支持 Windows x64 和 macOS 13+（Apple 芯片与 Intel）。[Windows 使用指南](docs/Windows.md) · [Mac 使用指南](platforms/desktop/macos/README.md)
 >
-> **Android v0.3.17**　[下载与更新日志](https://github.com/allexxex/infin/releases/tag/android-v0.3.17) · [迁移步骤](docs/android-0.3.17.md) · [公开构建](https://github.com/allexxex/infin/actions/runs/51784723751)。首次启用固定签名，**请先导出加密备份并确认密码，再卸载旧版**。
+> **Android v0.3.18**　[通用 APK](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-arm64-v8a-preview.apk) · [其他架构与迁移](platforms/android/README.md)。沿用 0.3.17 的固定证书。
 
-> **Linux、OpenWrt v0.3.16**　[下载与安装](TUTORIAL-zh-CN.md#其他平台)。
+> **Linux、OpenWrt v0.3.18**　[下载与安装](TUTORIAL-zh-CN.md#其他平台)。
 >
-> **iOS / iPadOS 0.3.16 R1 预览版，未上真机验证。** 适用于 iOS 17 及以上。IPA 未签名，需要自行配置应用和 VPN 扩展签名。[预览下载](https://github.com/allexxex/infin/releases/tag/ios-v0.3.16-r1) · [预览说明](docs/ios-0.3.16-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml) · [Xcode 构建与签名](platforms/apple/README.md)
+> **iOS / iPadOS / tvOS 0.3.18 R1 预览版，未上真机验证。** 两个 IPA 均未签名，需自行签名应用和 VPN 扩展。[预览下载](https://github.com/allexxex/infin/releases/tag/ios-v0.3.18-r1) · [安装说明](docs/ios-0.3.18-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="预览/windows-light.png">
   <img src="预览/windows-dark.png" alt="infin Windows 概览。可直接开启系统代理或 TUN 模式，切换规则、全局和直连，查看流量与活跃连接。">
 </picture>
 
-**v0.3.16 更新**　Smart 和链式代理可按实测出口地区筛选。IPv4、IPv6 独立核验，仅使用通过的地址族。受限策略只放行 TCP。[更新说明](docs/0.3.16.md) · [网页导入教程](docs/WebImport.md)
+**v0.3.18 更新**　新增各平台应用更新入口。默认每日检查 GitHub，安装前需确认。Apple 移动端和电视端提供版本提醒和签名指引。[更新日志](docs/0.3.18.md) · [Smart 出口筛选](docs/0.3.16.md) · [网页导入教程](docs/WebImport.md)
 
 ## 第一次使用
 
 Mac 用户请解压通用 ZIP，将 `infin.app` 移入「应用程序」。应用使用临时签名，未经 Apple 公证。
 
-Windows 版支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。两个包都含增强内核和可选的 TUN 服务，均未签名。下载后请核对 [SHA-256 清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt)。
+Windows 版支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。两个包都含增强内核和可选的 TUN 服务，均未签名。下载后请核对 [SHA-256 清单](https://github.com/allexxex/infin/releases/download/v0.3.18/SHA256SUMS.txt)。
 
 1. **打开客户端。** Mac 从「应用程序」启动。Windows 免安装版完整解压后双击 `infin.exe`，安装版运行 MSI 后从开始菜单打开。任选一种即可。
 2. **添加订阅。** 在「订阅」粘贴 HTTPS 地址、导入文件或手动输入。支持 Clash 和 Shadowrocket 等常见格式，只提取支持的节点，保留本机策略、路由规则和 DNS。
@@ -66,7 +69,7 @@ Windows 版支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime�
 
 ## 策略文件怎么写
 
-先添加订阅，再到「策略组 → 策略配置 → 新建配置」，粘贴下方内容，点「检查」后「保存并启用」。也可以直接[下载入门配置](https://raw.githubusercontent.com/allexxex/infin/v0.3.16/docs/policy.conf)后用「文件导入」。
+先添加订阅，再到「策略组 → 策略配置 → 新建配置」，粘贴下方内容，点「检查」后「保存并启用」。也可以直接[下载入门配置](https://raw.githubusercontent.com/allexxex/infin/v0.3.18/docs/policy.conf)后用「文件导入」。
 
 ```ini
 [Proxy Group]
@@ -86,9 +89,11 @@ FINAL,Smart
 
 ## 更新与迁移
 
+[各平台应用更新指南](docs/AppUpdates.md)列出了各平台更新入口和安装条件。应用更新只在确认后安装。升级前请保存编辑，并在应用目录外保留一份加密备份。
+
 - **Windows 从 v0.3.5 或更早版本升级**　先在「设置 → 安全与备份」导出加密备份，再按原安装方式手动升级一次。若提示「infin 已在运行」，等可以断开连接时从旧版托盘选择「停止并退出」，再点「重试」。
 - **Windows 从 v0.3.6 起**　「设置 → 应用更新」默认每天检查 GitHub 稳定版。选择「一键更新」并确认后才会下载。重启会断开当前连接，已保存的配置、订阅和策略会保留。[查看更新和备份说明](docs/Windows.md#更新与迁移)
-- **Mac**　v0.3.14 起支持检查更新，更早版本请先手动安装。启动时默认每天检查一次 GitHub 正式版，也可点「∞ → 检查 infin 应用更新」。确认后下载并校验通用 ZIP，退出旧应用后手动解压替换。
+- **Mac**　先手动换成 0.3.18 通用版。此后在「∞ → 检查 infin 应用更新」确认下载、替换和重启。需要可写的应用目录。
 - **换电脑或 Windows 账户**　用「安全与备份」导出并恢复加密备份。免安装版的配置也保存在用户账户下，只复制程序目录无法迁移订阅。
 
 请勿在公开 Issue 中附上订阅链接、二维码、令牌或含明文凭据的运行方案。
@@ -98,7 +103,7 @@ FINAL,Smart
 - [其他平台安装教程](TUTORIAL-zh-CN.md) · [独立控制台](控制台使用.md) · [Linux CLI](cli/README.md) · [OpenWrt](platforms/openwrt/README.md)
 - [Smart 代理链与测速（v0.2.4）](docs/Smart-0.2.4.md) · [跨网互联](docs/跨网互联.md) · [HTTPS 调试](docs/HTTPS调试.md)
 - [下载与 SHA-256](下载与验收.html) · [多平台公开构建](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) · [构建说明](BUILD-zh-CN.md) · [验收范围](ACCEPTANCE-zh-CN.md)
-- [infin 源码](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-source.zip) · [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.16/sing-box-1.14.9-source.tar.gz)
+- [infin 源码](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-source.zip) · [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.18/sing-box-1.14.9-source.tar.gz)
 
 ## 许可
 

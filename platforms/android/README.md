@@ -1,6 +1,6 @@
-# infin Android 0.3.17
+# infin Android 0.3.18
 
-[下载 APK](https://github.com/allexxex/infin/releases/tag/android-v0.3.17) · [校验清单](https://github.com/allexxex/infin/releases/download/android-v0.3.17/SHA256SUMS.txt) · [公开构建](https://github.com/allexxex/infin/actions/runs/51784723751)
+[下载 APK](https://github.com/allexxex/infin/releases/tag/v0.3.18) · [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.18/SHA256SUMS.txt) · [公开构建](https://github.com/allexxex/infin/actions/workflows/windows-release.yml)
 
 **升级前先导出加密备份并确认密码。** 已发布的 v0.3.16 公开包使用一次性签名。本机 R4、R5 使用另一张预览证书。从 Android v0.3.17 起，四个公开 APK 共用固定发布签名。[升级步骤与更新日志](../../docs/android-0.3.17.md)
 
@@ -11,6 +11,12 @@
 进入「策略组」为 Smart 或代理链设置出口地区。通过 ipify 分别核验 IPv4、IPv6，地区在本地判断。只使用通过的地址族，受限策略不放行 UDP。详见[更新日志和示例](../../docs/0.3.16.md)。
 
 同一套应用适配 Android 手机、平板和 Android TV，最低 Android 10。请更新 Android System WebView 后再试用。TV 设备还需要支持 WebView。应用未上架应用商店。
+
+## 0.3.18 应用更新
+
+**请先手动更新一次。** 0.3.17 官方包可以直接覆盖安装 0.3.18，保留已保存的数据。更早的不同签名版本仍须按上文迁移。今后可在「概览 → 应用更新」检查新版。
+
+「概览 → 应用更新」可每天检查 GitHub 或手动检查。按当前运行架构选择 APK，核对摘要、应用 ID、版本代码及发布证书。选择「下载并更新」后，根据系统提示允许 infin 安装应用，并在系统安装器确认。更新前务必保存临时会话。证书不同会终止安装，不会自动卸载或清理数据。
 
 ## 0.3.14 R5 自动解锁与 VPN 授权
 

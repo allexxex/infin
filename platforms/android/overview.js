@@ -45,6 +45,7 @@ function androidOverview(){
   '<div id="am-pending" class="w-dirty" hidden><span></span>'+mini('android-reconnect','应用并重连','refresh-cw')+'</div>'+
   '<div id="am-issue" role="status" hidden></div>'+
   '<div id="am-stats" class="am-stats"></div>'+prefs+tools+
+  (NativeInfin.appUpdate?'<button class="am-link am-vault" data-act="android-update">'+i('refresh-cw',17)+'应用更新<span id="am-update">'+esc(NativeInfin.appUpdateLabel())+'</span>'+i('chevron-right',15)+'</button>':'')+
   '<button class="am-link am-vault" data-act="android-tab:10">'+i('lock-keyhole',17)+'安全与备份<span>'+(androidAuto?'自动解锁已开启':lockKey?'已加密保存':locked?'待解锁':'临时会话 · 启用保存')+'</span>'+i('chevron-right',15)+'</button></div>'
 }
 function androidSession(vpn){
@@ -93,6 +94,9 @@ function androidMetrics(vpn){
   '<button data-act="android-tab:4"><small>活跃连接 '+i('chevron-right',13)+'</small><strong>'+(live?liveRows().length:unknown?'—':0)+'</strong></button>'+totals
 }
 function androidRefresh(){
+ const update=$('#am-update')
+ if(update)update.textContent=NativeInfin.appUpdateLabel()
+
  const vpn=NativeInfin.vpnState()
  const pending=$('#am-pending')
  const issue=$('#am-issue')

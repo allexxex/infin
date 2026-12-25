@@ -63,7 +63,7 @@ edit("stat.running?stat.enhanced?'仅更改兼容路由规则时", "withVPN==='r
 edit("case 'mode':", "case 'mode':if(j===model.mode)return")
 edit("'启动后，使用本机代理端口的应用会按当前配置分流。其他应用也能连接此端口。'", "withVPN?'其他应用的网络流量和 DNS 请求将按当前配置转发，系统可能断开其他 VPN。仅在 Android 要求时弹出授权。取消授权后本机代理仍会运行。':'启动后，使用本机代理端口的应用会按当前配置分流。其他应用也能连接此端口。'")
 edit("return state+`<div class=\"w-actions\">${action}</div></div>`","return state+`<div class=\"w-actions\">${stat.running||vpn?mini('android-vpn',vpn===2?'断开 VPN':vpn===1?'VPN 切换中':'开启 VPN','shield',vpn?'danger':'primary'):''}${vpn?'':action}</div></div>` + note(vpn===2?'Android VPN 正在运行 · 其他应用经当前规则分流。':vpn===1?'正在切换 VPN 状态。':'启动内核后仅提供本机代理。需要转发其他应用的流量时，可再授权 Android VPN。')")
-edit("case 'import':","case 'android-tab':return dispatch('goto:'+j)\n case 'android-vpn':return androidConnect()\n case 'android-reconnect':if(!busy&&dirty&&stat.running&&!studioLocked()&&NativeInfin.vpnState()===2)return apply('start','reconnect');break\n case 'android-disconnect':return androidRequestVPN(false)\n case 'import':")
+edit("case 'import':","case 'android-update':return NativeInfin.appUpdate()\n case 'android-tab':return dispatch('goto:'+j)\n case 'android-vpn':return androidConnect()\n case 'android-reconnect':if(!busy&&dirty&&stat.running&&!studioLocked()&&NativeInfin.vpnState()===2)return apply('start','reconnect');break\n case 'android-disconnect':return androidRequestVPN(false)\n case 'import':")
 edit("mini('android-vpn',vpn===2?", "mini(vpn===2?'android-disconnect':'android-vpn',vpn===2?")
 edit('if(token){setInterval(poll,2000);setInterval(schedule,15000)}',"if(token){setInterval(poll,2000);setInterval(schedule,15000)}\n"+local('receive.js'))
 edit('if(checking||!token||busy||','if(document.hidden||checking||!token||busy||')

@@ -1,6 +1,6 @@
-# 构建 infin v0.3.16
+# 构建 infin v0.3.18
 
-只想安装或升级，请直接看 [各平台安装说明](TUTORIAL-zh-CN.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.16 公开构建记录](https://github.com/allexxex/infin/actions/runs/51726554432) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.16)。
+只想安装或升级，请直接看 [各平台安装说明](TUTORIAL-zh-CN.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.18 公开构建记录](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.18)。
 
 ## macOS 通用版
 
@@ -17,11 +17,11 @@
 
 ## 从 Git 仓库构建 Windows 发布文件
 
-在 PowerShell 7 中执行。已有干净的 v0.3.16 工作树时，直接从仓库根目录执行最后三行。脚本通过 `git archive HEAD` 导出源码，并检查重建后受版本控制的文件是否有变化。每次使用新的工作目录。
+在 PowerShell 7 中执行。已有干净的 v0.3.18 工作树时，直接从仓库根目录执行最后三行。脚本通过 `git archive HEAD` 导出源码，并检查重建后受版本控制的文件是否有变化。每次使用新的工作目录。
 
 ```powershell
-git clone --branch v0.3.16 --depth 1 https://github.com/allexxex/infin.git infin-v0.3.16
-Set-Location -LiteralPath ./infin-v0.3.16
+git clone --branch v0.3.18 --depth 1 https://github.com/allexxex/infin.git infin-v0.3.18
+Set-Location -LiteralPath ./infin-v0.3.18
 $work = Join-Path $HOME ("infin-build-" + [guid]::NewGuid().ToString("N"))
 pwsh -NoProfile -File ./.github/build-windows.ps1 -WorkDir $work
 if ($LASTEXITCODE -eq 0) { Get-ChildItem -LiteralPath "$work/dist" }
@@ -31,7 +31,7 @@ if ($LASTEXITCODE -eq 0) { Get-ChildItem -LiteralPath "$work/dist" }
 
 ## 从源码 ZIP 构建免安装版
 
-1. 下载 [infin 源码 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-source.zip) 和 [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.16/sing-box-1.14.9-source.tar.gz)，按 [SHA256SUMS.txt](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt) 核对。只解压 ZIP，把 `sing-box-1.14.9-source.tar.gz` 放在源码根目录的上一级。
+1. 下载 [infin 源码 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-source.zip) 和 [sing-box 上游归档](https://github.com/allexxex/infin/releases/download/v0.3.18/sing-box-1.14.9-source.tar.gz)，按 [SHA256SUMS.txt](https://github.com/allexxex/infin/releases/download/v0.3.18/SHA256SUMS.txt) 核对。只解压 ZIP，把 `sing-box-1.14.9-source.tar.gz` 放在源码根目录的上一级。
 2. 解压 [LLVM-MinGW 20261202 UCRT x64](https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-x86_64.zip)，把其中的 `bin` 目录加入 `PATH`。
 3. 在含 `rebuild-windows.ps1` 的目录打开 PowerShell 7，运行以下命令。此流程无需 Git 仓库或 WiX。
 
@@ -68,9 +68,9 @@ go -C host vet ./...
 
 Android 以 AndroidManifest.xml 的 versionName 为准，构建时同步到 Android 宿主副本。versionCode 按「主版本 × 10000 + 次版本 × 100 + 修订号」递增，次版本和修订号各小于 100。手动运行 Android signing 默认仅验证签名。单独发布时，准备 `docs/android-<版本>.md` 并勾选 `android_draft`，核对草稿后用 `android-v<版本>` 标签发布，保留桌面版 Latest。多平台合并发布时再与 host/versions.go 对齐，由 Multi-platform release 调用。
 
-## iOS 与 iPadOS
+## iOS、iPadOS 和 tvOS
 
-[预览版工作流](.github/workflows/ios-preview.yml)独立编译、检查 iPhone 与 iPad 的应用和 Packet Tunnel 两个 ARM64 可执行文件。IPA 未签名，未上真机验证。自行签名和 Apple TV 源码构建见 [Apple 指南](platforms/apple/README.md)。
+[预览版工作流](.github/workflows/ios-preview.yml) 使用 `bash platforms/apple/build.sh devices` 构建 iOS 和 tvOS 两个 ARM64 设备目标，分别核对应用、扩展及安装包。IPA 未签名，未上真机验证。自行签名见 [Apple 指南](platforms/apple/README.md)。
 
 ## 公开构建与发布
 

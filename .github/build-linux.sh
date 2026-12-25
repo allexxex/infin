@@ -5,7 +5,7 @@ dist="$RUNNER_TEMP/infin-linux-dist"
 mkdir "$dist"
 node --test platforms/desktop/linux/desktop.test.cjs
 python3 platforms/desktop/linux/test_desktop.py
-go -C host test -mod=readonly -count=1 -run '^TestExit' .
+go -C host test -mod=readonly -count=1 -run '^Test(Exit|Platform|UpdateUnpack|AppRelease|CombinedDesktopUpdate)' .
 curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 \
   'https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v1.14.9' -o "$RUNNER_TEMP/source.tar.gz"
 (cd "$RUNNER_TEMP"

@@ -43,6 +43,7 @@ try{
  New-Item -ItemType Directory -Path 'res/drawable-nodpi','dex','classes' -Force |Out-Null
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot AndroidManifest.xml) -Destination AndroidManifest.xml -Force
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot PhysicalLinks.java) -Destination PhysicalLinks.java -Force
+ Copy-Item -LiteralPath (Join-Path $PSScriptRoot UpdateProvider.java) -Destination UpdateProvider.java -Force
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot MainActivity.java) -Destination MainActivity.java -Force
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot WorkspaceUnlock.java) -Destination WorkspaceUnlock.java -Force
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot TunnelService.java) -Destination TunnelService.java -Force
@@ -64,7 +65,7 @@ try{
  } finally {$font.Dispose();$icon.Dispose();$graphics.Dispose();$bmp.Dispose()}
  Invoke-BuildTool "$bt/aapt2.exe" @('compile','--dir','res','-o','resources.zip')
  Invoke-BuildTool "$bt/aapt2.exe" @('link','-I',$platform,'--manifest','AndroidManifest.xml','-A','assets','-o','base.apk','resources.zip')
- Invoke-BuildTool "$java/javac.exe" @('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',$platform,'-classpath',"$bt/core-lambda-stubs.jar;hev/classes.jar",'-d','classes','MainActivity.java','TunnelService.java','PhysicalLinks.java','WorkspaceUnlock.java')
+ Invoke-BuildTool "$java/javac.exe" @('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',$platform,'-classpath',"$bt/core-lambda-stubs.jar;hev/classes.jar",'-d','classes','MainActivity.java','UpdateProvider.java','TunnelService.java','PhysicalLinks.java','WorkspaceUnlock.java')
  Invoke-BuildTool "$java/jar.exe" @('--create','--file','classes.jar','-C','classes','.')
  Invoke-BuildTool "$java/java.exe" @('-cp',"$bt/lib/d8.jar",'com.android.tools.r8.D8','--min-api','29','--lib',$platform,'--output','dex','classes.jar','hev/classes.jar')
  if(!$Unsigned){

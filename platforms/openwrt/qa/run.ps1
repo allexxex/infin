@@ -55,7 +55,7 @@ try {
     Copy-Item -LiteralPath "$wr/build.cjs","$wr/files" -Recurse -Destination $stage
     & node "$stage/build.cjs" --ipk-only
     Assert-OpenWrtExit 'OpenWrt package'
-    $IPKPath = "$out/stage/packages/openwrt/infin-router_0.3.16-1_all.ipk"
+    $IPKPath = "$out/stage/packages/openwrt/infin-router_0.3.18-1_all.ipk"
   }
   Copy-Item -LiteralPath $IPKPath -Destination "$out/router.ipk"
   if ($PreviousIPKPath) { Copy-Item -LiteralPath $PreviousIPKPath -Destination "$out/previous.ipk" }

@@ -17,6 +17,7 @@ async function run(){
    window.testApp={state:0,started:false,fail:false,requests:[],changes:[]}
    const m=window.testApp
    window.NativeInfin={
+    appUpdateLabel:()=> '新版 0.3.18', appUpdate(){m.checks=(m.checks||0)+1},
     hasShare:()=>!!m.share,takeShare(){const text=m.share;m.share=null;return text},
     vpnState:()=>m.state,vpnCounters:()=>m.counters||'',vpnPath:()=>m.path||'',
     vpnIntroSeen:()=>!!m.seen,
@@ -43,6 +44,9 @@ async function run(){
   const state=t=>q('.am-state').filter({hasText:t}).waitFor()
   const changes=()=>page.evaluate(()=>testApp.changes)
   await page.goto(url)
+  await q('[data-act="android-update"]').click()
+  assert.equal(await page.evaluate(()=>window.testApp.checks),1)
+  assert.equal(await q('#am-update').textContent(),'新版 0.3.18')
   await state('未连接')
   assert(await page.evaluate(()=>[document.documentElement,...document.querySelectorAll('button,[data-act]')].every(el=>getComputedStyle(el).webkitTapHighlightColor==='rgba(0, 0, 0, 0)')),'transparent touch overlay')
   await q('.am-tabs [data-act="android-tab:3"]').click()

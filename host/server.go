@@ -744,6 +744,9 @@ func runHost() error {
 		go desktopPipe(os.Stdin, os.Stdout, c, "http://"+s.host+"/?desktop=1#token="+s.token, stop)
 		fmt.Println("infin-ready")
 	} else {
+		if *profile == "" {
+			go checkTerminalUpdate()
+		}
 		fmt.Printf("infin · 本地控制台\n请在本机浏览器中打开，地址含授权令牌，请勿分享。\nhttp://%s/#token=%s\n按 Ctrl+C 退出并停止本程序启动的内核。\n", s.host, s.token)
 	}
 	done := make(chan error, 1)

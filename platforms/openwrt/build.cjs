@@ -31,7 +31,7 @@ if(require.main===module){
   }
   visit('')
   const native=`Package: infin-router
-Version: 0.3.16-1
+Version: 0.3.18-1
 Architecture: all
 Depends: ucode, ucode-mod-fs, ucode-mod-uci, jsonfilter
 Section: net
@@ -56,7 +56,7 @@ exit 0
 `,493]]
   const pack=rows=>zlib.gzipSync(tar(rows),{level:9})
   const ipk=pack([['./debian-binary','2.0\n'],['./control.tar.gz',pack(control)],['./data.tar.gz',pack(files)]])
-  const target='../../packages/openwrt/',file='infin-router_0.3.16-1_all.ipk'
+  const target='../../packages/openwrt/',file='infin-router_0.3.18-1_all.ipk'
   fs.mkdirSync(target,{recursive:true})
   fs.writeFileSync(target+file,ipk)
   const sums=[sha(ipk)+'  '+file]

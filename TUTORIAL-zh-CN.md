@@ -1,19 +1,22 @@
 # infin 安装与使用
 
+> [!WARNING]
+> **升级到 0.3.18，请先手动更新一次。** 保存配置并将加密备份导出到应用目录外，确认备份和密码可用。Android 0.3.17 官方包直接覆盖安装，**无需卸载**。Android 0.3.16 及更早的不同签名包，请先备份、再卸载旧版，安装后恢复备份。
+
 ## Windows x64
 
-v0.3.16 支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
+v0.3.18 支持 Windows 10 22H2 和 Windows 11 x64，需要 WebView2 Runtime。
 
 | 安装方式 | 操作 |
 | --- | --- |
-| [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-windows-x64-portable.zip) | 完整解压到新目录，双击 `infin.exe`，保留同目录的 `app` 和 `notices`。 |
-| [安装版 MSI](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-windows-x64.msi) | 运行 MSI，安装到当前用户，从开始菜单启动。 |
+| [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-windows-x64-portable.zip) | 完整解压到新目录，双击 `infin.exe`，保留同目录的 `app` 和 `notices`。 |
+| [安装版 MSI](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-windows-x64.msi) | 运行 MSI，安装到当前用户，从开始菜单启动。 |
 
-两个包均未签名，选择一个即可。在下载目录打开 PowerShell，运行与所选文件对应的命令，将结果与 [v0.3.16 校验清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt)中同名文件的摘要逐位核对。
+两个包均未签名，选择一个即可。在下载目录打开 PowerShell，运行与所选文件对应的命令，将结果与 [v0.3.18 校验清单](https://github.com/allexxex/infin/releases/download/v0.3.18/SHA256SUMS.txt)中同名文件的摘要逐位核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\infin-0.3.16-windows-x64-portable.zip
-Get-FileHash -Algorithm SHA256 .\infin-0.3.16-windows-x64.msi
+Get-FileHash -Algorithm SHA256 .\infin-0.3.18-windows-x64-portable.zip
+Get-FileHash -Algorithm SHA256 .\infin-0.3.18-windows-x64.msi
 ```
 
 **第一次使用**　在「订阅」添加节点并启用订阅，回到「概览」点亮「系统代理」或「TUN 模式」。浏览网页后，在「连接」确认出口。要更换规则，进入「策略组 → 策略配置」。[查看完整步骤和示例](docs/Windows.md)
@@ -22,27 +25,27 @@ Get-FileHash -Algorithm SHA256 .\infin-0.3.16-windows-x64.msi
 
 ## macOS 13+
 
-下载 [通用版 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-0.3.16-macos-universal.zip)，对照 [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt) 核对 SHA-256，解压后把 `infin.app` 移入「应用程序」。应用使用临时签名，未经 Apple 公证。v0.3.14 之前的版本需手动升级一次。v0.3.14 起支持从菜单栏「∞」检查更新、下载并校验。需要 TUN 时请安装或修复一次本机服务。详见 [Mac 使用指南](platforms/desktop/macos/README.md)。
+下载 [通用版 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-macos-universal.zip)，对照 [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.18/SHA256SUMS.txt) 核对 SHA-256，解压后把 `infin.app` 移入「应用程序」。应用使用临时签名，未经 Apple 公证。v0.3.14 之前的版本需手动升级一次。v0.3.14 起支持从菜单栏「∞」检查更新、下载并校验。需要 TUN 时请安装或修复一次本机服务。详见 [Mac 使用指南](platforms/desktop/macos/README.md)。
 
 ## 其他平台
 
-Android v0.3.17 首次启用固定签名。**先导出加密备份到应用外，确认备份和密码可用，再卸载旧版。** [迁移步骤](docs/android-0.3.17.md) · [Android 发布页](https://github.com/allexxex/infin/releases/tag/android-v0.3.17) · [Android 校验清单](https://github.com/allexxex/infin/releases/download/android-v0.3.17/SHA256SUMS.txt)
+Android 0.3.18 沿用 0.3.17 的固定证书。[旧签名迁移步骤](docs/android-0.3.17.md) · [应用更新指南](docs/AppUpdates.md)
 
-[0.3.16 发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.16) · [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.16/SHA256SUMS.txt) · [Smart 出口筛选示例及限制](docs/0.3.16.md)
+[0.3.18 发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.18) · [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.18/SHA256SUMS.txt) · [Smart 出口筛选示例及限制](docs/0.3.16.md)
 
 | 平台 | 下载与安装 |
 | --- | --- |
-| Android 10+ · v0.3.17 | [通用 APK](https://github.com/allexxex/infin/releases/download/android-v0.3.17/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/android-v0.3.17/infin-android-arm64-v8a-preview.apk) · [ARMv7](https://github.com/allexxex/infin/releases/download/android-v0.3.17/infin-android-armeabi-v7a-preview.apk) · [x86_64](https://github.com/allexxex/infin/releases/download/android-v0.3.17/infin-android-x86_64-preview.apk)。只装一个，安装后请恢复备份并开启加密保存。电视需有 WebView。首次启用 VPN 需系统授权。[手机、平板和电视指南](https://github.com/allexxex/infin/blob/android-v0.3.17/platforms/android/README.md) |
-| Linux 桌面 | [x64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-desktop-linux-amd64.tar.gz) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-desktop-linux-arm64.tar.gz) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.3.16/infin-desktop-linux-armv7.tar.gz)。解压后进入目录，先运行 `./infin --diagnose`，再运行 `./infin`。[Linux 桌面使用](docs/Linux桌面使用.md) |
+| Android 10+ · v0.3.18 | [通用 APK](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-arm64-v8a-preview.apk) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-armeabi-v7a-preview.apk) · [x86_64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-x86_64-preview.apk)。只装一个。若从不同签名的旧包迁移，安装后请恢复备份并开启加密保存。电视需有 WebView。首次启用 VPN 需系统授权。[手机、平板和电视指南](https://github.com/allexxex/infin/blob/v0.3.18/platforms/android/README.md) |
+| Linux 桌面 | [x64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-desktop-linux-amd64.tar.gz) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-desktop-linux-arm64.tar.gz) · [ARMv7](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-desktop-linux-armv7.tar.gz)。解压后进入目录，先运行 `./infin --diagnose`，再运行 `./infin`。[Linux 桌面使用](docs/Linux桌面使用.md) |
 | Linux 无桌面 | 下载同架构的 infin-console-linux 和 infin-core-1.14.9-linux，解压到同一目录。使用[控制台](host/README.md)运行导出的运行方案。 |
-| OpenWrt 24.10 | 选择 0.3.16-1 IPK、router-core 及同架构的增强内核。详见[安装说明](platforms/openwrt/README.md)。 |
-| iPhone、iPad、Apple TV | [iOS / iPadOS 预览说明](docs/ios-0.3.16-r1.md)。IPA 未签名，未上真机验证。Apple TV 仅同步源码。 |
+| OpenWrt 24.10 | 选择 0.3.18-1 IPK、router-core 及同架构的增强内核。详见[安装说明](platforms/openwrt/README.md)。 |
+| iPhone、iPad、Apple TV | [0.3.18 R1 预览包与签名说明](docs/ios-0.3.18-r1.md)。iOS 和 tvOS 的 IPA 均未签名，未上真机验证。 |
 
 下载后将本版校验清单和所选文件放在一起。Windows 可用 `Get-FileHash -Algorithm SHA256 .\文件名`，Linux 可用 `sha256sum -c --ignore-missing SHA256SUMS.txt`，macOS 可用 `shasum -a 256 文件名` 核对。
 
 ## 第一次连接
 
-v0.3.16 请先导入订阅，在「策略组」选择 Smart 或代理链。需要限制出口时，在组内设置允许或排除的地区，保存并应用。启动后等候检测，再查看各候选路径的 IPv4 和 IPv6 结果。详见[策略示例](docs/0.3.16.md)。无桌面设备请按上表进入对应指南。
+v0.3.18 请先导入订阅，在「策略组」选择 Smart 或代理链。需要限制出口时，在组内设置允许或排除的地区，保存并应用。启动后等候检测，再查看各候选路径的 IPv4 和 IPv6 结果。详见[策略示例](docs/0.3.16.md)。无桌面设备请按上表进入对应指南。
 
 ## v0.2.4 历史版工作台
 

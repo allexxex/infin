@@ -32,6 +32,7 @@ async function fixture(){
    async write(...args){writes.push(args)},
    async exec(path,args){
     actions.push(args)
+    if(args[0]==='update-check')return {code:0,stdout:'可更新到 v0.3.18，当前 v0.3.16'}
     const stdout=JSON.stringify({groups:['Smart'],group:0,generation:'0123456789abcdef',members:[{
      name:'node',index:0,probeURL:cloud,probeTimeoutMS:125
     }],decisions:[],total:1})
@@ -81,4 +82,17 @@ test('LuCI manual test uses the confirmed live member and never forwards a URL t
  v.allow(true)
  await v.click('测速')
  assert.deepEqual([...v.actions[1]],['smart','test','0','0','0','0123456789abcdef'])
+})
+
+test('LuCI only submits an update on explicit confirmation after a check',async()=>{
+ const v=await fixture()
+ await v.click('一键更新')
+ assert.equal(v.actions.length,0)
+ await v.click('检查更新')
+ await v.click('一键更新')
+ assert.equal(v.actions.length,1)
+ v.allow(true)
+ await v.click('一键更新')
+ assert.deepEqual(v.actions.map(a=>Array.from(a)),[['update-check'],['update-install']])
+ assert.equal(v.writes.length,0)
 })

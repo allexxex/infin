@@ -49,6 +49,7 @@ import WebKit
     private let prefs = UserDefaults.standard
     private weak var appUpdateItem: NSMenuItem?
     private var updatingApp = false
+    private var pendingReplacement: URL?
     private let fm = FileManager.default
 
     static func main() {
@@ -150,8 +151,15 @@ import WebKit
         do {
             var destination:URL?
             if download != nil {
-                let folder = try fm.url(for:.downloadsDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
-                    .appendingPathComponent("infin-" + UUID().uuidString, isDirectory:true)
+                let root = Bundle.main.bundleURL.deletingLastPathComponent()
+                guard fm.isWritableFile(atPath:root.path), !root.path.contains("/AppTranslocation/") else {
+                    updatingApp = false
+                    appUpdateItem?.isEnabled = true
+                    appUpdateItem?.title = "检查 infin 应用更新…"
+                    messageBox("请先将 infin 移至可写的应用程序目录，再更新。",cancel:false).runModal()
+                    return
+                }
+                let folder = root.appendingPathComponent(".infin-update-" + UUID().uuidString, isDirectory:true)
                 try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
                 destination = folder
                 p.currentDirectoryURL = folder
@@ -172,9 +180,10 @@ import WebKit
         updatingApp = false
         appUpdateItem?.isEnabled = true
         appUpdateItem?.title = "检查 infin 应用更新…"
-        guard !closing else { return }
+        guard !closing else { if let folder { try? fm.removeItem(at: folder) }; return }
         guard let version, version.isEmpty || version.range(of:"^[0-9]+[.][0-9]+[.][0-9]+$",options:.regularExpression) != nil else {
-            if !silent { messageBox("无法读取或校验 GitHub 正式版，请检查网络和下载目录权限后重试。",cancel:false).runModal() }
+            if let folder { try? fm.removeItem(at:folder) }
+            if !silent { messageBox("无法读取或校验 GitHub 正式版，请检查网络和应用目录权限后重试。",cancel:false).runModal() }
             return
         }
         prefs.set(Date().timeIntervalSince1970,forKey:"appCheckedAt")
@@ -183,16 +192,36 @@ import WebKit
             return
         }
         if let folder {
-            let file = folder.appendingPathComponent("infin-\(version)-macos-universal.zip")
-            NSWorkspace.shared.activateFileViewerSelecting([file])
-            messageBox("更新包校验通过。请在方便断开连接时退出 infin，解压后替换应用。使用 TUN 时，请从新应用修复本机服务。",cancel:false).runModal()
+            pendingReplacement = folder
+            NSApp.terminate(nil)
             return
         }
-        appUpdateItem?.title = "下载 infin \(version)…"
+        appUpdateItem?.title = "更新到 infin \(version)…"
         guard !silent else { return }
-        let alert = messageBox("发现 infin \(version)。从 GitHub 下载并校验 macOS 通用版？不会关闭当前连接或替换配置。",cancel:true)
-        alert.buttons.first?.title = "下载更新"
+        let alert = messageBox("更新到 infin \(version)？将从 GitHub 下载并校验安装包，完成后断开连接并重启，保留已保存的配置和订阅。使用 TUN 时可能需要修复本机服务。",cancel:true)
+        alert.buttons.first?.title = "一键更新"
         if alert.runModal() == .alertFirstButtonReturn { checkRelease(silent:false,download:version) }
+    }
+
+    // Invoked only after the existing unsaved-work guard and service shutdown.
+    // Both bundles are on the same filesystem, so a failed swap leaves the
+    // installed application untouched. Keep the previous bundle for rollback.
+    private func finishAppUpdate(_ folder:URL) {
+        let current = Bundle.main.bundleURL
+        let staged = folder.appendingPathComponent("infin.app")
+        guard renamex_np(current.path, staged.path, UInt32(RENAME_SWAP)) == 0 else {
+            NSWorkspace.shared.activateFileViewerSelecting([staged])
+            messageBox("系统未允许替换应用。旧版已保留，可在访达中手动安装已校验的新版。",cancel:false).runModal()
+            return
+        }
+        let launcher = Process()
+        launcher.executableURL = URL(fileURLWithPath:"/bin/sh")
+        launcher.arguments = ["-c", #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open -n "$2""#, "infin", String(ProcessInfo.processInfo.processIdentifier), current.path]
+        do { try launcher.run() }
+        catch {
+            _ = renamex_np(current.path, staged.path, UInt32(RENAME_SWAP))
+            NSWorkspace.shared.activateFileViewerSelecting([current])
+        }
     }
 
     // Keep a single view alive while the window is hidden so unsaved edits and
@@ -864,6 +893,15 @@ import WebKit
     private func finishExitReview(_ safe: Bool) {
         guard checkingExit else { return }
         exitReview += 1
+        if !safe, let folder = pendingReplacement {
+            pendingReplacement = nil
+            try? fm.removeItem(at:folder)
+            checkingExit = false
+            NSApp.reply(toApplicationShouldTerminate: false)
+            showWindow()
+            messageBox("暂未更新。请先完成编辑并保存配置，再重试。",cancel:false).runModal()
+            return
+        }
         if !safe {
             showWindow()
             let alert = NSAlert()
@@ -887,6 +925,7 @@ import WebKit
         discardPage()
         try? pipe?.fileHandleForWriting.close()
         for export in exports.values { try? fm.removeItem(at: export.folder) }
+        if let folder = pendingReplacement { finishAppUpdate(folder) }
     }
 }
 

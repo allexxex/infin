@@ -1,5 +1,5 @@
 name: iOS preview
-run-name: iOS 0.3.16 R1 · unsigned ARM64 · 未上真机验证
+run-name: iOS · iPadOS · tvOS 0.3.18 R1 · unsigned ARM64 · 未上真机验证
 on:
   workflow_dispatch:
     inputs:
@@ -33,46 +33,52 @@ jobs:
           set -euo pipefail
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk appletvos --show-sdk-version
           command -v xcodegen || brew install xcodegen
           mkdir dist
-          git archive --format=zip --prefix=apple/ -o dist/infin-apple-0.3.16-r1-source.zip HEAD:platforms/apple
+          git archive --format=zip --prefix=apple/ -o dist/infin-apple-0.3.18-r1-source.zip HEAD:platforms/apple
           cp platforms/apple/README.md dist/
-          unzip -tq dist/infin-apple-0.3.16-r1-source.zip
+          unzip -tq dist/infin-apple-0.3.18-r1-source.zip
       - name: Test offline import, traffic samples, policies and proxy bridge
         run: bash platforms/apple/test.sh
-      - name: Compile unsigned iPhone and iPad app with Packet Tunnel
+      - name: Compile unsigned iPhone, iPad and Apple TV apps with Packet Tunnel
         env:
           INFIN_CONFIGURATION: Release
-        run: bash platforms/apple/build.sh ios
-      - name: Check both ARM64 executables and assemble unsigned IPA
+        run: bash platforms/apple/build.sh devices
+      - name: Check four ARM64 executables and assemble unsigned IPAs
         working-directory: platforms/apple
         run: |
           set -euo pipefail
-          products=.build/DerivedData/Build/Products/Release-iphoneos
-          app="$products/Infin.app"
-          packet="$app/PlugIns/InfinPacket.appex"
-          for unit in "$app" "$packet"; do
-            binary=$(plutil -extract CFBundleExecutable raw "$unit/Info.plist")
-            xcrun lipo "$unit/$binary" -verify_arch arm64
-            test "$(plutil -extract CFBundleShortVersionString raw "$unit/Info.plist")" = "0.3.16"
-            test "$(plutil -extract CFBundleVersion raw "$unit/Info.plist")" = "11"
-            test ! -e "$unit/embedded.mobileprovision"
-          done
-          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-          test "$(plutil -extract CFBundleIdentifier raw "$packet/Info.plist")" = "$bundle.Packet"
-          test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$packet/Info.plist")" = "com.apple.networkextension.packet-tunnel"
-          mkdir -p "$RUNNER_TEMP/Payload"
-          ditto "$app" "$RUNNER_TEMP/Payload/Infin.app"
-          cd "$RUNNER_TEMP"
-          zip -qry "$GITHUB_WORKSPACE/dist/infin-ios-0.3.16-r1-unsigned.ipa" Payload
+          package() {
+            local platform=$1 sdk=$2 scheme=$3
+            local app="$PWD/.build/DerivedData/Build/Products/Release-$sdk/$scheme.app"
+            local packet="$app/PlugIns/${scheme}Packet.appex"
+            local folder="$RUNNER_TEMP/$platform"
+            local dest="$GITHUB_WORKSPACE/dist/infin-$platform-0.3.18-r1-unsigned.ipa"
+            for unit in "$app" "$packet"; do
+              binary=$(plutil -extract CFBundleExecutable raw "$unit/Info.plist")
+              xcrun lipo "$unit/$binary" -verify_arch arm64
+              test "$(plutil -extract CFBundleShortVersionString raw "$unit/Info.plist")" = "0.3.18"
+              test "$(plutil -extract CFBundleVersion raw "$unit/Info.plist")" = "12"
+              test ! -e "$unit/embedded.mobileprovision"
+            done
+            bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+            test "$(plutil -extract CFBundleIdentifier raw "$packet/Info.plist")" = "$bundle.Packet"
+            test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$packet/Info.plist")" = "com.apple.networkextension.packet-tunnel"
+            mkdir -p "$folder/Payload"
+            ditto "$app" "$folder/Payload/$scheme.app"
+            (cd "$folder" && zip -qry "$dest" Payload)
+            unzip -tq "$dest"
+          }
+          package ios iphoneos Infin
+          package tvos appletvos InfinTV
           cd "$GITHUB_WORKSPACE/dist"
-          unzip -tq infin-ios-0.3.16-r1-unsigned.ipa
           shasum -a 256 *.ipa *.zip README.md > SHA256SUMS.txt
           shasum -a 256 -c SHA256SUMS.txt
-          echo 'iOS / iPadOS 预览版未上真机验证。IPA 未签名，需自行签名应用和 VPN 扩展。' >> "$GITHUB_STEP_SUMMARY"
+          echo 'iOS / iPadOS / tvOS 预览版未上真机验证。IPA 未签名，需自行签名应用和 VPN 扩展。' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: infin-ios-0.3.16-r1
+          name: infin-ios-0.3.18-r1
           path: dist/
           if-no-files-found: error
           retention-days: 14
@@ -88,7 +94,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: infin-ios-0.3.16-r1
+          name: infin-ios-0.3.18-r1
           path: dist
       - name: Verify build and stage iOS prerelease
         env:
@@ -97,8 +103,8 @@ jobs:
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           (cd dist && sha256sum --strict --check SHA256SUMS.txt)
-          cp docs/ios-0.3.16-r1.md "$RUNNER_TEMP/notes.md"
+          cp docs/ios-0.3.18-r1.md "$RUNNER_TEMP/notes.md"
           printf '\n[本次公开构建日志](%s/%s/actions/runs/%s) · [对应源码](%s/%s/tree/%s/platforms/apple)\n' \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
-          gh release create ios-v0.3.16-r1 dist/* --draft --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title 'infin iOS / iPadOS 0.3.16 R1 · 未上真机验证' --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create ios-v0.3.18-r1 dist/* --draft --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title 'infin iOS / iPadOS / tvOS 0.3.18 R1 · 未上真机验证' --notes-file "$RUNNER_TEMP/notes.md"

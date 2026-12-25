@@ -146,5 +146,5 @@ jobs:
           printf '\n[公开构建日志](%s/%s/actions/runs/%s) · [对应源码](%s/%s/tree/%s)\n' \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" dist/* --draft --target "$GITHUB_SHA" \
-            --title "infin v$VERSION · Smart 出口地区筛选与独立双栈验证" \
+            --title "infin v$VERSION · 全平台应用更新 · 本次请先手动升级" \
             --notes-file "$RUNNER_TEMP/notes.md"

@@ -11,6 +11,8 @@ import time
 import subprocess
 import sys
 import tempfile
+import shutil
+import threading
 
 
 APP_ID = "app.infin.Desktop"
@@ -22,6 +24,8 @@ ICON = ROOT / "infin.svg"
 MENU = DATA / "applications" / (APP_ID + ".desktop")
 AUTOSTART = CONFIG / "autostart/infin-console.desktop"
 UPDATE = CONFIG / "infin/tray-auto-update"
+CHECKS_OFF = CONFIG / "infin/no-app-checks"
+CHECKED = CACHE / "infin/app-checked"
 ORIGIN = "http://127.0.0.1:18652/"
 WINDOW = re.compile(re.escape(ORIGIN) + r"\?desktop=1#token=[a-f0-9]{64}")
 BLOB = re.compile("blob:" + re.escape(ORIGIN) + r"[0-9a-fA-F-]{36}")
@@ -181,6 +185,32 @@ def diagnose():
     return 0 if ok else 1
 
 
+def exchange_install(root, stage, launch):
+    # Only an isolated portable tree can be replaced. State and subscriptions
+    # live under XDG, never in this directory. Don't hide unrelated user files.
+    if (root == Path.home() or root == root.parent or root.is_symlink()
+            or stage.is_symlink() or stage.parent.parent != root.parent
+            or not stage.parent.name.startswith(".infin-update-")
+            or not all(executable(base / n) for base in (root, stage)
+                       for n in ("infin", "infin-console", "infin-tray.py", "sing-box"))):
+        raise ValueError("Not an isolated infin desktop directory")
+    if any(p.is_symlink() or not (stage / p.relative_to(root)).exists()
+           for p in root.rglob("*")):
+        raise ValueError("Application folder contains additional files")
+    import ctypes
+    exchange = ctypes.CDLL(None, use_errno=True).renameat2
+    # AT_FDCWD / RENAME_EXCHANGE. If unsupported, keep the original in place.
+    def swap():
+        if exchange(-100, os.fsencode(root), -100, os.fsencode(stage), 2):
+            raise OSError(ctypes.get_errno(), "无法原子替换安装目录")
+    swap()
+    try:
+        launch(str(root / "infin"), [str(root / "infin")])
+    except Exception:
+        swap()
+        raise
+
+
 class Desktop:
     def __init__(self, silent):
         from gi.repository import Gio
@@ -198,6 +228,8 @@ class Desktop:
         self.startup_aborted = False
         self.after_load = None
         self.compatible = False
+        self.update_busy = False
+        self.replacement = None
 
     def open_files(self, app, files, count, _hint):
         if count != 1 or self.closing or self.confirming:
@@ -223,7 +255,17 @@ class Desktop:
         GLib.set_prgname(APP_ID)
         for sig in (signal.SIGTERM, signal.SIGINT):
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, self.quit)
-        return self.app.run([sys.argv[0]] + ([link] if link else []))
+        result = self.app.run([sys.argv[0]] + ([link] if link else []))
+        if self.replacement is not None and self.child and self.child.poll() is None:
+            self.dialog("本机服务仍在退出，暂未替换应用。请稍后重新检查。")
+            return 1
+        if self.replacement is not None:
+            try:
+                exchange_install(ROOT, self.replacement, os.execv)
+            except (AttributeError, OSError, ValueError):
+                self.dialog("无法替换应用。请检查应用目录是否可写、是否有额外文件，以及文件系统是否支持原子交换。旧版仍保留。")
+                return 1
+        return result
 
     def activate(self, app):
         # Gtk.Application forwards a second launch over the session bus.
@@ -291,6 +333,7 @@ class Desktop:
             self.tray.set_status(Indicator.IndicatorStatus.ACTIVE)
             self.tray.connect("connection-changed", self.tray_changed)
         self.launch()
+        GLib.timeout_add_seconds(20, self.scheduled_check)
         if self.silent and self.tray:
             GLib.timeout_add(1800, self.check_tray)
         else:
@@ -327,20 +370,20 @@ class Desktop:
             row.connect("activate", lambda _: action())
             menu.append(row)
 
-        def toggle(label, path, content):
+        def toggle(label, path, content, inverted=False):
             row = Gtk.CheckMenuItem(label=label)
-            row.set_active(path.exists())
+            row.set_active(path.exists() != inverted)
             self.toggles.setdefault(path, []).append(row)
 
             def changed(widget):
-                if widget.get_active() == path.exists():
+                if (widget.get_active() != inverted) == path.exists():
                     return
                 try:
-                    setting(path, content(), widget.get_active())
+                    setting(path, content(), widget.get_active() != inverted)
                 except (OSError, ValueError):
                     self.dialog("无法更改设置，请检查配置目录权限。")
                 for other in self.toggles[path]:
-                    other.set_active(path.exists())
+                    other.set_active(path.exists() != inverted)
 
             row.connect("toggled", changed)
             menu.append(row)
@@ -355,6 +398,8 @@ class Desktop:
         item("订阅", lambda: self.go(2))
         item("连接", lambda: self.go(4))
         item("路由规则", lambda: self.go(5))
+        item("检查 infin 应用更新…", self.check_app)
+        toggle("每日检查 infin 应用更新", CHECKS_OFF, lambda: "1", inverted=True)
         item("内核管理", lambda: self.go(11))
         item("安装或更新标准内核…", lambda: self.relaunch(UPDATE_CORE))
         item("本次使用随附内核…", lambda: self.relaunch(BUNDLED))
@@ -556,6 +601,76 @@ class Desktop:
         if not self.ready or self.stopping or not self.send("stop"):
             self.show()
             self.inform("本机服务尚未就绪，未执行停止操作。")
+
+    def scheduled_check(self):
+        if self.closing:
+            return False
+        if not CHECKS_OFF.exists():
+            try:
+                elapsed = time.time() - CHECKED.stat().st_mtime
+            except OSError:
+                elapsed = 86400
+            if not 0 <= elapsed < 86400:
+                self.check_app(silent=True)
+        GLib.timeout_add_seconds(3600, self.scheduled_check)
+        return False
+
+    def check_app(self, version=None, silent=False):
+        if self.closing or self.stopping or self.update_busy:
+            return
+        self.update_busy = True
+        if not silent:
+            self.show()
+            self.inform("正在下载并校验更新…" if version else "正在检查 GitHub 上的 Linux 版本…")
+
+        def worker():
+            folder = None
+            try:
+                cmd = [str(ROOT / "infin-console"), "--app-release"]
+                if version:
+                    folder = Path(tempfile.mkdtemp(dir=ROOT.parent, prefix=".infin-update-"))
+                    cmd.append(version)
+                value = subprocess.run(cmd, cwd=folder, stdin=subprocess.DEVNULL,
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       check=True, timeout=14460 if version else 50).stdout.decode().strip()
+                if value and not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", value):
+                    raise ValueError()
+                if version and value != version:
+                    raise ValueError()
+                setting(CHECKED, value, True)
+            except (OSError, subprocess.SubprocessError, ValueError):
+                value = None
+            GLib.idle_add(self.update_result, value, folder, silent)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def update_result(self, version, folder, silent):
+        self.update_busy = False
+        if self.closing or self.stopping or version is None:
+            if folder:
+                shutil.rmtree(folder, ignore_errors=True)
+            if not silent and not self.closing:
+                self.inform("未能获取或校验更新，请检查网络和安装目录写入权限。")
+        elif not version:
+            if not silent:
+                self.inform("已是最新可用的 Linux 版。")
+        elif folder:
+            def approve(ok):
+                if not ok or self.closing or self.stopping or not self.current_page(self.view):
+                    shutil.rmtree(folder, ignore_errors=True)
+                    self.action_result(False)
+                    return
+                self.replacement = folder / "stage"
+                self.quit()
+            if self.current_page(self.view):
+                self.evaluate("window.infinDesktop?.canChange() === true", approve)
+            else:
+                approve(not self.child)
+        elif silent:
+            self.inform("发现 infin v%s，可在菜单中检查并更新。" % version)
+        elif self.dialog("一键更新到 infin v%s？校验完成后将断开并重启，保留已保存的配置和订阅。" % version, True):
+            if self.action_ready(lambda: self.check_app(version)):
+                self.check_app(version)
+        return False
 
     def relaunch(self, mode, from_page=False):
         if self.confirming or self.stopping or self.closing or mode not in CORE_ACTIONS.values():

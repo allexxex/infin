@@ -1,10 +1,12 @@
-# infin 0.3.16 R1 · iPhone 与 iPad 预览源码
+# infin 0.3.18 R1 · iOS、iPadOS 与 tvOS 预览版
+
+**本次请手动更新，先备份。** 主界面「应用更新」默认每日检查 Apple 预览标签。iPhone、iPad 及 Apple TV 的公开 IPA 均未签名。请使用原开发团队、应用标识和扩展标识完成签名安装。
 
 **未上真机验证。** Smart 设置可输入允许和排除的地区码，例如 JP,SG。策略文件支持 `include-exit-country="JP,SG"` 和 `exclude-exit-country=US`。入口或出口为 Smart 的链按整条路径判断。IPv4 和 IPv6 独立检测，只允许通过验证的 TCP。启用筛选会通过候选线路访问 ipify，地区在本地判断。
 
 > **iOS 预览版未上真机验证。** 尚未在 iPhone 或 iPad 实测安装、系统 VPN 授权、DNS、网络切换和实际收发流量。
 
-适用于 iOS、iPadOS 17 和 tvOS 17 及以上的原生 SwiftUI 源码。可在 Mac 上生成 Xcode 工程并自行签名。[iOS 公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml) 提供未签名的 iOS 真机目标，源码包不含证书或预编译 XCFramework。
+适用于 iOS、iPadOS 17 和 tvOS 17 及以上的原生 SwiftUI 源码。可在 Mac 上生成 Xcode 工程并自行签名。[iOS 公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml) 提供未签名的 iOS 与 tvOS 真机目标，源码包不含证书或预编译 XCFramework。
 
 ## 0.3.16 R1 手机概览与 VPN
 
@@ -30,7 +32,7 @@
 
 Smart 会在 TCP 建连迟滞时分批尝试最多三条线路，业务数据仅发给获选线路。UDP 自动排除仅支持 TCP 的节点。若多条线路访问同一站点都持续变慢，Smart 会减少轮换，并在恢复后重新比较。仅在允许定时检测的情况下，Smart 才会预热、切网复测并按五分钟周期检测。
 
-跨网连接可使用标准 WireGuard 客户端，Apple 端未提供原生中继服务端。HTTPS 调试入口仅在桌面和 Android 提供。本次 Apple 交付为源码，尚未在 Apple SDK 下签名或完成真机验证。
+跨网连接可使用标准 WireGuard 客户端，Apple 端未提供原生中继服务端。HTTPS 调试入口仅在桌面和 Android 提供。本次 Apple 交付包括源码和未签名 IPA，尚未在 Apple SDK 下签名或完成真机验证。
 
 ## 先了解设备差异
 
@@ -53,7 +55,7 @@ Smart 会在 TCP 建连迟滞时分批尝试最多三条线路，业务数据仅
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
-ditto -x -k infin-apple-0.3.16-r1-source.zip .
+ditto -x -k infin-apple-0.3.18-r1-source.zip .
 cd apple
 ```
 
@@ -234,7 +236,7 @@ TCP 只在连接尚未确认前尝试其他出口，不重放已发送的业务�
 - 没有启用常驻后台定时器、按需连接、静默重连、全局断网保护、远程管理端口或远程 shell。
 - 隧道使用 gVisor，提供 IPv4 和 IPv6 默认路由，并启用 [Apple 的 enforceRoutes](https://developer.apple.com/documentation/networkextension/nevpnprotocol/enforceroutes)。iPhone 和 iPad 的系统本地网络例外跟随「局域网地址直连」。引导 DNS 和主动设置的直连例外仍然直连，不承诺覆盖系统保留流量。扩展只有在 Libbox 成功打开 utun 并启动服务后才报告启动成功。
 - 0.2.1 的历史验收已通过 Swift 6.2.3 的 iOS 与 tvOS 源码语法解析、Windows Foundation 配置与模块测试，以及 Go 适配层的 Darwin、iOS arm64 交叉编译和 Objective-C 绑定生成。离线回环覆盖多 Smart 选路、固定与撤销、文件配置、网络组和规则模块。两个本地 SOCKS 服务验证单测顺序、延迟与复用、UDP、上传下载和原出口不变。阻塞握手夹具在 Go 竞态检测下验证取消、切网与关停。
-- Swift 状态与消息测试使用系统服务替身，跨平台解析使用独立 JS 引擎。尚未用 Apple SDK 类型检查 SwiftUI、JavaScriptCore 与 NetworkExtension，也没有签名真机结果。
+- Swift 状态与消息测试使用系统服务替身，跨平台解析使用独立 JS 引擎。公开构建检查 Apple 设备目标，尚无签名真机结果。
 - 真机验收建议逐项测试首次授权和拒绝授权、切换 Wi-Fi 或蜂窝网络、IPv4/IPv6、DNS、断开后系统网络恢复、刷新失败保留原配置、设备重启后的加密库读取，以及 TV 遥控器完整焦点路径。 连接中批测时另核对选中出口保持不变、应用退到后台会停测、强退重开后需重连才能再次使用隧道测速。
 
 - 0.2.0 的六种模式已通过旧版 Swift 序列化、新版解码与再次保存的迁移测试，保留当前配置、手动选择、Smart 权重、DNS 及定时设置。系统钥匙串和升级后的 VPN 授权需用真机复核。

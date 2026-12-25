@@ -41,13 +41,14 @@ var (
 // Only the host constructs an update descriptor, never the renderer.
 // Name is an asset basename, not a filesystem path or display title.
 type appRelease struct {
-	Version string
-	Name    string
-	Size    int64
-	SHA256  string
-	MSI     bool
-	macOS   bool
-	assetID int64
+	Version             string
+	Name                string
+	Size                int64
+	SHA256              string
+	MSI                 bool
+	macOS               bool
+	assetID             int64
+	tag, platform, arch string
 }
 
 func newerAppVersion(candidate, current string) bool {
@@ -126,15 +127,16 @@ func readAppRelease(ctx context.Context, client *http.Client, url string, assetI
 	if err != nil {
 		return errAppRelease
 	}
-	req.Header.Set("User-Agent", "infin-windows-updater")
+	req.Header.Set("User-Agent", "infin-app-updater")
+	metadata := url == appLatestURL || url == platformFeedURL
 	req.Header.Set("Accept-Encoding", "identity")
-	if url == appLatestURL {
+	if metadata {
 		req.Header.Set("Accept", "application/vnd.github+json")
 	}
 	// Reuse the API connection used to read release metadata when possible.
 	// The only variable in this endpoint is an integer, never an input URL.
 	first := req
-	if assetID > 0 && url != appLatestURL {
+	if assetID > 0 && !metadata {
 		first, err = http.NewRequestWithContext(ctx, http.MethodGet, appAssetsURL+strconv.FormatInt(assetID, 10), nil)
 		if err != nil {
 			return errAppRelease
@@ -160,7 +162,7 @@ func readAppRelease(ctx context.Context, client *http.Client, url string, assetI
 		}
 		return fmt.Errorf("GitHub 返回状态码 %d，请稍后重试。", res.StatusCode)
 	}
-	asset := url != appLatestURL
+	asset := !metadata
 	if res.ContentLength > limit || asset && res.ContentLength >= 0 && res.ContentLength != limit {
 		return errAppRelease
 	}
@@ -191,6 +193,9 @@ type appReleaseMetadata struct {
 }
 
 func (meta appReleaseMetadata) asset(version, name string, maxSize int64) (*appReleaseAsset, error) {
+	if !previewVersion.MatchString(version) || !(meta.Tag == "v"+version || strings.HasSuffix(meta.Tag, "-v"+version)) {
+		return nil, errAppRelease
+	}
 	var found *appReleaseAsset
 	for i := range meta.Assets {
 		a := &meta.Assets[i]
@@ -198,7 +203,7 @@ func (meta appReleaseMetadata) asset(version, name string, maxSize int64) (*appR
 			continue
 		}
 		if found != nil || a.State != "uploaded" || a.Size <= 0 || a.Size > maxSize ||
-			a.URL != appDownloadURL+version+"/"+name || !strings.HasPrefix(a.Digest, "sha256:") ||
+			a.URL != assetRoot+meta.Tag+"/"+name || !strings.HasPrefix(a.Digest, "sha256:") ||
 			!managedHash.MatchString(strings.TrimPrefix(a.Digest, "sha256:")) {
 			return nil, errAppRelease
 		}
@@ -308,7 +313,7 @@ func (r *appRelease) download(ctx context.Context, dest string, progress func(in
 }
 
 func (r *appRelease) downloadWith(ctx context.Context, client *http.Client, dest string, progress func(int64)) error {
-	if r == nil || !previewVersion.MatchString(r.Version) || r.Name != desktopPackageName(r.Version, r.MSI, r.macOS) ||
+	if r == nil || !previewVersion.MatchString(r.Version) || !r.validPackage() ||
 		r.Size <= 0 || r.Size > appMaxPackage || !managedHash.MatchString(r.SHA256) {
 		return errAppRelease
 	}
@@ -338,7 +343,7 @@ func (r *appRelease) downloadWith(ctx context.Context, client *http.Client, dest
 			progress(n)
 		}
 	}}
-	if err := readAppRelease(ctx, client, appDownloadURL+r.Version+"/"+r.Name, r.assetID, r.Size, io.MultiWriter(writer, binaryHash)); err != nil {
+	if err := readAppRelease(ctx, client, r.packageURL(), r.assetID, r.Size, io.MultiWriter(writer, binaryHash)); err != nil {
 		return err
 	}
 	if hex.EncodeToString(binaryHash.Sum(nil)) != r.SHA256 {

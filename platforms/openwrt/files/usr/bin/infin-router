@@ -5,6 +5,9 @@ cfg=/etc/infin-router
 run=/var/run/infin-router
 fail() { echo "$1" >&2; exit 1; }
 case "${1:-}" in
+  update-check|update-install)
+    [ "$#" -eq 1 ] || fail 'Unexpected arguments'
+    exec /bin/sh /usr/libexec/infin-update.sh "$1" ;;
   dhcp-plan|dhcp-apply|dhcp-restore) [ "$#" -eq 1 ] || fail 'Unexpected arguments'; exec /bin/sh /usr/libexec/infin-leases.sh "$1" ;;
   smart|gateway)
     if [ "$1" = gateway ]; then

@@ -23,6 +23,30 @@ class DesktopTests(unittest.TestCase):
             spec.loader.exec_module(self.d)
         self.d.ROOT = self.base
 
+    def test_upgrade_rollback_and_foreign_files(self):
+        d = self.d
+        root = self.base / "infin-app"
+        stage = self.base / ".infin-update-qa" / "stage"
+        for base in (root, stage):
+            base.mkdir(parents=True)
+            for name in ("infin", "infin-console", "infin-tray.py", "sing-box"):
+                (base / name).write_bytes(b"test")
+                (base / name).chmod(0o755)
+        # Exercise the authorization and rollback paths without launching GTK.
+        import ctypes
+        with patch.object(d, "executable", lambda p: p.is_file()), patch.object(ctypes, "CDLL") as lib:
+            swap = lib.return_value.renameat2
+            swap.return_value = 0
+            def fail(*_):
+                raise OSError("could not launch")
+            with self.assertRaises(OSError):
+                d.exchange_install(root, stage, fail)
+            self.assertEqual(swap.call_count, 2)
+            (root / "profile.json").write_bytes(b"fixture")
+            with self.assertRaises(ValueError):
+                d.exchange_install(root, stage, fail)
+            self.assertEqual(swap.call_count, 2)
+
     def test_endpoint(self):
         d = self.d
         url = d.DESKTOP_PAGE + "#token=" + "0" * 64

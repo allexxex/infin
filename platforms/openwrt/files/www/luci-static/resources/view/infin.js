@@ -175,6 +175,37 @@ return view.extend({
             }finally{busy=false}
         }
         reload.addEventListener('click',()=>command('status'))
+        const updates=E('p',{'role':'status'},'从 GitHub 检查 OpenWrt 版。安装会短时停止服务，保留已保存的配置。')
+        const auto=E('input',{type:'checkbox'})
+        const stamp='infin.router.lastCheck', disabled='infin.router.disableChecks'
+        const install=E('button',{type:'button',class:'btn cbi-button cbi-button-positive'},'一键更新')
+        const check=E('button',{type:'button',class:'btn cbi-button cbi-button-action'},'检查更新')
+        install.disabled=true
+        async function update(apply) {
+            if(apply&&(install.disabled||!window.confirm('请先保存并应用配置。更新会短暂中断代理，继续吗？')))return
+            check.disabled=install.disabled=true
+            updates.textContent=apply?'正在下载、校验并安装…':'正在检查 GitHub…'
+            try {
+                const r=await fs.exec('/usr/bin/infin-router',[apply?'update-install':'update-check'])
+                if(r.code)throw new Error(r.stderr||'检查或安装失败，请检查网络及可用空间。')
+                updates.textContent=r.stdout
+                install.disabled=apply||!/^可更新到 v[0-9]+\.[0-9]+\.[0-9]+/.test(r.stdout)
+                if(window.localStorage)window.localStorage.setItem(stamp,JSON.stringify([Date.now(),r.stdout,!install.disabled]))
+            }catch(e){updates.textContent=e.message}
+            finally {check.disabled=false}
+        }
+        install.addEventListener('click',()=>update(true))
+        check.addEventListener('click',()=>update(false))
+        try{
+            if(window.localStorage){
+                auto.checked=window.localStorage.getItem(disabled)!=='1'
+                auto.addEventListener('change',()=>window.localStorage.setItem(disabled,auto.checked?'0':'1'))
+                const [when,text,ready]=JSON.parse(window.localStorage.getItem(stamp)||'[0]')
+                const elapsed=Date.now()-when
+                if(auto.checked&&(elapsed<0||elapsed>=86400000))void update(false)
+                else if(text){updates.textContent=text;install.disabled=!ready}
+            }
+        }catch(e){auto.disabled=true}
         return map.render().then(node=>E('div',{},[node,
             E('div',{class:'cbi-section'},[
                 E('h3',{},'导入与运行'),
@@ -186,7 +217,7 @@ return view.extend({
                 E('h3',{},'静态 DHCP 租约'),
                 E('p',{},'保存设备策略后先预览。本功能只管理当前 LAN 已启用的 dnsmasq，不新建 DHCP 服务。若要更换租约，先撤销上次应用。'),
                 btn('预览租约','dhcp-plan'),btn('应用租约','dhcp-apply'),btn('撤销租约','dhcp-restore')
-            ]),smart
+            ]),smart,E('div',{class:'cbi-section'},[E('h3',{},'应用更新'),updates,check,install,E('label',{},[auto,' 打开管理页时每日检查'])])
         ]))
     }
 })

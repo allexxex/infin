@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.infin.workspace" android:versionCode="317" android:versionName="0.3.17">
+    package="app.infin.workspace" android:versionCode="318" android:versionName="0.3.18">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
@@ -12,6 +13,8 @@
     <application android:allowBackup="false" android:usesCleartextTraffic="false"
         android:extractNativeLibs="true" android:icon="@drawable/icon" android:banner="@drawable/banner"
         android:label="infin" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <provider android:name=".UpdateProvider" android:authorities="app.infin.workspace.update"
+            android:exported="false" android:grantUriPermissions="true"/>
         <service android:name=".TunnelService" android:permission="android.permission.BIND_VPN_SERVICE"
             android:foregroundServiceType="systemExempted" android:exported="false" android:stopWithTask="true">
             <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
