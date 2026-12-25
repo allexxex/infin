@@ -24,11 +24,12 @@ $machines = @{ 'arm64-v8a'=183; 'armeabi-v7a'=40; 'x86_64'=62 }
 $pins = Get-Content -LiteralPath "$PSScriptRoot/../enhanced-core-sha256.json" -Raw | ConvertFrom-Json
 $manifest = [xml](Get-Content -LiteralPath "$PSScriptRoot/../AndroidManifest.xml" -Raw)
 function Get-InfinSigner([string]$File) {
-    $sig = & $java -jar "$bt/lib/apksigner.jar" verify --verbose --print-certs $File
+    $sig = & $java -jar "$bt/lib/apksigner.jar" verify --verbose --print-certs-pem $File
     if ($LASTEXITCODE -or !($sig -match '^Verified using v3 scheme .+ true$')) { throw "Missing valid v3 signature in $File" }
-    $match = @($sig -match '^Signer #\d+ certificate SHA-256 digest: [\da-f]{64}$')
-    if ($match.Count -ne 1) { throw "Expected one signer in $File" }
-    return $match[0].Split(' ')[-1]
+    $blocks = [regex]::Matches(($sig -join " "), '-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----')
+    if ($blocks.Count -ne 1) { throw "Expected one signer in $File" }
+    $der = [Convert]::FromBase64String($blocks[0].Groups[1].Value)
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($der))
 }
 function Get-InfinELF([string]$File, [string]$ABI) {
     $stream = [IO.File]::OpenRead($File)

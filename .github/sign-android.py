@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -88,9 +89,13 @@ def main():
                 "--ks-pass", "stdin", "--v1-signing-enabled", "false", "--v2-signing-enabled", "true",
                 "--v3-signing-enabled", "true", "--v4-signing-enabled", "false",
                 "--out", signed, original, password=password)
-            report = run(*signer, "verify", "--verbose", "--print-certs", signed)
-            fingerprints = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})\s*$", report, re.M)
-            require(fingerprints == [FINGERPRINT], "Unexpected signing certificate. Release blocked.")
+            # Build Tools 37 changed "Signer #1" to "V3.0 Signer:". Pin
+            # the actual DER certificate independently of the diagnostic label.
+            report = run(*signer, "verify", "--verbose", "--print-certs-pem", signed)
+            blocks = re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", report, re.S)
+            require(len(blocks) == 1, "Expected exactly one signing certificate")
+            fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(blocks[0])).hexdigest()
+            require(fingerprint == FINGERPRINT, "Unexpected signing certificate. Release blocked.")
             require(re.search(r"^Verified using v3 scheme .*: true\s*$", report, re.M), "Missing v3 signature")
             run(tools / "zipalign", "-P", "16", "-c", "4", signed)
             require(payload(signed) == payload(original), "APK contents changed during signing")
