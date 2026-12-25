@@ -1,6 +1,6 @@
 # infin Android 0.3.18
 
-[下载 APK](https://github.com/allexxex/infin/releases/tag/v0.3.18) · [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.18/SHA256SUMS.txt) · [公开构建](https://github.com/allexxex/infin/actions/workflows/windows-release.yml)
+[下载 APK](https://github.com/allexxex/infin/releases/tag/v0.3.18) · [校验清单](https://github.com/allexxex/infin/releases/download/v0.3.18/SHA256SUMS.txt) · [公开构建](https://github.com/allexxex/infin/actions/runs/51810193200)
 
 **升级前先导出加密备份并确认密码。** 已发布的 v0.3.16 公开包使用一次性签名。本机 R4、R5 使用另一张预览证书。从 Android v0.3.17 起，四个公开 APK 共用固定发布签名。[升级步骤与更新日志](../../docs/android-0.3.17.md)
 

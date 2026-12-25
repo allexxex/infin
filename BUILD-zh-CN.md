@@ -1,6 +1,6 @@
 # 构建 infin v0.3.18
 
-只想安装或升级，请直接看 [各平台安装说明](TUTORIAL-zh-CN.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.18 公开构建记录](https://github.com/allexxex/infin/actions/workflows/windows-release.yml) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.18)。
+只想安装或升级，请直接看 [各平台安装说明](TUTORIAL-zh-CN.md)。想核对本版的源码、测试和文件摘要，可以查看 [v0.3.18 公开构建记录](https://github.com/allexxex/infin/actions/runs/51810193200) 和 [发布附件](https://github.com/allexxex/infin/releases/tag/v0.3.18)。
 
 ## macOS 通用版
 

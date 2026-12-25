@@ -1,5 +1,15 @@
 # infin 验收记录
 
+## v0.3.18 · 应用更新与手动迁移
+
+[正式版](https://github.com/allexxex/infin/releases/tag/v0.3.18) · [主构建](https://github.com/allexxex/infin/actions/runs/51810193200) · [Apple 预览构建](https://github.com/allexxex/infin/actions/runs/51808949443) · [升级步骤](docs/0.3.18.md)
+
+- 发布包与 GitHub 附件摘要逐项核对。主发布包含 23 个文件和校验清单，Apple 预览包含两个未签名的 IPA、源码、说明和独立校验清单。
+- Windows 用 Release 的 MSI 和免安装 ZIP 运行更新测试。macOS 通用包及 Linux 三种架构由 Actions 构建，未在用户系统上执行自动替换或真实 TUN。
+- Android 的四个 APK 核对了包名、版本代码 318、固定证书、内核与资源。隔离 WebView 测试使用本地替身，未在手机上安装或授权真实 VPN。
+- OpenWrt 在断网虚拟机中使用本版 IPK 和 amd64 策略程序，模拟更新源，验证升级、错误摘要拒绝和配置保留。真实设备仍需核对存储空间和网络环境。
+- iOS、iPadOS 和 tvOS 预览版验证了设备目标和 Packet Tunnel 扩展，没有发行签名，未上真机验证。
+
 ## Android v0.3.17 · 固定签名
 
 [发布页](https://github.com/allexxex/infin/releases/tag/android-v0.3.17) · [公开构建](https://github.com/allexxex/infin/actions/runs/51784723751) · [迁移步骤](docs/android-0.3.17.md)

@@ -4,7 +4,7 @@
 <p align="center">基于 sing-box 的代理客户端。用订阅管理节点，用策略文件配置分流，让 Smart 按站点和协议选择线路。</p>
 
 > [!WARNING]
-> **升级到 0.3.18，请先手动更新一次。** 保存配置并将加密备份导出到应用目录外，确认备份和密码可用。Android 0.3.17 官方包直接覆盖安装，**无需卸载**。Android 0.3.16 及更早的不同签名包，请先备份、再卸载旧版，安装后恢复备份。 [分平台升级步骤](docs/0.3.18.md)
+> **升级到 0.3.18，请先手动更新一次。** 保存配置并将加密备份导出到应用目录外，确认备份和密码可用。Android 0.3.17 官方包直接覆盖安装，**无需卸载**。Android 0.3.16 及更早的不同签名包，请先备份、再卸载旧版，安装后恢复备份。 [分平台升级步骤](docs/0.3.18.md) · [公开构建](https://github.com/allexxex/infin/actions/runs/51810193200)
 
 > [!IMPORTANT]
 > **用途声明与免责声明**
@@ -26,7 +26,7 @@
 
 > **Linux、OpenWrt v0.3.18**　[下载与安装](TUTORIAL-zh-CN.md#其他平台)。
 >
-> **iOS / iPadOS / tvOS 0.3.18 R1 预览版，未上真机验证。** 两个 IPA 均未签名，需自行签名应用和 VPN 扩展。[预览下载](https://github.com/allexxex/infin/releases/tag/ios-v0.3.18-r1) · [安装说明](docs/ios-0.3.18-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml)
+> **iOS / iPadOS / tvOS 0.3.18 R1 预览版，未上真机验证。** 两个 IPA 均未签名，需自行签名应用和 VPN 扩展。[预览下载](https://github.com/allexxex/infin/releases/tag/ios-v0.3.18-r1) · [安装说明](docs/ios-0.3.18-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/runs/51808949443)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="预览/windows-light.png">
