@@ -9,7 +9,8 @@ param(
  [Parameter(Mandatory)][string]$EnhancedCoreDir,
  [string]$Work = $env:INFIN_ANDROID_QA,
  [string]$ToolRoot,
- [string]$UpgradeFrom
+ [string]$UpgradeFrom,
+ [switch]$Unsigned
 )
 $ErrorActionPreference = 'Stop'
 if (!$Work) { $Work = Join-Path $PSScriptRoot '../../../.acceptance-infin/androidqa' }
@@ -59,15 +60,18 @@ foreach ($name in 'assets/workspace.html','assets/hev-LICENSE.txt','assets/sing-
 $shared['classes.dex'] = (Get-FileHash -LiteralPath "$Work/dex/classes.dex").Hash
 $hashes = @(Get-Content -LiteralPath "$Packages/SHA256SUMS.txt" | Where-Object { $_ -match '\.apk$' })
 if (@(Get-ChildItem -LiteralPath $Packages -Filter '*.apk' -File -Force).Count -ne 4) { throw 'Expected exactly four APK files' }
+if ($Unsigned -and $UpgradeFrom) { throw 'An unsigned APK cannot prove upgrade compatibility' }
 $cert = if ($UpgradeFrom) { Get-InfinSigner $UpgradeFrom }
 foreach ($target in $archs+@('universal')) {
     $name = "infin-android-$target-preview.apk"
     $apk = Join-Path $Packages $name
     $sha = (Get-FileHash -LiteralPath $apk).Hash
     if ($hashes.Count -ne 4 -or $hashes -notcontains "$sha  $name") { throw "Digest mismatch in $name" }
-    $signer = Get-InfinSigner $apk
-    if (!$cert) { $cert = $signer }
-    if ($cert -ne $signer) { throw "Upgrade certificate mismatch in $name" }
+    if (!$Unsigned) {
+        $signer = Get-InfinSigner $apk
+        if (!$cert) { $cert = $signer }
+        if ($cert -ne $signer) { throw "Upgrade certificate mismatch in $name" }
+    }
     & "$bt/zipalign.exe" -P 16 -c 4 $apk
     if ($LASTEXITCODE) { throw "APK alignment in $name" }
     $badge = & "$bt/aapt2.exe" dump badging $apk
@@ -93,7 +97,8 @@ foreach ($target in $archs+@('universal')) {
             $expected.Remove($path)
         }
         if ($expected.Count) { throw "Missing inputs in $name" }
-        Write-Output "$target PASS ($($seen.Count) entries, APK v3, 16 KiB alignment, manifest, SHA256 and exact assets, DEX and native libraries)"
+        $kind = if ($Unsigned) { "unsigned input" } else { "APK v3" }
+        Write-Output "$target PASS ($($seen.Count) entries, $kind, 16 KiB alignment, manifest, SHA256 and exact assets, DEX and native libraries)"
     } finally { $zip.Dispose() }
 }
 if ($UpgradeFrom) { Write-Output 'Upgrade signer matches the previous APK' }

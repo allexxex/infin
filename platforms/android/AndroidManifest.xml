@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.infin.workspace" android:versionCode="16" android:versionName="0.3.16">
+    package="app.infin.workspace" android:versionCode="316" android:versionName="0.3.16">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>

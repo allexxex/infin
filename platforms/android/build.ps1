@@ -5,7 +5,8 @@ param(
  [string]$EnhancedCoreDir,
  [string]$ToolRoot,
  [string]$SigningDirectory,
- [switch]$SkipNative
+ [switch]$SkipNative,
+ [switch]$Unsigned
 )
 $ErrorActionPreference='Stop'
 $project=([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')))
@@ -13,6 +14,7 @@ if(!$Work){$Work=Join-Path $project '../../.acceptance-infin/androidqa'}
 $Work=[IO.Path]::GetFullPath($Work)
 $env:INFIN_ANDROID_QA=$Work
 $ToolRoot=if($ToolRoot){(Resolve-Path -LiteralPath $ToolRoot).Path}else{$Work}
+if($Unsigned -and $SigningDirectory){throw 'Unsigned builds cannot use a signing directory'}
 if($SigningDirectory){
  $SigningDirectory=(Resolve-Path -LiteralPath $SigningDirectory).Path
  foreach($file in 'preview.p12','preview.local'){
@@ -65,14 +67,16 @@ try{
  Invoke-BuildTool "$java/javac.exe" @('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',$platform,'-classpath',"$bt/core-lambda-stubs.jar;hev/classes.jar",'-d','classes','MainActivity.java','TunnelService.java','PhysicalLinks.java','WorkspaceUnlock.java')
  Invoke-BuildTool "$java/jar.exe" @('--create','--file','classes.jar','-C','classes','.')
  Invoke-BuildTool "$java/java.exe" @('-cp',"$bt/lib/d8.jar",'com.android.tools.r8.D8','--min-api','29','--lib',$platform,'--output','dex','classes.jar','hev/classes.jar')
- $signer="$bt/lib/apksigner.jar"
- $key=Join-Path $SigningDirectory 'preview.p12'
- $passfile=Join-Path $SigningDirectory 'preview.local'
- if(!(Test-Path -LiteralPath $key)){
-    $env:INFIN_PREVIEW_SECRET=[Guid]::NewGuid().ToString('N')
-    $env:INFIN_PREVIEW_SECRET | Set-Content -Encoding ascii -LiteralPath $passfile
-    Invoke-BuildTool "$java/keytool.exe" @('-genkeypair','-keystore',$key,'-alias','infin-preview','-storepass:env','INFIN_PREVIEW_SECRET','-dname','CN=infin local testing','-keyalg','RSA','-keysize','3072','-validity','3650')
- }else{$env:INFIN_PREVIEW_SECRET=(Get-Content -LiteralPath $passfile -Raw).Trim()}
+ if(!$Unsigned){
+  $signer="$bt/lib/apksigner.jar"
+  $key=Join-Path $SigningDirectory 'preview.p12'
+  $passfile=Join-Path $SigningDirectory 'preview.local'
+  if(!(Test-Path -LiteralPath $key)){
+     $env:INFIN_PREVIEW_SECRET=[Guid]::NewGuid().ToString('N')
+     $env:INFIN_PREVIEW_SECRET | Set-Content -Encoding ascii -LiteralPath $passfile
+     Invoke-BuildTool "$java/keytool.exe" @('-genkeypair','-keystore',$key,'-alias','infin-preview','-storepass:env','INFIN_PREVIEW_SECRET','-dname','CN=infin local testing','-keyalg','RSA','-keysize','3072','-validity','3650')
+  }else{$env:INFIN_PREVIEW_SECRET=(Get-Content -LiteralPath $passfile -Raw).Trim()}
+ }
  $archs=@('x86_64','arm64-v8a','armeabi-v7a')
  $targets=if($Target -eq 'all'){$archs+@('universal')}else{@($Target)}
  $hashes=@()
@@ -98,8 +102,12 @@ try{
     Invoke-BuildTool "$java/jar.exe" $jar
     Invoke-BuildTool "$bt/zipalign.exe" @('-P','16','-f','4','raw.apk','aligned.apk')
     $file="infin-android-$name-preview.apk"
-    Invoke-BuildTool "$java/java.exe" @('-jar',$signer,'sign','--ks',$key,'--ks-pass','env:INFIN_PREVIEW_SECRET','--v4-signing-enabled','false','--out',$file,'aligned.apk')
-    Invoke-BuildTool "$java/java.exe" @('-jar',$signer,'verify','--verbose','--print-certs',$file)
+    if($Unsigned){
+       Copy-Item -LiteralPath aligned.apk -Destination $file -Force
+    }else{
+       Invoke-BuildTool "$java/java.exe" @('-jar',$signer,'sign','--ks',$key,'--ks-pass','env:INFIN_PREVIEW_SECRET','--v4-signing-enabled','false','--out',$file,'aligned.apk')
+       Invoke-BuildTool "$java/java.exe" @('-jar',$signer,'verify','--verbose','--print-certs',$file)
+    }
     Invoke-BuildTool "$bt/zipalign.exe" @('-P','16','-c','4',$file)
     Copy-Item -LiteralPath $file -Destination (Join-Path $dest $file) -Force
     $hashes+=(Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()+'  '+$file

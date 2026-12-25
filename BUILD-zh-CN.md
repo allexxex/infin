@@ -62,7 +62,11 @@ go -C host vet ./...
 
 在 Ubuntu 24.04 上，准备 Go 1.26.12、Node.js 26.15.0 和 Python 3。执行 `RUNNER_TEMP="$(mktemp -d)" bash .github/build-linux.sh`，得到三个架构的 Linux 桌面包、独立控制台、增强内核、OpenWrt 策略程序，以及通用 IPK。校验清单位于输出目录 infin-linux-dist 中。
 
-在 Windows 运行 PowerShell 7，使用新的空目录设置 `$env:RUNNER_TEMP`，然后执行 `./.github/build-android.ps1`。脚本校验工具和源码、编译三个架构的增强内核、打包四个预览 APK，在 infin-android-dist 中输出包和清单。每次使用新的临时签名。不要把工作目录里的签名文件加入附件。
+在 Windows 运行 PowerShell 7，使用新的空目录设置 `$env:RUNNER_TEMP`，然后执行 `./.github/build-android.ps1`。脚本校验工具和源码、编译三个架构的增强内核、打包四个预览 APK，在 infin-android-dist 中输出包和清单。此步骤仅输出未签名的中间文件，请勿安装或发布。
+
+[Android 发布流程](.github/workflows/android-release.yml) 在独立的 Ubuntu 作业中签名。只允许主仓库 main 分支使用 android-release 环境。环境密钥 INFIN_ANDROID_STORE_B64 为 PKCS12 密钥库的 Base64，INFIN_ANDROID_STORE_PASSWORD 是其密码，别名为 infin-release。证书指纹已固定在[签名脚本](.github/sign-android.py)中。签名作业会核对包名、版本、四种 APK 的证书、签名前后所有文件的 SHA-256 和 16 KiB 对齐。缺少密钥或指纹不符会阻止发布。
+
+更新时，AndroidManifest.xml 中的 versionName 与 host/versions.go 同步，versionCode 按「主版本 × 10000 + 次版本 × 100 + 修订号」递增，次版本和修订号各小于 100。单独手动运行 Android signing 可验证签名，不上传签名后的包或创建 Release。正式发布由 Multi-platform release 调用。
 
 ## iOS 与 iPadOS
 

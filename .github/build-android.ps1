@@ -20,9 +20,8 @@ if ($LASTEXITCODE) { throw 'Failed to compile physical link tests' }
 & "$work/jdk/jdk-17.0.21.1+2/bin/java.exe" -cp "$work/test" app.infin.workspace.PhysicalLinksTest
 if ($LASTEXITCODE) { throw 'Physical link tests failed' }
 & ./core-extensions/build-android.ps1 -Source $src -Overlay "$work/overlay" -Out "$work/enhanced" -NDK "$work/android-ndk-r28c"
-# Use a fresh runner-only preview key. Keep all signing material outside the artifact directory.
-& ./platforms/android/build.ps1 -Work $work -EnhancedCoreDir "$work/enhanced" -Destination $packages
-& ./platforms/android/tests/Verify-Packages.ps1 -Work $work -Packages $packages -EnhancedCoreDir "$work/enhanced"
+# No release secrets or preview key are needed on the compilation runner.
+& ./platforms/android/build.ps1 -Unsigned -Work $work -EnhancedCoreDir "$work/enhanced" -Destination $packages
+& ./platforms/android/tests/Verify-Packages.ps1 -Unsigned -Work $work -Packages $packages -EnhancedCoreDir "$work/enhanced"
 Copy-Item "$packages/*.apk" $dest
-Copy-Item "$packages/SHA256SUMS.txt" "$dest/android-sha256.txt"
-'Android 预览版使用本次构建的临时签名，跨构建无法直接覆盖安装。请先导出加密备份。' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+Copy-Item "$packages/SHA256SUMS.txt" "$dest/unsigned-sha256.txt"

@@ -19,7 +19,7 @@
 
 > **桌面稳定版 v0.3.16** 支持 Windows x64 和 macOS 13+（Apple 芯片与 Intel）。[Windows 使用指南](docs/Windows.md) · [Mac 使用指南](platforms/desktop/macos/README.md)
 >
-> **Android、Linux、OpenWrt v0.3.16**　[下载与安装](TUTORIAL-zh-CN.md#其他平台)。Android 预览包为本次构建临时签名，升级前请导出加密备份。
+> **Android、Linux、OpenWrt v0.3.16**　[下载与安装](TUTORIAL-zh-CN.md#其他平台)。v0.3.16 的 Android 包为临时签名，后续公开包启用固定签名。首次切换请按[迁移说明](platforms/android/README.md)先备份。
 >
 > **iOS / iPadOS 0.3.16 R1 预览版，未上真机验证。** 适用于 iOS 17 及以上。IPA 未签名，需要自行配置应用和 VPN 扩展签名。[预览下载](https://github.com/allexxex/infin/releases/tag/ios-v0.3.16-r1) · [预览说明](docs/ios-0.3.16-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/workflows/ios-preview.yml) · [Xcode 构建与签名](platforms/apple/README.md)
 
