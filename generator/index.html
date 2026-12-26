@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>在线配置文件生成器 · infin</title>
+  <meta name="description" content="为 infin 选择策略组和分流规则，在浏览器中预览、复制或下载 .conf 策略文件。无需提供订阅地址或节点凭据。">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://allexxex.github.io/infin/generator/">
+  <link rel="icon" href="../assets/infin-app.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../assets/touch.png">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="generator.css">
+  <script src="theme.js"></script>
+  <script src="config.js" defer></script>
+  <script src="generator.js" defer></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="sprites">
+  <symbol id="edit" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1L21 6.5 17.5 3 5 15.5z"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5v-.5A1.5 1.5 0 0 0 13.5 3h-9A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H5"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 4v3"/><rect x="4" y="10" width="16" height="11" rx="3"/></symbol>
+  <symbol id="icon-undo" viewBox="0 0 24 24"><path d="M4 10h11a5 5 0 1 1 0 10h-4M9 4l-6 6 6 6"/></symbol>
+  <symbol id="brackets" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="icon-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7"/></symbol>
+</svg>
+<a class="skip" href="#editor">跳到配置编辑区</a>
+<header class="stuck">
+  <div class="wrap bar">
+    <a href="../" class="brand" aria-label="infin 首页"><img class="day" src="../assets/infin.svg" width="44" height="26" alt=""><img class="night" src="../assets/infin-dark.svg" width="44" height="26" alt="">infin</a>
+    <nav aria-label="站点导航">
+      <a class="home" href="../">官网首页</a>
+      <a href="../wiki/">配置 Wiki</a>
+      <a href="./" aria-current="page">配置生成器</a>
+    </nav>
+    <div class="tools">
+      <a class="github" aria-label="GitHub 仓库" href="https://github.com/allexxex/infin" rel="noopener noreferrer" target="_blank"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#github"></use></svg>GitHub</a>
+      <span class="divider"></span>
+      <button id="theme" class="icon-button" aria-label="切换深浅模式"><svg class="i day" aria-hidden="true"><use href="../assets/icons.svg#moon"></use></svg><svg class="i night" aria-hidden="true"><use href="../assets/icons.svg#sun"></use></svg></button>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="banner">
+    <div class="wrap">
+      <h1>配置文件生成器</h1>
+      <p>选好策略组和分流规则，下载后即可导入 infin。</p>
+    </div>
+  </div>
+  <noscript><p class="wrap">请开启 JavaScript 使用生成器，或<a href="../wiki/">前往 Wiki 下载示例文件</a>。</p></noscript>
+  <div class="wrap work" id="editor" hidden>
+    <div class="controls">
+      <section class="panel" aria-labelledby="groups-heading">
+        <div class="heading">
+          <h2 id="groups-heading"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#layers"></use></svg>策略组</h2>
+          <button class="add" id="add-group"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg>添加策略组</button>
+        </div>
+        <div id="groups"></div>
+      </section>
+      <section class="panel" aria-labelledby="rules-heading">
+        <div class="heading">
+          <h2 id="rules-heading"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#route"></use></svg>分流规则</h2>
+          <button class="add" id="add-rule"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg>添加规则</button>
+        </div>
+        <p class="hint">按从上到下的顺序匹配，命中第一条后停止。</p>
+        <label class="row lan">
+          <svg class="i" aria-hidden="true"><use href="../assets/icons.svg#router"></use></svg>
+          <span>局域网直连</span><input id="lan" role="switch" type="checkbox" checked>
+        </label>
+        <div id="rules"></div>
+        <div class="presets">
+          <span>常用域名</span>
+          <div id="quick"></div>
+        </div>
+        <div class="row final">
+          <svg class="i" aria-hidden="true"><use href="../assets/icons.svg#globe"></use></svg>
+          <div class="info"><label for="final">其余流量</label><small>未匹配以上规则时使用</small></div>
+          <select id="final" aria-label="其余流量的默认出口"></select>
+        </div>
+        <p class="warn" role="status" id="advice" hidden></p>
+      </section>
+      <div class="history">
+        <button id="undo" disabled><svg class="i line" aria-hidden="true"><use href="#icon-undo"></use></svg>撤销</button>
+        <button id="reset" disabled><svg class="i line" aria-hidden="true"><use href="#icon-reset"></use></svg>恢复默认</button>
+      </div>
+    </div>
+    <aside id="preview" aria-labelledby="preview-heading">
+      <div class="panel">
+        <div class="heading">
+          <h2 id="preview-heading"><svg class="i line" aria-hidden="true"><use href="#brackets"></use></svg>配置预览</h2>
+          <span class="stats" id="stats" aria-live="polite"></span>
+        </div>
+        <div class="file">
+          <div class="filename">
+            <span>infin.conf</span>
+            <button id="copy-config"><svg class="i line" aria-hidden="true"><use href="#copy"></use></svg>复制</button>
+          </div>
+          <pre tabindex="0" aria-label="infin.conf 文件内容"><code id="code"></code></pre>
+        </div>
+        <button class="button primary download"><svg class="i line" aria-hidden="true"><use href="#download"></use></svg>下载配置文件<span>.conf</span></button>
+        <p class="privacy"><svg class="i line" aria-hidden="true"><use href="#lock"></use></svg>仅在浏览器中生成，配置不会上传</p>
+      </div>
+      <div class="help">
+        <h3>如何导入配置？</h3>
+        <p>在 infin 中启用自己的订阅，打开「策略组」→「策略配置」→「文件导入」，选择下载的 <strong>infin.conf</strong>。检查并启用后，在「概览」切到规则模式。</p>
+        <a href="../wiki/#start" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#book"></use></svg>查看配置 Wiki</a>
+      </div>
+    </aside>
+    <div class="mobile-actions" hidden>
+      <a href="#preview">预览配置</a>
+      <button class="button primary download"><svg class="i line" aria-hidden="true"><use href="#download"></use></svg>下载 .conf</button>
+    </div>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <p>本项目不面向中国大陆提供「翻墙」业务，不提供、销售或代购代理节点、账号、订阅或跨境网络接入服务。<a href="../#usage">用途声明与免责声明</a></p>
+  </div>
+</footer>
+<dialog id="modal" aria-labelledby="modal-title">
+  <form id="form" autocomplete="off">
+    <div class="heading">
+      <h2 id="modal-title"></h2>
+      <button type="button" class="tool" id="close-modal" aria-label="关闭"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#x"></use></svg></button>
+    </div>
+    <div id="fields"></div>
+    <p id="error" role="alert"></p>
+    <div class="bottom">
+      <button type="button" id="remove" hidden>删除策略组</button>
+      <button type="button" class="button secondary" id="cancel">取消</button>
+      <button class="button primary" id="save">保存</button>
+    </div>
+  </form>
+</dialog>
+<div id="feedback" role="status"></div>
+</body>
+</html>

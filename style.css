@@ -36,7 +36,7 @@ header.stuck,header.open{background:var(--frost);box-shadow:0 1px 0 rgba(var(--s
 .bar{height:var(--header);justify-content:space-between;position:relative}
 .brand{font-size:2.1rem;font-weight:800;line-height:1;letter-spacing:-.065em;gap:.47rem;width:fit-content}
 .brand img{width:3.14rem;height:auto}
-#nav{gap:clamp(1.5rem,3.1vw,3.4rem);position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+#nav{gap:clamp(1.15rem,2.2vw,2.8rem);position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
 #nav a{font-size:.975rem;font-weight:550;line-height:2.8;position:relative}
 #nav a:hover,#nav a[aria-current],.icon-button:hover,.platforms a:hover,.footlinks>div a:hover,.sources a:hover{color:var(--active)}
 #nav a[aria-current]::after{content:"";position:absolute;bottom:.1rem;left:32%;width:36%;height:3px;background:currentColor;border-radius:4px}
@@ -200,10 +200,13 @@ footer p{font-size:.885rem;color:var(--dim);line-height:1.95}
   .dest,.point{font-size:.88rem}
   .pack-actions{max-width:43%}
 }
+@media(min-width:761px) and (max-width:1040px){
+  #nav{position:static;transform:none;gap:1rem}
+}
 @media(max-width:960px){
   :root{--wrap:89%;--header:4.65rem}
-  #nav{gap:1.36rem}
-  #nav a{font-size:.92rem}
+  #nav{gap:clamp(.72rem,1.6vw,1.3rem)}
+  #nav a{font-size:.89rem}
   .tools{gap:.5rem}
   .tools .divider{display:none}
   .tools .github{font-size:0;margin-inline:.47rem}

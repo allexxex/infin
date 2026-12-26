@@ -24,7 +24,9 @@
 .chapters a{display:block;padding:.56rem .72rem;color:var(--copy);font-weight:520;line-height:1.5;margin:.15rem 0;border-radius:.57rem}
 .chapters a[aria-current]{color:var(--active);font-weight:680;background:var(--tint)}
 .chapters small{display:block;font-weight:430;font-size:.88rem;overflow-wrap:anywhere;color:var(--dim);margin:.26rem 0;line-height:1.5}
-.ref{border-top:1px solid var(--line);padding:1.25rem .65rem .25rem;gap:.48rem;margin-top:1.35rem;font-size:.97rem;color:var(--copy);font-weight:600}
+.ref{border-top:1px solid var(--line);padding:1rem .65rem .25rem;gap:.48rem;margin-top:1.2rem;font-size:.97rem;color:var(--copy);font-weight:600}
+.ref+.ref{border:0;margin:0;padding-top:.65rem}
+@media(max-width:540px){.bar nav a[href="../#downloads"]{display:none}}
 main{min-width:0;max-width:865px;color:var(--copy);font-size:1.035rem;line-height:1.92;overflow-wrap:anywhere}
 .cover{border-radius:1.25rem;padding:clamp(1.35rem,3.5vw,3rem);background:linear-gradient(90deg,#ecf5ff 0%,#f0f5ffd9 27%,transparent 76%),url(../assets/lake.webp) 66% 32%/cover;min-height:12rem;display:flex;flex-direction:column;justify-content:center}
 [data-theme=dark] .cover{background-image:linear-gradient(90deg,#081b47 0%,#10255eca 30%,transparent 72%),url(../assets/moonlake.webp)}
