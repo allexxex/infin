@@ -29,7 +29,7 @@
       <a href="#preview">界面预览</a>
       <a href="#downloads">版本下载</a>
       <a href="wiki/">配置 Wiki</a>
-      <a href="generator/">配置生成器</a>
+      <a href="generator/">在线导入器</a>
       <a href="#faq">常见问题</a>
     </nav>
     <div class="tools">
@@ -142,7 +142,7 @@
   <section id="faq" class="wrap block faq">
     <div><div class="eyebrow">使用帮助</div><h2>常见问题</h2></div>
     <div class="questions">
-      <details><summary>怎么生成自己的配置文件？<svg class="i " aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></summary><p>打开<a href="generator/">在线配置生成器</a>，选择策略组和分流规则，预览后下载 infin.conf。在 infin 中启用自己的订阅，再到「策略组」→「策略配置」→「文件导入」选择文件。生成器只在浏览器中处理配置，无需提供订阅地址或节点凭据。</p></details>
+      <details><summary>怎样一起导入订阅、分流规则和 DNS？<svg class="i" aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></summary><p>打开<a href="generator/">在线订阅导入器</a>，填入 Clash 或 Shadowrocket 的 HTTPS 订阅链接，选好策略和 DNS，再点「一键导入 infin」。首次使用请在支持订阅草稿的客户端开启网页唤起。v0.3.18 仍需分开添加订阅、导入策略文件并设置 DNS。<a href="wiki/#importer">查看导入指南</a></p></details>
       <details><summary>infin 自带节点或订阅吗？<svg class="i " aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></summary><p>不提供。infin 是管理网络连接的开源工具。请自行准备有权使用的节点或订阅，并遵守所在地法律法规和网络服务条款。项目不销售、代购或担保第三方网络服务。</p></details>
       <details><summary>第一次使用，怎样确认连接走对了线路？<svg class="i " aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></summary><p>以 Windows 为例，在「订阅」中添加并启用订阅，回到「概览」选择规则模式，开启系统代理。用浏览器访问一个新页面，再打开「连接」核对请求和实际出口。<a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/Windows.md" target="_blank" rel="noopener noreferrer">查看 Windows 指南</a></p></details>
       <details><summary>更新订阅会覆盖我的分流规则吗？<svg class="i " aria-hidden="true"><use href="assets/icons.svg#plus"></use></svg></summary><p>以节点方式导入时，infin 只提取支持的节点，保留本机策略组、分流规则和 DNS。需要整套配置时，请在「网页导入」中核对来源并预览内容，再确认导入。<a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/WebImport.md" target="_blank" rel="noopener noreferrer">查看网页导入说明</a></p></details>

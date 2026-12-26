@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>在线配置文件生成器 · infin</title>
-  <meta name="description" content="为 infin 选择策略组和分流规则，在浏览器中预览、复制或下载 .conf 策略文件。无需提供订阅地址或节点凭据。">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>在线订阅导入器 · infin</title>
+  <meta name="description" content="输入 Clash 或 Shadowrocket 订阅地址，配置策略组、分流规则和 DNS，从浏览器一键打开 infin 预览导入。">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://allexxex.github.io/infin/generator/">
   <link rel="icon" href="../assets/infin-app.svg" type="image/svg+xml">
@@ -14,7 +15,9 @@
   <link rel="stylesheet" href="generator.css">
   <script src="theme.js"></script>
   <script src="config.js" defer></script>
+  <script src="handoff.js" defer></script>
   <script src="generator.js" defer></script>
+  <script src="import.js" defer></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="sprites">
@@ -35,7 +38,7 @@
     <nav aria-label="站点导航">
       <a class="home" href="../">官网首页</a>
       <a href="../wiki/">配置 Wiki</a>
-      <a href="./" aria-current="page">配置生成器</a>
+      <a href="./" aria-current="page">在线导入器</a>
     </nav>
     <div class="tools">
       <a class="github" aria-label="GitHub 仓库" href="https://github.com/allexxex/infin" rel="noopener noreferrer" target="_blank"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#github"></use></svg>GitHub</a>
@@ -47,13 +50,29 @@
 <main>
   <div class="banner">
     <div class="wrap">
-      <h1>配置文件生成器</h1>
-      <p>选好策略组和分流规则，下载后即可导入 infin。</p>
+      <h1>在线订阅导入器</h1>
+      <p>填入订阅链接，选好分流和 DNS，一键交给 infin。</p>
     </div>
   </div>
-  <noscript><p class="wrap">请开启 JavaScript 使用生成器，或<a href="../wiki/">前往 Wiki 下载示例文件</a>。</p></noscript>
+  <noscript><p class="wrap">请开启 JavaScript 使用导入器，或<a href="../wiki/">前往 Wiki 下载示例文件</a>。</p></noscript>
   <div class="wrap work" id="editor" hidden>
     <div class="controls">
+      <section class="panel subscription" aria-labelledby="sub-title">
+        <div class="heading">
+          <h2 id="sub-title"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#rss"></use></svg><label for="subscription">订阅链接</label></h2>
+          <button id="clear-sub" class="subtle" hidden>清空</button>
+        </div>
+        <div class="sub-input">
+          <input id="subscription" type="password" inputmode="url" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://…  粘贴 HTTPS 订阅地址" aria-describedby="sub-note sub-status">
+          <button class="add" id="read-sub">解析预览</button>
+        </div>
+        <p class="hint" id="sub-note">支持 Clash YAML、Shadowrocket 链接列表及 Base64。点「解析预览」会从浏览器直接读取订阅，也可跳过，由 infin 读取。</p>
+        <p id="sub-status" role="status"></p>
+        <details id="node-details" hidden>
+          <summary id="node-summary"></summary>
+          <ul id="node-list"></ul>
+        </details>
+      </section>
       <section class="panel" aria-labelledby="groups-heading">
         <div class="heading">
           <h2 id="groups-heading"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#layers"></use></svg>策略组</h2>
@@ -83,15 +102,48 @@
         </div>
         <p class="warn" role="status" id="advice" hidden></p>
       </section>
+      <section class="panel dns" aria-labelledby="dns-title">
+        <div class="heading">
+          <h2 id="dns-title"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#server"></use></svg><label for="dns">DNS 设置</label></h2>
+          <select id="dns">
+            <option value="keep">沿用客户端设置</option>
+            <option value="system">系统 DNS</option>
+            <option value="ip">自定义 IP</option>
+            <option value="doh">加密 DNS · DoH</option>
+            <option value="dot">加密 DNS · DoT</option>
+          </select>
+        </div>
+        <div id="resolvers" hidden>
+          <label class="hint" for="resolver" id="dns-label">服务器地址</label>
+          <input id="resolver" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="dns-error" maxlength="512">
+        </div>
+        <p id="dns-error" role="alert"></p>
+        <p class="hint" id="dns-info">默认不改动客户端的 DNS。指定 DNS 后，可在导入时核对或取消应用。</p>
+      </section>
       <div class="history">
         <button id="undo" disabled><svg class="i line" aria-hidden="true"><use href="#icon-undo"></use></svg>撤销</button>
         <button id="reset" disabled><svg class="i line" aria-hidden="true"><use href="#icon-reset"></use></svg>恢复默认</button>
       </div>
     </div>
     <aside id="preview" aria-labelledby="preview-heading">
+      <section class="panel send" aria-labelledby="send-title">
+        <div class="heading">
+          <h2 id="send-title"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#waypoints"></use></svg>导入到 infin</h2>
+          <a class="subtle" href="../wiki/#importer" target="_blank" rel="noopener">使用指南</a>
+        </div>
+        <dl class="recap">
+          <div><dt>订阅来源</dt><dd id="origin">待填写</dd></div>
+          <div><dt>策略分流</dt><dd id="route-summary"></dd></div>
+          <div><dt>DNS</dt><dd id="dns-summary">沿用客户端设置</dd></div>
+        </dl>
+        <button class="button primary launch"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#route"></use></svg>一键导入 infin</button>
+        <p class="hint" id="launch-status" role="status"></p>
+        <p class="hint version-tip">Windows v0.3.19 试用版支持。首次使用请在「订阅 → 网页导入」开启网页唤起。<a href="#compat">旧版与其他导入方式</a></p>
+        <p class="privacy"><svg class="i line" aria-hidden="true"><use href="#lock"></use></svg>订阅不上传官网。唤起链接含订阅信息，请勿分享。</p>
+      </section>
       <div class="panel">
         <div class="heading">
-          <h2 id="preview-heading"><svg class="i line" aria-hidden="true"><use href="#brackets"></use></svg>配置预览</h2>
+          <h2 id="preview-heading"><svg class="i line" aria-hidden="true"><use href="#brackets"></use></svg>策略预览</h2>
           <span class="stats" id="stats" aria-live="polite"></span>
         </div>
         <div class="file">
@@ -101,18 +153,21 @@
           </div>
           <pre tabindex="0" aria-label="infin.conf 文件内容"><code id="code"></code></pre>
         </div>
-        <button class="button primary download"><svg class="i line" aria-hidden="true"><use href="#download"></use></svg>下载配置文件<span>.conf</span></button>
-        <p class="privacy"><svg class="i line" aria-hidden="true"><use href="#lock"></use></svg>仅在浏览器中生成，配置不会上传</p>
+        <button class="button secondary download"><svg class="i line" aria-hidden="true"><use href="#download"></use></svg>下载策略文件<span>.conf</span></button>
+        <p class="hint">预览、复制和下载均不含订阅地址或节点凭据。</p>
       </div>
-      <div class="help">
-        <h3>如何导入配置？</h3>
-        <p>在 infin 中启用自己的订阅，打开「策略组」→「策略配置」→「文件导入」，选择下载的 <strong>infin.conf</strong>。检查并启用后，在「概览」切到规则模式。</p>
-        <a href="../wiki/#start" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#book"></use></svg>查看配置 Wiki</a>
+      <div class="help" id="compat">
+        <h3>没有打开客户端？</h3>
+        <p>一键导入需要支持订阅草稿的新版 infin。请先将网页唤起关联到新版，再点「一键导入」。浏览器提示时请确认接收应用是 infin。</p>
+        <p>已使用新版但没有开启网页唤起？可在可信设备上复制导入链接，粘贴到 infin 的「订阅 → 网页导入」。</p>
+        <button type="button" class="subtle" id="copy-private">复制含订阅信息的导入链接</button>
+        <p>v0.3.18 及更早版本请在「订阅」里添加地址，再到「策略组 → 策略配置 → 文件导入」选择下载的 <strong>infin.conf</strong>。此方式保留原 DNS，需要时请在「设置 → DNS」另行填写。</p>
+        <a href="../wiki/#importer" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#book"></use></svg>查看导入指南</a>
       </div>
     </aside>
     <div class="mobile-actions" hidden>
-      <a href="#preview">预览配置</a>
-      <button class="button primary download"><svg class="i line" aria-hidden="true"><use href="#download"></use></svg>下载 .conf</button>
+      <a href="#preview">查看配置</a>
+      <button class="button primary launch">一键导入 infin</button>
     </div>
   </div>
 </main>

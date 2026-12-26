@@ -24,7 +24,7 @@
     </div>
     <nav aria-label="站点导航">
       <a class="home-link" href="../">官网首页</a>
-      <a href="../generator/">配置生成器</a>
+      <a href="../generator/">在线导入器</a>
       <a href="../#downloads">下载</a>
       <a class="github" aria-label="GitHub 仓库" href="https://github.com/allexxex/infin" rel="noopener noreferrer" target="_blank"><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#github"></use></svg>GitHub</a>
       <button id="theme" class="icon-button" aria-label="切换深浅模式"><svg class="i day" aria-hidden="true"><use href="../assets/icons.svg#moon"></use></svg><svg class="i night" aria-hidden="true"><use href="../assets/icons.svg#sun"></use></svg></button>
@@ -43,6 +43,7 @@
     <nav aria-label="章节目录" class="chapters">
       <div class="nav-group">开始使用</div>
       <a href="#start">第一份策略文件</a>
+      <a href="#importer">在线导入订阅与 DNS</a>
       <a href="#imports">订阅与配置导入</a>
       <div class="nav-group">编写配置</div>
       <a href="#groups">策略组与出站模式</a>
@@ -53,17 +54,17 @@
       <a href="#troubleshoot">排错与恢复</a>
       <a href="#platforms">各平台使用指南</a>
     </nav>
-    <a class="ref" href="../generator/"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#layers"></use></svg>在线配置生成器</a>
+    <a class="ref" href="../generator/"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#layers"></use></svg>在线订阅导入器</a>
     <a class="ref" href="examples/starter.conf" download="starter.conf"><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#package"></use></svg>下载入门配置</a>
   </aside>
   <main>
     <div class="cover">
-      <span>infin Wiki　/　v0.3.18</span>
+      <span>infin Wiki　/　使用指南</span>
       <h1>配置文件指南</h1>
     </div>
     <section id="start" aria-labelledby="title-start">
       <h2 id="title-start"><a href="#start">第一份策略文件</a></h2>
-      <p>想直接生成文件？打开<a href="../generator/">在线配置生成器</a>，选好策略组、分流规则和默认出口，下载 <code>infin.conf</code>。文件只在本机生成，不含订阅或节点凭据。按下面的步骤导入时，选择刚下载的文件即可。</p>
+      <p>想一起配置订阅、策略和 DNS？请看<a href="#importer">在线导入指南</a>。只需要策略文件时，可在<a href="../generator/">在线导入器</a>直接下载 <code>infin.conf</code>，无需填写订阅。</p>
       <p>订阅提供可用的节点，策略文件决定每个连接走哪条线路。下面以 <strong>Windows 版 v0.3.18</strong> 为例，先让局域网直连，其余流量交给 Smart。其他系统请参阅<a href="#platforms">各平台使用指南</a>。</p>
       <ol>
         <li><strong>添加订阅。</strong>打开「订阅」里的「添加订阅」，填入你有权使用的 HTTPS 订阅地址，点「读取订阅」。核对来源和节点，勾选「启用此订阅」并保存。已有可用节点可跳过这一步。</li>
@@ -98,6 +99,22 @@
       <p class="note">示例使用 UTF-8 纯文本和英文逗号。用文本编辑器保存时，请确认文件名没有多出 <code>.txt</code>。以 <code>#</code> 开头的整行可以写注释。</p>
     </section>
 
+    <section id="importer" aria-labelledby="title-importer">
+      <h2 id="title-importer"><a href="#importer">在线导入订阅与 DNS</a></h2>
+      <p><a href="../generator/">打开在线订阅导入器</a>。将订阅、策略和 DNS 一起交给客户端，需要支持订阅草稿的新版 infin。Windows v0.3.19 试用版已支持，v0.3.18 的网页唤起只接受完整配置网址。</p>
+      <ol>
+        <li><strong>启用网页唤起。</strong>在 Windows 的「订阅 → 网页导入」选择「开启网页唤起」。刚切换免安装目录时请选择「改用当前版本」。</li>
+        <li><strong>填入链接。</strong>使用自己有权访问的公网 HTTPS 订阅地址。支持带内联节点的 Clash YAML、Shadowrocket 分享链接列表及 Base64 订阅。只读取节点，不跟随第三方配置中的外部节点源，也不采用其 DNS 和分流规则。</li>
+        <li><strong>按需预览。</strong>点「解析预览」时，浏览器直接请求订阅方。若对方限制跨域访问或要求重定向，可跳过预览，直接让客户端解析。订阅没有内联节点时，请改用可直接返回节点的地址。</li>
+        <li><strong>设置分流。</strong>新增策略组，按「添加规则」填写域名、IP 网段、端口或协议，选择出口。默认局域网直连，其余流量交给 Smart。组内候选来自所有已启用的独立订阅，可按节点名关键词筛选。</li>
+        <li><strong>选择 DNS。</strong>默认沿用客户端现有设置。可以指定系统解析、IP 地址列表、DoH 或 DoT。自定义 DNS 会影响整个工作区，切换策略后依然生效。</li>
+        <li><strong>确认导入。</strong>点「一键导入 infin」，确认打开的应用是 infin。核对来源后读取订阅，在客户端检查节点数量、分流规则和 DNS，再确认导入。想保留原 DNS 可取消勾选。最后到「概览」确认使用规则模式。</li>
+      </ol>
+      <p>同地址的已启用独立订阅会沿用本机节点和更新频率。新增订阅默认为手动刷新，可在「订阅」中调整。取消导入不会改动当前配置。</p>
+      <p class="note">唤起链接含订阅信息，编码不等于加密。只在信任的设备上使用，不要分享该链接。官网不保存订阅地址，复制或下载的策略文件也不含订阅地址。如果手动复制<strong>私人导入链接</strong>并在新版客户端「网页导入」中粘贴，请留意剪贴板历史及同步设置。</p>
+      <h3>旧客户端或超长配置</h3>
+      <p>唤起链接上限为 8192 个字符。超出限制或客户端不支持时，先在「订阅」添加地址，再将下载的 <code>infin.conf</code> 从「策略组 → 策略配置 → 文件导入」导入。此入口保留原 DNS，需在「设置 → DNS」单独设置。</p>
+    </section>
     <section id="imports" aria-labelledby="title-imports">
       <h2 id="title-imports"><a href="#imports">订阅与配置导入</a></h2>
       <p>先看你手里的内容，再决定从哪里导入。只想更换节点时，不必重写分流规则。</p>

@@ -10,7 +10,7 @@ const presets = new Map([
 ]);
 const initial = {
   groups:[{id:"s", name:"Smart", type:"smart"}, {id:"g", name:"Global", type:"select"}],
-  lan:true, rules:[], final:"s"
+  lan:true, rules:[], final:"s", dns:{mode:"keep", address:""}
 };
 let state = initial, nextId = 1, file = "", timer;
 const historyStack = [];
@@ -170,10 +170,35 @@ function render(result = build(state)) {
   $("#undo").disabled = !historyStack.length;
   $("#advice").textContent = result.warnings[0] || "";
   $("#advice").hidden = !result.warnings.length;
-  file = result.text;
+  renderPreview(result);
+  $("#editor").hidden = false;
+}
+
+function renderPreview(result = build(state)) {
+  const dns = state.dns;
+  $("#dns").value = dns.mode;
+  $("#resolver").value = dns.address;
+  const custom = !["keep", "system"].includes(dns.mode);
+  $("#resolvers").hidden = !custom;
+  $("#resolver").placeholder = {ip:"1.1.1.1, 9.9.9.9", doh:"https://dns.example.org/dns-query", dot:"tls://dns.example.org"}[dns.mode] || "";
+  $("#dns-label").textContent = dns.mode === "ip" ? "服务器 IP，可用逗号分隔多项" : "加密 DNS 服务器地址";
+  $("#dns-info").textContent = dns.mode === "keep" ? "保留 infin 中的 DNS 设置。" : "应用后影响整个工作区，切换策略也会保留。可在客户端预览时取消应用。";
+  let error = "";
+  try { file = InfinHandoff.dnsSection(dns.mode, dns.address) + result.text; }
+  catch (e) { error = e.message; file = ""; }
+  $("#dns-error").textContent = error;
+  $("#resolver").setAttribute("aria-invalid", String(!!error));
+  $("#copy-config").disabled = $(".download").disabled = !!error;
+  $("#launch-status").textContent = "";
+  $("#dns-summary").textContent = error ? "请检查 DNS 地址" : $("#dns").selectedOptions[0].textContent;
   $("#stats").textContent = state.groups.length + " 个组 · " + (state.rules.length + Number(state.lan) + 1) + " 条规则";
+  $("#route-summary").textContent = $("#stats").textContent;
   const code = $("#code");
   code.replaceChildren();
+  if (error) {
+    code.textContent = "  " + error;
+    return;
+  }
   for (const line of file.trimEnd().split("\n")) {
     const row = element("span", "source");
     if (line.startsWith("[")) row.append(element("span", "section", line));
@@ -190,7 +215,6 @@ function render(result = build(state)) {
     }
     code.append(row, "\n");
   }
-  $("#editor").hidden = false;
 }
 
 function field(label, control, hint) {
@@ -343,7 +367,7 @@ $("#undo").onclick = () => {
   }
 };
 $("#reset").onclick = () => showDialog("恢复默认配置", [
-  element("p", "", "恢复 Smart 和 Global 两个组，局域网直连，其余流量交给 Smart。可撤销这次操作。")
+  element("p", "", "保留订阅地址，恢复默认策略和分流，DNS 改为沿用客户端设置。可撤销这次操作。")
 ], () => commit(initial, "#add-group"), "恢复默认");
 
 $("#copy-config").onclick = async () => {
@@ -361,6 +385,7 @@ $("#copy-config").onclick = async () => {
 };
 for (const button of document.querySelectorAll(".download")) {
   button.onclick = () => {
+    if (!file) return;
     const url = URL.createObjectURL(new Blob([file], {type:"text/plain;charset=utf-8"}));
     const a = element("a");
     a.href = url;
@@ -372,6 +397,15 @@ for (const button of document.querySelectorAll(".download")) {
     notify("已生成 infin.conf");
   };
 }
+$("#dns").onchange = event => {
+  const mode = event.target.value;
+  commit({...state, dns:{mode, address:""}});
+  if (!$("#resolvers").hidden) $("#resolver").focus();
+};
+$("#resolver").oninput = event => {
+  state = {...state, dns:{...state.dns, address:event.target.value}};
+  renderPreview();
+};
 render();
 const sticky = $(".mobile-actions");
 new IntersectionObserver(entries => {
