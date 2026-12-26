@@ -1,6 +1,11 @@
 <p align="center"><img src="assets/infin.svg" width="84" alt=""></p>
 <h1 align="center">infin</h1>
 
+<p align="center">
+  <a href="https://allexxex.github.io/infin/"><strong>项目官网</strong></a>　·
+  <a href="https://allexxex.github.io/infin/wiki/"><strong>配置 Wiki</strong></a>
+</p>
+
 <p align="center">基于 sing-box 的代理客户端。用订阅管理节点，用策略文件配置分流，让 Smart 按站点和协议选择线路。</p>
 
 > [!WARNING]
