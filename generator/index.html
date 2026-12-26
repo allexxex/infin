@@ -12,12 +12,12 @@
   <link rel="icon" href="../assets/infin-app.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="../assets/touch.png">
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="generator.css">
+  <link rel="stylesheet" href="generator.css?v=2">
   <script src="theme.js"></script>
   <script src="config.js" defer></script>
-  <script src="handoff.js" defer></script>
-  <script src="generator.js" defer></script>
-  <script src="import.js" defer></script>
+  <script src="handoff.js?v=2" defer></script>
+  <script src="generator.js?v=2" defer></script>
+  <script src="import.js?v=2" defer></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="sprites">
@@ -55,6 +55,7 @@
     </div>
   </div>
   <noscript><p class="wrap">请开启 JavaScript 使用导入器，或<a href="../wiki/">前往 Wiki 下载示例文件</a>。</p></noscript>
+  <p id="loading" class="wrap" role="status">正在加载导入器。如果页面长时间没有响应，请<a class="subtle" href="./">刷新重试</a>，或<a class="subtle" href="../wiki/#importer">查看手动导入步骤</a>。</p>
   <div class="wrap work" id="editor" hidden>
     <div class="controls">
       <section class="panel subscription" aria-labelledby="sub-title">
@@ -138,7 +139,7 @@
         </dl>
         <button class="button primary launch"><svg class="i" aria-hidden="true"><use href="../assets/icons.svg#route"></use></svg>一键导入 infin</button>
         <p class="hint" id="launch-status" role="status"></p>
-        <p class="hint version-tip">Windows v0.3.19 试用版支持。首次使用请在「订阅 → 网页导入」开启网页唤起。<a href="#compat">旧版与其他导入方式</a></p>
+        <p class="hint version-tip">当前需 Windows v0.3.19 试用版。首次使用请在「订阅 → 网页导入」开启网页唤起。<a href="#compat">旧版与其他导入方式</a></p>
         <p class="privacy"><svg class="i line" aria-hidden="true"><use href="#lock"></use></svg>订阅不上传官网。唤起链接含订阅信息，请勿分享。</p>
       </section>
       <div class="panel">
@@ -154,11 +155,11 @@
           <pre tabindex="0" aria-label="infin.conf 文件内容"><code id="code"></code></pre>
         </div>
         <button class="button secondary download"><svg class="i line" aria-hidden="true"><use href="#download"></use></svg>下载策略文件<span>.conf</span></button>
-        <p class="hint">预览、复制和下载均不含订阅地址或节点凭据。</p>
+        <p class="hint">复制和下载的策略文件不含订阅地址或节点凭据。</p>
       </div>
       <div class="help" id="compat">
         <h3>没有打开客户端？</h3>
-        <p>一键导入需要支持订阅草稿的新版 infin。请先将网页唤起关联到新版，再点「一键导入」。浏览器提示时请确认接收应用是 infin。</p>
+        <p>一键导入已加入<a href="https://github.com/allexxex/infin/blob/main/docs/WebImport.md" target="_blank" rel="noopener">客户端开发版</a>，尚未随正式版发布。请先将网页唤起关联到支持此功能的版本，浏览器提示时请确认接收应用是 infin。</p>
         <p>已使用新版但没有开启网页唤起？可在可信设备上复制导入链接，粘贴到 infin 的「订阅 → 网页导入」。</p>
         <button type="button" class="subtle" id="copy-private">复制含订阅信息的导入链接</button>
         <p>v0.3.18 及更早版本请在「订阅」里添加地址，再到「策略组 → 策略配置 → 文件导入」选择下载的 <strong>infin.conf</strong>。此方式保留原 DNS，需要时请在「设置 → DNS」另行填写。</p>

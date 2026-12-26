@@ -406,8 +406,3 @@ $("#resolver").oninput = event => {
   state = {...state, dns:{...state.dns, address:event.target.value}};
   renderPreview();
 };
-render();
-const sticky = $(".mobile-actions");
-new IntersectionObserver(entries => {
-  sticky.hidden = entries[0].isIntersecting || entries[0].boundingClientRect.top < 0;
-}, {rootMargin:"0px 0px -90px 0px"}).observe($("#preview"));

@@ -108,6 +108,8 @@ h3{font-size:1.02rem;line-height:1.5;font-weight:650}
 .help a{font-size:.89rem;width:fit-content}
 .help a:hover{text-decoration:underline;text-underline-offset:.25em}
 .subtle,.version-tip a{color:var(--active);font-size:.88rem;font-weight:610}
+#loading{padding:2rem 0;color:var(--copy)}
+.help p a{display:inline;padding:0 .15rem}
 .version-tip a{display:inline-block}
 .subtle:hover,.version-tip a:hover{text-decoration:underline;text-underline-offset:.2em}
 .subscription.panel,.dns.panel{padding-bottom:1.25rem}

@@ -187,4 +187,13 @@
       window.location.assign(uri);
     };
   }
+  // Reveal the editor only after both policy controls and the handoff are ready.
+  if (typeof InfinHandoff !== "undefined" && typeof render === "function") {
+    render();
+    $("#loading").hidden = true;
+    const sticky = $(".mobile-actions");
+    new IntersectionObserver(entries => {
+      sticky.hidden = entries[0].isIntersecting || entries[0].boundingClientRect.top < 0;
+    }, {rootMargin:"0px 0px -90px 0px"}).observe($("#preview"));
+  }
 })();
