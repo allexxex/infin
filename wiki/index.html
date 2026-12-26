@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>配置 Wiki · infin 使用指南</title>
+  <meta name="description" content="从第一份 infin .conf 文件开始，学习导入订阅、编写策略组、按域名分流、筛选节点和设置链式代理。附完整配置示例与排错步骤。">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://allexxex.github.io/infin/wiki/">
+  <link rel="icon" href="../assets/infin-app.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../assets/touch.png">
+  <script>try { if (localStorage.getItem('infin-theme') === 'dark') document.documentElement.dataset.theme = 'dark' } catch {}</script>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="wiki.css">
+  <script src="wiki.js" defer></script>
+</head>
+<body>
+<a href="#start" class="skip">跳到正文</a>
+<header class="stuck">
+  <div class="docs-wrap bar">
+    <div class="identity">
+      <a href="../" class="brand" aria-label="infin 首页"><img class="day" src="../assets/infin.svg" width="44" height="26" alt=""><img class="night" src="../assets/infin-dark.svg" width="44" height="26" alt="">infin</a>
+      <a class="wiki-label" href="./" aria-current="page">配置 Wiki</a>
+    </div>
+    <nav aria-label="站点导航">
+      <a class="home-link" href="../">官网首页</a>
+      <a href="../#downloads">下载</a>
+      <a class="github" aria-label="GitHub 仓库" href="https://github.com/allexxex/infin" rel="noopener noreferrer" target="_blank"><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#github"></use></svg>GitHub</a>
+      <button id="theme" class="icon-button" aria-label="切换深浅模式"><svg class="i day" aria-hidden="true"><use href="../assets/icons.svg#moon"></use></svg><svg class="i night" aria-hidden="true"><use href="../assets/icons.svg#sun"></use></svg></button>
+      <button class="mobile-nav" aria-expanded="false" aria-controls="contents"><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#menu"></use></svg>目录</button>
+    </nav>
+  </div>
+</header>
+<div class="docs-wrap layout">
+  <aside id="contents" aria-label="文档导航">
+    <div class="search" hidden>
+      <svg aria-hidden="true" class="i" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L21 21"/></svg>
+      <input id="filter" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" maxlength="60">
+      <kbd>/</kbd>
+    </div>
+    <p id="results" role="status"></p>
+    <nav aria-label="章节目录" class="chapters">
+      <div class="nav-group">开始使用</div>
+      <a href="#start">第一份策略文件</a>
+      <a href="#imports">订阅与配置导入</a>
+      <div class="nav-group">编写配置</div>
+      <a href="#groups">策略组与出站模式</a>
+      <a href="#domains">域名规则与优先级</a>
+      <a href="#names">节点筛选与出口地区</a>
+      <a href="#chain">链式代理</a>
+      <div class="nav-group">帮助与参考</div>
+      <a href="#troubleshoot">排错与恢复</a>
+      <a href="#platforms">各平台使用指南</a>
+    </nav>
+    <a class="ref" href="examples/starter.conf" download="starter.conf"><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#package"></use></svg>下载入门配置</a>
+  </aside>
+  <main>
+    <div class="cover">
+      <span>infin Wiki　/　v0.3.18</span>
+      <h1>配置文件指南</h1>
+    </div>
+    <section id="start" aria-labelledby="title-start">
+      <h2 id="title-start"><a href="#start">第一份策略文件</a></h2>
+      <p>订阅提供可用的节点，策略文件决定每个连接走哪条线路。下面以 <strong>Windows 版 v0.3.18</strong> 为例，先让局域网直连，其余流量交给 Smart。其他系统请参阅<a href="#platforms">各平台使用指南</a>。</p>
+      <ol>
+        <li><strong>添加订阅。</strong>打开「订阅」里的「添加订阅」，填入你有权使用的 HTTPS 订阅地址，点「读取订阅」。核对来源和节点，勾选「启用此订阅」并保存。已有可用节点可跳过这一步。</li>
+        <li><strong>新建文件。</strong>打开「策略组」里的「策略配置」，点「新建配置」，填入文件名 <code>starter.conf</code>，粘贴下方内容。也可以下载文件后选「文件导入」。</li>
+      </ol>
+      <figure class="sample" id="sample-starter">
+        <figcaption><span><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#book"></use></svg>starter.conf</span><span><button type="button" class="copy" hidden>复制</button><a href="examples/starter.conf" download="starter.conf">下载</a></span></figcaption>
+        <pre tabindex="0" aria-label="starter.conf 配置内容"><code><span class="ini-section">[Proxy Group]</span>
+<span class="line"><span class="ini-key">Smart</span> = smart, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Global</span> = select, include-all-proxies=<span class="ini-val">true</span></span>
+
+<span class="ini-section">[Rule]</span>
+<span class="line"><span class="ini-key">RULE-SET</span>,LAN,<span class="ini-val">DIRECT</span>,no-resolve</span>
+<span class="line"><span class="ini-key">FINAL</span>,Smart</span>
+</code></pre>
+      </figure>
+      <ol start="3">
+        <li><strong>检查并启用。</strong>点「检查」，通过后选「保存并启用」。暂时不切换可选「仅保存」。一台设备可以保存多份策略，每次只启用一份。</li>
+        <li><strong>确认实际出口。</strong>在「概览」选「规则」，开启「系统代理」。如果看到「应用更改」，先点它。用支持系统代理的浏览器打开一个新网页，到「连接」核对请求、命中的规则和出口。</li>
+      </ol>
+      <h3>逐行读懂配置</h3>
+      <dl>
+        <dt><code>[Proxy Group]</code></dt>
+        <dd>这里定义策略组。<code>Smart</code> 是组名，等号右边的 <code>smart</code> 表示按站点和协议选路。<code>include-all-proxies=true</code> 把已启用的节点纳入候选。</dd>
+        <dt><code>Global = select, …</code></dt>
+        <dd>切到全局模式时，使用名为 <code>Global</code> 的组。这里用 <code>select</code>，可以在组内手选线路。</dd>
+        <dt><code>[Rule]</code></dt>
+        <dd>从这里开始写规则。<code>RULE-SET,LAN,DIRECT,no-resolve</code> 让命中 LAN 规则集的连接直连。<code>no-resolve</code> 表示不为判断这条 IP 规则额外解析域名。</dd>
+        <dt><code>FINAL,Smart</code></dt>
+        <dd>前面的规则都没有命中时，使用 Smart 组。把 <code>FINAL</code> 放在最后。</dd>
+      </dl>
+      <p class="note">示例使用 UTF-8 纯文本和英文逗号。用文本编辑器保存时，请确认文件名没有多出 <code>.txt</code>。以 <code>#</code> 开头的整行可以写注释。</p>
+    </section>
+
+    <section id="imports" aria-labelledby="title-imports">
+      <h2 id="title-imports"><a href="#imports">订阅与配置导入</a></h2>
+      <p>先看你手里的内容，再决定从哪里导入。只想更换节点时，不必重写分流规则。</p>
+      <h3>只有节点或订阅地址</h3>
+      <p>在「订阅」中添加地址，或通过「文件导入」选择本地文件。支持从 Clash YAML、Shadowrocket 分享链接列表和 sing-box 节点 JSON 等格式提取支持的节点，保留原有策略、规则和 DNS。</p>
+      <h3>只有分流规则或策略组</h3>
+      <p>本页的五份 <code>.conf</code> 都属于这一类。用「策略组」里的「策略配置」导入，它们使用现有订阅，不包含节点账号。切换策略文件时，独立订阅会保留。</p>
+      <h3>包含节点、策略和 DNS 的完整配置</h3>
+      <p>到「订阅」里的「网页导入」粘贴可信的 HTTPS 配置地址，选「读取并预览」。逐项核对来源、节点、规则与 DNS 后再确认。若想保留自己的 DNS，请取消勾选「同时使用上面的 DNS 和域名映射」。切回旧策略不会自动还原已导入的 DNS。</p>
+      <p>要从外部网页唤起 Windows 客户端，先在上述窗口点「开启网页唤起」。<a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/WebImport.md" target="_blank" rel="noopener noreferrer">查看网页导入教程</a></p>
+    </section>
+
+    <section id="groups" aria-labelledby="title-groups">
+      <h2 id="title-groups"><a href="#groups">策略组与出站模式</a></h2>
+      <p>每行按 <code>组名 = 类型, 成员或参数</code> 填写。先定义组，再在规则的最后一列引用它。示例中的 <code>example.org</code> 和 <code>example.net</code> 是演示域名，请按需替换。</p>
+      <figure class="sample" id="sample-groups">
+        <figcaption><span><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#book"></use></svg>groups.conf</span><span><button type="button" class="copy" hidden>复制</button><a href="examples/groups.conf" download="groups.conf">下载</a></span></figcaption>
+        <pre tabindex="0" aria-label="groups.conf 配置内容"><code><span class="ini-section">[Proxy Group]</span>
+<span class="line"><span class="ini-key">Smart</span> = smart, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Global</span> = select, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Manual</span> = select, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Fast</span> = url-test, include-all-proxies=<span class="ini-val">true</span></span>
+
+<span class="ini-section">[Rule]</span>
+<span class="line"><span class="ini-key">RULE-SET</span>,LAN,<span class="ini-val">DIRECT</span>,no-resolve</span>
+<span class="line"><span class="ini-key">DOMAIN-SUFFIX</span>,example.org,Manual</span>
+<span class="line"><span class="ini-key">DOMAIN-SUFFIX</span>,example.net,Fast</span>
+<span class="line"><span class="ini-key">FINAL</span>,Smart</span>
+</code></pre>
+      </figure>
+      <dl>
+        <dt>手选 <code>select</code></dt><dd>访问 <code>example.org</code> 时使用 Manual。在「策略组」找到它，选择一条已启用的线路。</dd>
+        <dt>自动测速 <code>url-test</code></dt><dd>访问 <code>example.net</code> 时使用 Fast，根据测速目标的延迟自动选路。单个测试目标的结果不能代表所有站点。</dd>
+        <dt>智能选路 <code>smart</code></dt><dd>其余未匹配流量由 Smart 处理。站点或协议不同，选择的线路也可能不同。「选路实况」显示最近成功和常用的线路，「选路记录」可以查看原因。</dd>
+      </dl>
+      <h3>为什么切换模式后规则变了？</h3>
+      <p><strong>规则模式</strong>依次检查 <code>[Rule]</code>。<strong>全局模式</strong>跳过这些规则，使用 <code>Global</code>。<strong>直连模式</strong>直接访问目标。要测试文件里的规则，请先回到规则模式。</p>
+    </section>
+
+    <section id="domains" aria-labelledby="title-domains">
+      <h2 id="title-domains"><a href="#domains">域名规则与优先级</a></h2>
+      <p>规则从上往下检查，命中第一条就停止。要让某个子域名例外，先写完整域名 <code>DOMAIN</code>，再写覆盖整个域名及子域名的 <code>DOMAIN-SUFFIX</code>。</p>
+      <figure class="sample" id="sample-domains">
+        <figcaption><span><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#book"></use></svg>domains.conf</span><span><button type="button" class="copy" hidden>复制</button><a href="examples/domains.conf" download="domains.conf">下载</a></span></figcaption>
+        <pre tabindex="0" aria-label="domains.conf 配置内容"><code><span class="ini-section">[Proxy Group]</span>
+<span class="line"><span class="ini-key">Smart</span> = smart, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Global</span> = select, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Manual</span> = select, include-all-proxies=<span class="ini-val">true</span></span>
+
+<span class="ini-section">[Rule]</span>
+<span class="line"><span class="ini-key">RULE-SET</span>,LAN,<span class="ini-val">DIRECT</span>,no-resolve</span>
+<span class="line"><span class="ini-key">DOMAIN</span>,login.example.org,<span class="ini-val">DIRECT</span></span>
+<span class="line"><span class="ini-key">DOMAIN-SUFFIX</span>,example.org,Manual</span>
+<span class="line"><span class="ini-key">DOMAIN</span>,ads.example.net,<span class="ini-val">REJECT</span></span>
+<span class="line"><span class="ini-key">FINAL</span>,Smart</span>
+</code></pre>
+      </figure>
+      <div class="try" hidden>
+        <h3>试试哪个规则会命中</h3>
+        <p>选择一个示例域名，查看上方配置会如何处理。演示只匹配文本，不访问这些站点。</p>
+        <div role="group" aria-label="选择示例域名">
+          <button type="button">login.example.org</button>
+          <button type="button">docs.example.org</button>
+          <button type="button">ads.example.net</button>
+          <button type="button">example.com</button>
+        </div>
+        <output aria-live="polite"></output>
+      </div>
+      <p>登录页 <code>login.example.org</code> 直连，同一域名下的文档站 <code>docs.example.org</code> 走 Manual。调换两条规则的位置，登录页就会先命中后缀规则。<code>REJECT</code> 会拒绝指定连接，其他未命中流量仍交给 Smart。</p>
+      <p>如果目标是 IP 网段，可以在 <code>FINAL</code> 前加一行 <code>IP-CIDR,192.168.0.0/16,DIRECT,no-resolve</code>。若前面已有 LAN 直连规则，这个私有网段通常已经被覆盖。</p>
+    </section>
+
+    <section id="names" aria-labelledby="title-names">
+      <h2 id="title-names"><a href="#names">节点筛选与出口地区</a></h2>
+      <p>订阅经常改名时，可以用共同的命名特征筛选候选。假设节点叫 <code>JP-01</code>、<code>SG-02</code> 或「日本 01」，下面两种写法都能选中它们。导入前请根据自己的节点名称调整表达式。</p>
+      <figure class="sample" id="sample-names">
+        <figcaption><span><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#book"></use></svg>names.conf</span><span><button type="button" class="copy" hidden>复制</button><a href="examples/names.conf" download="names.conf">下载</a></span></figcaption>
+        <pre tabindex="0" aria-label="names.conf 配置内容"><code><span class="ini-section">[Proxy Group]</span>
+<span class="line"><span class="ini-key">Smart</span> = smart, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Global</span> = select, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Asia</span> = smart, include-all-proxies=<span class="ini-val">true</span>, policy-regex-filter="日本|新加坡|^(JP|SG)-"</span>
+
+<span class="ini-section">[Rule]</span>
+<span class="line"><span class="ini-key">RULE-SET</span>,LAN,<span class="ini-val">DIRECT</span>,no-resolve</span>
+<span class="line"><span class="ini-key">DOMAIN-SUFFIX</span>,example.org,Asia</span>
+<span class="line"><span class="ini-key">DOMAIN-SUFFIX</span>,example.net,REGEX(日本|新加坡|^(JP|SG)-)</span>
+<span class="line"><span class="ini-key">FINAL</span>,Smart</span>
+</code></pre>
+      </figure>
+      <ul>
+        <li><strong>多个网站共用。</strong>用 <code>policy-regex-filter</code> 在组内筛选，再让多条规则引用 <code>Asia</code> 组。</li>
+        <li><strong>只有一条规则需要筛选。</strong>用 <code>REGEX(...)</code> 作出口，让 Smart 在匹配的节点中选择。<code>|</code> 表示“或”，<code>^</code> 表示名称开头。可在「路由规则」的出站策略中选「按节点名正则匹配…」预览候选。</li>
+      </ul>
+      <h3>名称能代表实际出口吗？</h3>
+      <p>名称只是标签。需要按实测结果限制出口时，可以在 Smart 组定义的末尾追加 <code>, include-exit-country="JP,SG"</code>。多个地区码用英文逗号分隔，整体加英文双引号。如果同时设置排除名单，排除优先。</p>
+      <p class="note">开启实测筛选会通过所选路径请求第三方 IP 回显服务，服务能看到该路径的公网 IP。IPv4 与 IPv6 分开验证。没有合格出口时，受限连接会被拒绝，未经验证的 UDP 和 QUIC 也会受限。<a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/0.3.16.md" target="_blank" rel="noopener noreferrer">了解检测方式与限制</a></p>
+    </section>
+
+    <section id="chain" aria-labelledby="title-chain">
+      <h2 id="title-chain"><a href="#chain">链式代理</a></h2>
+      <p>让某个站点的流量依次经过两个节点。先把 <code>HK-01</code> 和 <code>JP-01</code> 换成两个不同、已启用节点的完整名称。节点名包含逗号或等号时，请用英文双引号包住。</p>
+      <figure class="sample" id="sample-chain">
+        <figcaption><span><svg class="i " aria-hidden="true"><use href="../assets/icons.svg#book"></use></svg>chain.conf</span><span><button type="button" class="copy" hidden>复制</button><a href="examples/chain.conf" download="chain.conf">下载</a></span></figcaption>
+        <pre tabindex="0" aria-label="chain.conf 配置内容"><code><span class="ini-section">[Proxy Group]</span>
+<span class="line"><span class="ini-key">Smart</span> = smart, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Global</span> = select, include-all-proxies=<span class="ini-val">true</span></span>
+<span class="line"><span class="ini-key">Relay</span> = chain, HK-01, JP-01</span>
+
+<span class="ini-section">[Rule]</span>
+<span class="line"><span class="ini-key">RULE-SET</span>,LAN,<span class="ini-val">DIRECT</span>,no-resolve</span>
+<span class="line"><span class="ini-key">DOMAIN-SUFFIX</span>,example.org,Relay</span>
+<span class="line"><span class="ini-key">FINAL</span>,Smart</span>
+</code></pre>
+      </figure>
+      <p>访问 <code>example.org</code> 时，先经过 HK-01，再从 JP-01 出站。只定义 Relay 还不够，需要在规则中引用它。其他未匹配的连接仍由 Smart 选路。</p>
+      <h3>固定一端，让另一端自动选择</h3>
+      <p>固定出口时，把 Relay 那行改为 <code>Relay = chain, Smart, JP-01</code>。固定入口时，改为 <code>Relay = chain, HK-01, Smart</code>。两种方案选一种，固定节点仍须替换成自己的名称。</p>
+      <p>一条链只能有一端使用 Smart，中转用固定节点。Smart 会排除这条链里的固定节点，因此还要有其他候选可选。启用后到「策略组」中的链路详情点「整链测速」。如果下一跳使用 Hysteria2 或 TUIC，前一跳需要支持 UDP。</p>
+    </section>
+
+    <section id="troubleshoot" aria-labelledby="title-troubleshoot">
+      <h2 id="title-troubleshoot"><a href="#troubleshoot">排错与恢复</a></h2>
+      <p>先记下正在使用的策略文件名。要撤销本次改动，在「策略配置」重新启用原来的文件，应用更改后再测试新连接。</p>
+      <dl>
+        <dt>文件检查提示缺少节点或名称冲突</dt><dd>按「定位到行」查找错误。核对订阅是否启用、节点名中的空格、拼写和大小写。组名不要与节点、其他组或内置出口重名，例如 <code>Auto</code> 是保留名称。</dd>
+        <dt>导入后没有可用节点</dt><dd>检查导入的是策略还是订阅。如果 Clash 文件只有 <code>proxy-providers</code> 外部引用，请单独添加节点来源。订阅读取失败时，在「更多操作」中打开「诊断」。</dd>
+        <dt>规则已经改了，出口却没有变化</dt><dd>核对启用的文件与规则模式，点击「应用更改」，检查是否被更靠前的规则命中。重新建立连接后，再到「连接」查看出口。</dd>
+        <dt>有些应用没有经过系统代理</dt><dd>先确认应用是否遵循系统代理设置。需要接管更多应用时，可以切换到 TUN 模式。两者互斥，切换可能会中断连接，首次使用 TUN 可能需要授权安装服务。</dd>
+        <dt>如何备份和迁移？</dt><dd>在 Windows 的「设置」中打开「安全与备份」，导出加密备份，保存在应用目录外并妥善保存密码。换电脑后用「恢复备份」导入。只复制免安装目录无法迁移订阅。</dd>
+      </dl>
+      <p>向 <a href="https://github.com/allexxex/infin/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> 提交问题时，注明系统和版本、预期与实际出口。请先移除真实订阅地址、二维码、令牌和密码。</p>
+    </section>
+
+    <section id="platforms" aria-labelledby="title-platforms">
+      <h2 id="title-platforms"><a href="#platforms">各平台使用指南</a></h2>
+      <p>从<a href="../#downloads">官方下载页</a>选择对应平台并核对 SHA-256。下列链接指向 v0.3.18 仓库文档，便于核对平台差异。</p>
+      <ul class="platform-docs">
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/Windows.md" target="_blank" rel="noopener noreferrer">Windows</a><span>免安装版与安装版、系统代理、TUN 和 DNS。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/platforms/desktop/macos/README.md" target="_blank" rel="noopener noreferrer">macOS</a><span>通用版安装、本机服务和权限。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/platforms/android/README.md" target="_blank" rel="noopener noreferrer">Android</a><span>APK 架构、签名迁移和移动端操作。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/Linux桌面使用.md" target="_blank" rel="noopener noreferrer">Linux</a><span>桌面试用版启动与依赖检查。另见<a href="https://github.com/allexxex/infin/blob/v0.3.18/cli/README.md" target="_blank" rel="noopener noreferrer">命令行指南</a>。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/platforms/openwrt/README.md" target="_blank" rel="noopener noreferrer">OpenWrt</a><span>管理包、内核、策略程序和路由器服务。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/ios-0.3.18-r1.md" target="_blank" rel="noopener noreferrer">iOS 等预览版</a><span>iOS、iPadOS 和 tvOS 预览包未签名，尚未经过真机验证。</span></li>
+      </ul>
+      <p><a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/Policy.md" target="_blank" rel="noopener noreferrer">策略文件参考</a>　<a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/AppUpdates.md" target="_blank" rel="noopener noreferrer">更新与备份</a>　<a href="#start">回到开头</a></p>
+    </section>
+  </main>
+</div>
+<footer>
+  <div class="docs-wrap">
+    <p><a href="../">infin 官网</a>　·　<a href="../#downloads">下载</a>　·　<a href="https://github.com/allexxex/infin">GitHub</a></p>
+    <p>本项目不面向中国大陆提供「翻墙」业务，不提供、销售或代购代理节点、账号、订阅或跨境网络接入服务。<a href="../#usage">用途声明与免责声明</a></p>
+  </div>
+</footer>
+<div id="feedback" role="status" aria-live="polite"></div>
+</body>
+</html>

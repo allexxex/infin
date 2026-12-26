@@ -24,7 +24,7 @@ document.addEventListener("keydown", event => {
 header.addEventListener("focusout", event => {
   if (event.relatedTarget && !header.contains(event.relatedTarget)) setMenu(false);
 });
-const links = all("#nav a").map(a => [a, $(a.hash)]);
+const links = all('#nav a[href^="#"]').map(a => [a, document.getElementById(a.hash.slice(1))]);
 function updateHeader() {
   const cutoff = header.offsetHeight + 45;
   header.classList.toggle("stuck", scrollY > 30);
