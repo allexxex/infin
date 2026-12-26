@@ -3,11 +3,12 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 const {runInNewContext}=require('node:vm')
-const files=['policy','desktop','codec','proxy-profile','groups','surge-rules','profile-import','resource-sync','strategy-config','studio-profiles','studio-web','workspace']
+const files=['../assets/js-yaml.min','policy','desktop','codec','proxy-profile','groups','surge-rules','profile-import','resource-sync','strategy-config','studio-profiles','studio-subs','studio-web','workspace']
 const source=files.map(f=>readFileSync(join(__dirname,f+'.js'),'utf8')).join('\n;\n').replace('return {active,init}','')
 function setup(){
  return runInNewContext('(()=>{\n'+source+`
  model=blank()
+ const studioJob=null,$=()=>null
  save=()=>{studioProfilesSync(model);rev++};say=render=()=>{}
  return {
   initial:text=>{const batch=completeProfile(text);model=importModel(batch);model.profiles.forEach(p=>{delete p.importedLocal;delete p.proxyScope});return model},
@@ -21,7 +22,15 @@ function setup(){
   plans:()=>selectionPlan(model),
   reload:()=>model=validateProfile(JSON.parse(JSON.stringify(model))),
   validate:validateProfile,
-  link:webImportSource,web:webImportPreview,options:webImportOptions,
+  link:webImportSource,web:webImportPreview,draft:webDraftPreview,options:webImportOptions,
+  simulate:(link,response)=>{
+   const dialogs=[],requests=[]
+   openDialog=(title,body,submit)=>dialogs.push({title,body,submit})
+   getRemote=async url=>{requests.push(url);return response}
+   spShow=()=>{}
+   studioWebOpen(link)
+   return {dialogs,requests}
+  },
   adopt:next=>{model=validateProfile(JSON.parse(JSON.stringify(next)))},
   render:()=>studioProfilesPage(),
   display:(raw,name)=>{spEdit={...spNew('local'),raw,name};return studioProfilesPage()}
@@ -29,6 +38,113 @@ function setup(){
  })()`,{URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,i:()=>'',document:{querySelector:()=>null},location:{search:'?console'}})
 }
 const nodes='[Proxy]\nA = socks5,127.0.0.1,9001\nB = socks5,127.0.0.1,9002'
+const feed='https://feed.example.org/nodes?private-ID=sample&kind=auto'
+const policy='[Proxy Group]\nSmart = smart, include-all-proxies=true\nGlobal = select, include-all-proxies=true\n办公 = url-test, include-all-proxies=true, policy-regex-filter="JP|SG"\n\n[Rule]\nRULE-SET,LAN,DIRECT,no-resolve\nDOMAIN-SUFFIX,example.org,办公\nFINAL,Smart\n'
+const draftLink=(text=policy,url=feed,v=1)=>'infin://import?draft='+Buffer.from(JSON.stringify([v,url,text])).toString('base64url')
+const clash='proxies:\n  - {name: JP, type: socks5, server: 127.0.0.1, port: 3081}\ndns: {enable: true}\nproxy-providers:\n  remote: {type: http, url: https://ignore.invalid/feed}\nrules:\n  - MATCH,REJECT'
+const sr='socks5://'+Buffer.from('user:secret@127.0.0.1:8888').toString('base64url')+'?remarks=SG'
+test('web draft validates the source and permitted policy before authorizing a fetch',()=>{
+ const a=setup()
+ assert.equal(a.link(draftLink()).url,feed)
+ assert.equal(a.link(draftLink()).draft,policy)
+ const invalid=[
+  draftLink(policy,'http://example.org'),draftLink(policy,'https://user@example.org'),
+  draftLink(policy,'https://127.0.0.1'),draftLink(policy,feed,2),draftLink(policy,1),
+  draftLink(policy,feed+'#secret'),draftLink(policy,feed+'%GG'),
+  draftLink()+'=',draftLink()+'&name=X',draftLink()+'&draft=x',draftLink()+'&url=https://example.org',
+  'infin://import?draft=__8','infin://import?draft=AA','infin://import?draft='+'x'.repeat(8192),
+  ...['[Proxy]\nA = socks5,127.0.0.1,9001','[Host]\na.example = 127.0.0.1',
+   '[General]\nhttp-listen = 0.0.0.0','[General]\ndns-server = 256.0.0.1',
+   '[General]\nencrypted-dns-server = https://account@host.example.org',
+   '[General]\ndns-server = system\nbypass-system = true','[Script]\nx = other'].map(extra=>draftLink(extra+'\n\n'+policy)),
+  draftLink(policy+'[Rule]\nFINAL,DIRECT'),draftLink(policy.replace('FINAL,Smart','FINAL,Unknown')),
+  draftLink(policy.replace('include-all-proxies=true','policy-path='+feed)),
+  draftLink(policy.replace('DOMAIN-SUFFIX,example.org','RULE-SET,https://other.example.org/list')),
+  draftLink(policy.replace('DOMAIN-SUFFIX,example.org','PROCESS-NAME,secret')),
+  draftLink(policy.replace('DOMAIN-SUFFIX,example.org','IP-CIDR,10.0.0.0/33')),
+  draftLink(policy.replace('JP|SG','(.*)+')),draftLink(policy.replace('JP|SG','SG", test-url="https://other.example.org/'))
+ ]
+ for(const input of invalid)assert.throws(()=>a.link(input),e=>e.safe&&!e.message.includes('private-ID'))
+ assert.equal(a.state.profiles.length,0)
+})
+test('web drafts preview only subscription nodes and the local plan, with user-controlled DNS',()=>{
+ for(const [text,format,tag,dns] of [
+  [clash,'Clash YAML','JP','dns-server = 1.1.1.1, 9.9.9.9'],
+  [Buffer.from(clash).toString('base64'),'Clash YAML','JP','dns-server = system'],
+  [sr,'Shadowrocket','SG','encrypted-dns-server = tls://dns.example.org'],
+  [Buffer.from(sr).toString('base64'),'Shadowrocket','SG','encrypted-dns-server = https://dns.example.org/dns-query']
+ ]){
+  const a=setup(),before=JSON.stringify(a.state),raw='[General]\n'+dns+'\n\n'+policy
+  const {next,batch,info,file}=a.draft(a.link(draftLink(raw)),text)
+  assert.equal(JSON.stringify(a.state),before)
+  assert.equal(file.format,'local')
+  assert.equal(file.url,'')
+  assert.equal(file.raw,raw)
+  assert.ok(info.includes(format))
+  assert.match(info,/1 个节点/)
+  assert.doesNotMatch(info,/secret|private-ID|ignore\.invalid/)
+  assert.equal(next.profiles.length,1)
+  assert.equal(next.profiles[0].url,feed)
+  assert.equal(next.profiles[0].period,0)
+  assert.equal(next.profiles[0].nodes[0].tag,tag)
+  assert.equal(next.policy.final,'Smart')
+  assert.equal(next.policy.rules.at(-1).target,'办公')
+  assert.equal(a.options(next,batch,false).policy.dnsProfile,a.state.policy.dnsProfile)
+  a.adopt(a.options(next,batch,true))
+  a.reload()
+  assert.ok(a.state.policy.dnsProfile.includes(dns))
+  assert.equal(a.config.route.final,'Smart')
+  assert.equal(a.activate(0).profiles.length,1)
+  assert.equal(a.activate(1).policy.final,'Smart')
+ }
+})
+test('web drafts preserve independent subscriptions, reject incomplete imports and reuse existing local edits',()=>{
+ const a=setup(),source=a.link(draftLink())
+ a.initial(nodes)
+ const before=JSON.stringify(a.state)
+ assert.throws(()=>a.draft(source,'proxy-providers:\n  remote: {type: http, url: https://ignore.invalid/feed}'))
+ assert.throws(()=>a.draft(source,nodes))
+ assert.equal(JSON.stringify(a.state),before)
+ a.adopt(a.draft(source,clash).next)
+ assert.equal(a.state.profiles.length,2)
+ const local=a.state.profiles[1]
+ local.sourceEdited=true;local.period=180
+ const again=a.draft(source,sr)
+ assert.equal(again.next.profiles.length,2)
+ assert.equal(again.next.profiles[1].period,180)
+ assert.equal(again.next.profiles[1].sourceEdited,true)
+ assert.equal(again.next.profiles[1].nodes[0].tag,'JP')
+ assert.match(again.info,/沿用原订阅/)
+ assert.equal(again.file.name,'feed.example.org 2.conf')
+ local.enabled=false
+ assert.throws(()=>a.draft(source,sr),/停用/)
+ assert.equal(local.enabled,false)
+})
+test('web draft activation never fetches before consent or commits before the final confirmation',async()=>{
+ const a=setup(),link=draftLink('[General]\ndns-server = 1.1.1.1\n\n'+policy)
+ const before=JSON.stringify(a.state)
+ const {dialogs,requests}=a.simulate(link,clash)
+ assert.equal(requests.length,0)
+ assert.equal(dialogs.length,1)
+ assert.match(dialogs[0].body,/feed\.example\.org/)
+ assert.doesNotMatch(dialogs[0].body,/private-ID/)
+ await dialogs[0].submit()
+ assert.deepEqual([...requests],[feed])
+ assert.equal(dialogs.length,2)
+ assert.match(dialogs[1].body,/Clash YAML/)
+ assert.doesNotMatch(dialogs[1].body,/ignore\.invalid|private-ID/)
+ assert.equal(JSON.stringify(a.state),before)
+ await dialogs[1].submit(new Set(['dns']))
+ assert.equal(a.state.profiles.length,1)
+ assert.match(a.state.policy.dnsProfile,/1\.1\.1\.1/)
+ const existing=a.simulate(link,'unexpected')
+ await existing.dialogs[0].submit()
+ assert.equal(existing.requests.length,0)
+ assert.match(existing.dialogs[1].body,/沿用原订阅/)
+ a.reload()
+ await assert.rejects(existing.dialogs[1].submit(new Set()),/已变化/)
+ assert.equal(a.state.profiles.length,1)
+})
 const webSample=readFileSync(join(__dirname,'../docs/web-import.conf'),'utf8').trim()
 test('both web import tutorial examples and the static HTML link use the live parser',()=>{
  const doc=readFileSync(join(__dirname,'../docs/WebImport.md'),'utf8').replaceAll('\r\n','\n')
