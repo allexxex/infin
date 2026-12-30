@@ -6,8 +6,9 @@ const fs=require('node:fs')
 const path=require('node:path')
 const assert=require('node:assert/strict')
 const repo='allexxex/infin'
-const upstream='sing-box-1.14.9-source.tar.gz'
-const upstreamDigest='0ab5b568826632ee4e38354b269bf30d6737ac20639c48da03d4bc8c191beef3'
+const core=require('./server-upstream.cjs').validatePin(require('../platforms/server/core.json'))
+const upstream='sing-box-'+core.version+'-source.tar.gz'
+const upstreamDigest=core.sha256
 const sums='SHA256SUMS.txt'
 const files=['infin-server-linux-amd64.tar.gz','infin-server-linux-arm64.tar.gz',
   'infin-server-source.tar.gz',upstream,'LICENSE','README.md',sums]
@@ -72,7 +73,7 @@ async function publish(version,assets,env,request=api,read=fs.readFileSync){
   assert.equal(env.GITHUB_REPOSITORY,repo)
   assert.match(env.GITHUB_SHA,/^[0-9a-f]{40}$/)
   assert.match(env.GITHUB_RUN_ID,/^\d+$/)
-  assert((main&&env.GITHUB_EVENT_NAME==='workflow_dispatch')||env.GITHUB_REF==='refs/tags/'+tag)
+  assert((main&&['workflow_dispatch','schedule'].includes(env.GITHUB_EVENT_NAME))||env.GITHUB_REF==='refs/tags/'+tag)
   const checkRef=async()=>{
     if(main)assert.equal((await request('/git/ref/heads/main')).object.sha,env.GITHUB_SHA,'main moved')
     const ref=await request('/git/ref/tags/'+tag,'GET',undefined,main)
@@ -90,7 +91,7 @@ async function publish(version,assets,env,request=api,read=fs.readFileSync){
   const url='https://github.com/'+repo
   const draft=await request('/releases','POST',{
     tag_name:tag,target_commitish:env.GITHUB_SHA,name:'infin Server '+version+' · Linux',
-    body:'无头 Linux Web 控制台。amd64 和 arm64 均包含配套增强内核。\n\n'+
+    body:'无头 Linux Web 控制台。amd64 和 arm64 均包含增强版 [sing-box '+core.version+'](https://github.com/SagerNet/sing-box/releases/tag/v'+core.version+')。\n\n'+
       '从 0.3.22 升级需手动更换一次安装包。0.3.23 起默认自动检查 GitHub 正式发布，校验通过后成对切换服务器程序和增强内核。更新会短暂断开连接，可在「版本与更新」关闭或回退。\n\n'+
       '[使用说明]('+url+'/blob/'+env.GITHUB_SHA+'/platforms/server/README.md) · '+
       '[源码]('+url+'/tree/'+env.GITHUB_SHA+') · [构建记录]('+url+'/actions/runs/'+env.GITHUB_RUN_ID+')',

@@ -52,6 +52,12 @@ curl -I --proxy http://127.0.0.1:2080 https://example.org/
 
 升级会短暂断开现有连接。服务先校验正在使用的运行方案，切换后尝试恢复代理。新版本首次启动无法恢复原本运行中的代理时，会尝试切回旧版本并暂停自动更新。刷新管理页以加载新版。上一个版本和初始程序保留在安装目录，历史下载版本存放在 .server-releases 下。不要移动当前和上一版文件。若页面不可用，停止服务后可在安装目录执行 `./infin-server rollback` 再重新启动。该命令适用于已有自动更新记录的安装。
 
+## 官方内核发布后
+
+仓库的 [Linux Server release](https://github.com/allexxex/infin/actions/workflows/server-release.yml) 每 6 小时检查一次 SagerNet/sing-box 的 1.14.x 正式版，跳过草稿、预发布版和其他版本系列。GitHub 可能延迟执行计划任务。手动运行时勾选 `sync_core` 可提前检查并试构建，同时勾选 `publish` 才会发布。
+
+发现新版时，工作流核对官方标签、源码提交和归档 SHA-256，重新应用增强功能并构建 amd64 与 arm64。测试通过后，自动递增 Server 补丁版本、更新 main 并发布 `server-vX.Y.Z`，不改变桌面版 Latest。找不到新版就跳过构建。构建或测试失败不会推送候选版本，维护者可在 Actions 查看错误。跨 1.14.x 的升级需先适配现有客户端校验和增强功能。
+
 ## 保存和维护
 
 - 关闭网页或 SSH 隧道不会停止后台代理。定时刷新订阅、远程策略文件及模块需要保持管理页打开。内核的 Smart 选路、运行中的流量转发不依赖网页。
@@ -63,6 +69,6 @@ curl -I --proxy http://127.0.0.1:2080 https://example.org/
 
 ## 源码与许可
 
-控制台、网页、打包脚本见 infin-server-source.tar.gz。增强内核及修改见 infin-server-core-source.tar.gz，遵循 GPL-3.0-or-later。随附 LICENSE 和 third-party 目录。请仅用于已获授权的网络连接。
+控制台、网页、增强内核补丁及打包脚本见 infin-server-source.tar.gz。上游原始源码见 sing-box-1.14.9-source.tar.gz，内核遵循 GPL-3.0-or-later。随附 LICENSE 和 third-party 目录。请仅用于已获授权的网络连接。
 
-从解压后的控制台源码目录使用 Go 1.26.12 和 Node.js 构建。按内核源码包说明构建两个架构并放入 bin/server-core/<架构>/sing-box，然后运行 `go run ./platforms/server/package.go -out packages`。仅构建页面可运行 `node build.cjs --console-only host/infin.html`。
+从解压后的控制台源码目录使用 Go 1.26.12、Node.js、PowerShell 7 和 tar 构建。运行 `pwsh -File platforms/server/build-core.ps1 -Archive ../sing-box-1.14.9-source.tar.gz` 构建两个架构，再运行 `go run ./platforms/server/package.go -out packages`。仅构建页面可运行 `node build.cjs --console-only host/infin.html`。

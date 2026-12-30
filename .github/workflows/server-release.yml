@@ -1,9 +1,15 @@
 name: Linux Server release
 on:
+  schedule:
+    - cron: '17 */6 * * *'
   push:
     tags: ['server-v*']
   workflow_dispatch:
     inputs:
+      sync_core:
+        description: Check for a newer compatible stable sing-box and build it if available
+        type: boolean
+        default: false
       publish:
         description: Publish this version from main or the matching server tag
         type: boolean
@@ -13,10 +19,32 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    if: github.repository == 'allexxex/infin' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    outputs:
+      plan: ${{ steps.upstream.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: upstream
+        name: Find a newer compatible stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYNC_CORE: ${{ inputs.sync_core }}
+        run: node .github/server-upstream.cjs plan
+
   build:
-    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    needs: plan
+    if: needs.plan.outputs.plan != 'skip' && needs.plan.outputs.plan != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    outputs:
+      revision: ${{ steps.source.outputs.revision }}
     env:
       GOWORK: 'off'
       CGO_ENABLED: '0'
@@ -33,12 +61,20 @@ jobs:
         with:
           node-version: '26.15.0'
           package-manager-cache: false
+      - name: Prepare the candidate revision locally
+        id: source
+        env:
+          CORE_PLAN: ${{ needs.plan.outputs.plan }}
+        run: |
+          set -euo pipefail
+          node .github/server-upstream.cjs apply
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Check version, build the embedded UI and test
         run: |
           set -euo pipefail
           node .github/server-release.cjs check
           node build.cjs --console-only host/infin.html
-          node --test .github/server-release.test.cjs src/*.test.cjs
+          node --test .github/server-*.test.cjs core-extensions/quic.test.cjs src/*.test.cjs
           sh -n platforms/server/infin-server
           sh -n platforms/server/install-user.sh
           go -C host test -mod=readonly -count=1 -run '^Test(Server|Platform|AppRelease|AuthBoundary)' .
@@ -48,13 +84,15 @@ jobs:
           set -euo pipefail
           dist="$RUNNER_TEMP/server-dist"
           mkdir "$dist"
-          archive="$dist/sing-box-1.14.9-source.tar.gz"
+          pin=$(node .github/server-upstream.cjs info)
+          read -r version commit sha <<< "$pin"
+          archive="$dist/sing-box-$version-source.tar.gz"
           curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 \
-            'https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v1.14.9' -o "$archive"
-          echo "0ab5b568826632ee4e38354b269bf30d6737ac20639c48da03d4bc8c191beef3  $archive" | sha256sum -c -
+            "https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v$version" -o "$archive"
+          echo "$sha  $archive" | sha256sum -c -
           # git get-tar-commit-id stops after the PAX header. Avoid a SIGPIPE from gzip.
           gzip -dc "$archive" > "$RUNNER_TEMP/sing-box.tar"
-          test "$(git get-tar-commit-id < "$RUNNER_TEMP/sing-box.tar")" = 45705f2fd5aaece9b64ee55802b5ec04e658c6a0
+          test "$(git get-tar-commit-id < "$RUNNER_TEMP/sing-box.tar")" = "$commit"
           pwsh -NoProfile -File platforms/server/build-core.ps1 -Archive "$archive"
           go run ./platforms/server/package.go -out "$dist"
           for arch in amd64 arm64; do
@@ -67,7 +105,9 @@ jobs:
             test -s "$d/third-party/GPLv3.txt"
           done
           test "$("$RUNNER_TEMP/unpacked-amd64/infin-console" --server-version)" = "$(node .github/server-release.cjs check)"
-          "$RUNNER_TEMP/unpacked-amd64/sing-box" version | grep -F 'infin telemetry v1'
+          "$RUNNER_TEMP/unpacked-amd64/sing-box" version > "$RUNNER_TEMP/version.txt"
+          grep -Fx "sing-box version $version" "$RUNNER_TEMP/version.txt"
+          grep -Fx 'infin telemetry v1' "$RUNNER_TEMP/version.txt"
           INFIN_TEST_CORE="$RUNNER_TEMP/unpacked-amd64/sing-box" go -C host test -count=1 -mod=readonly -run '^TestCoreIntegration$' .
           INFIN_TEST_SERVER_ARCHIVE="$dist/infin-server-linux-amd64.tar.gz" go -C host test -count=1 -mod=readonly -run '^TestServerInstallPackagedPair$' .
       - name: Include matching source, licenses, user guide and checksums
@@ -91,9 +131,9 @@ jobs:
   publish:
     if: >-
       github.repository == 'allexxex/infin' &&
-      (github.event_name == 'push' || inputs.publish) &&
+      (github.event_name == 'push' || github.event_name == 'schedule' || inputs.publish) &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/server-v'))
-    needs: build
+    needs: [plan, build]
     concurrency:
       group: infin-server-publish
       cancel-in-progress: false
@@ -104,7 +144,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          persist-credentials: ${{ startsWith(needs.plan.outputs.plan, '{') }}
+      - name: Independently reproduce the tested revision
+        env:
+          CORE_PLAN: ${{ needs.plan.outputs.plan }}
+          EXPECTED: ${{ needs.build.outputs.revision }}
+        run: |
+          set -euo pipefail
+          node .github/server-upstream.cjs apply
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: infin-server
@@ -112,4 +160,14 @@ jobs:
       - name: Publish only a new, fully verified server release and preserve desktop Latest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/server-release.cjs publish "$RUNNER_TEMP/server-dist"
+        run: |
+          set -euo pipefail
+          node .github/server-release.cjs verify "$RUNNER_TEMP/server-dist"
+          revision=$(git rev-parse HEAD)
+          if [[ "$revision" != "$GITHUB_SHA" ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
+            test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+            git push origin HEAD:refs/heads/main
+          fi
+          GITHUB_SHA="$revision" node .github/server-release.cjs publish "$RUNNER_TEMP/server-dist"

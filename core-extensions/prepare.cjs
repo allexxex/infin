@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Checked source transformations for sing-box v1.14.9. Never modify the
+// Checked source transformations for sing-box. Never modify the
 // source archive or its extracted tree. The output is a Go build overlay.
 'use strict'
 const fs = require('node:fs'), path = require('node:path'), {execFileSync}=require('node:child_process')
 const dir=path.resolve(process.argv[2]), output=path.resolve(process.argv[3])
+if(process.argv.length>5||(process.argv.length===5&&process.argv[4]!=='--server-pins'))throw Error('Expected source output [--server-pins]')
 if(output===dir || output.startsWith(dir+path.sep)) throw Error('Use a separate output directory')
 const read=f=>fs.readFileSync(f,'utf8').replace(/\r/g,'')
 const Replace={}
@@ -24,6 +25,7 @@ function patch(name,...replacements) {
 const overlay=(name,src)=>save(name,read(path.join(__dirname,src+'.go.in')))
 const address=require('./address.cjs')
 const quic=require('./quic.cjs')
+const pins=process.argv[4]==='--server-pins'?quic.serverPins(dir):undefined
 quic.additions(save)
 require('./identity.cjs')(patch,save)
 const addressSource=path.resolve(__dirname,'../host')
@@ -164,7 +166,7 @@ patch('experimental/clashapi/server.go',['r.Use(authentication(options.Secret))'
  if strings.HasPrefix(options.ExternalController,"127.0.0.1:") && strings.HasPrefix(options.Secret,"infin-v1-") && len(options.Secret)==73{infinControl(r,s.router,trafficManager,s.outbound);infinDNS(r,s.ctx,s.dnsRouter)}`])
 patch('cmd/sing-box/cmd_version.go',['version += "Environment: "','version += "infin telemetry v1\\\\n"\\nversion += "Environment: "'.replace('\\\\n','\\n').replace('"\\nversion','"\nversion')])
 require('./notices.cjs')(patch,save,true)
-require('./http-rules.cjs')(dir,patch,save)
+require('./http-rules.cjs')(dir,patch,save,pins)
 require('./links.cjs')(dir,patch,save)
 require('./subnet.cjs')(dir,patch,save)
 require('./gateway.cjs')(patch,save,dir)
@@ -172,6 +174,6 @@ require('./android-local.cjs')(patch,save,dir)
 require('./tun-bridge.cjs')(patch,save,overlay)
 require('./flow-dns.cjs')(patch,overlay)
 execFileSync('gofmt',['-w',...Object.values(Replace)],{stdio:'inherit'})
-quic.overlay(dir,output,Replace)
+quic.overlay(dir,output,Replace,pins)
 for(const filename of ['country.bin','asn.bin'])Replace[path.join(dir,'route/rule',filename)]=path.join(addressSource,filename)
 fs.writeFileSync(path.join(output,'overlay.json'),JSON.stringify({Replace},null,2))

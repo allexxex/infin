@@ -11,6 +11,33 @@ const inputs=[
 ]
 const read=f=>fs.readFileSync(f,'utf8')
 const sum=bytes=>crypto.createHash('sha256').update(bytes).digest('hex')
+// Only the Linux Server builder opts into the pins from a verified upstream
+// archive. Other platforms still use their own reviewed module snapshots.
+const serverModules=[...inputs.map(([repo])=>repo),'github.com/sagernet/sing']
+function parseServerPins(mod,sums){
+ if(mod.Module?.Path!=='github.com/sagernet/sing-box')throw Error('Unexpected upstream module')
+ const result=new Map(),lines=sums.trim().split(/\r?\n/).map(s=>s.trim().split(/\s+/))
+ for(const repo of serverModules){
+  const required=mod.Require?.filter(m=>m.Path===repo)
+  if(required?.length!==1||mod.Replace?.some(r=>r.Old.Path===repo||r.New.Path===repo)||mod.Exclude?.some(e=>e.Path===repo))
+   throw Error('Expected one unmodified requirement for '+repo)
+  const version=required[0].Version
+  if(!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version))throw Error('Unexpected module version for '+repo)
+  const rows=lines.filter(([p,v])=>p===repo&&v===version)
+  if(rows.length!==1||rows[0].length!==3||!/^h1:[A-Za-z0-9+/]{43}=$/.test(rows[0][2]))throw Error('Missing or ambiguous module checksum for '+repo)
+  result.set(repo,{version,sum:rows[0][2]})
+ }
+ return result
+}
+function serverPins(root){
+ const go=args=>execFileSync('go',args,{cwd:root,encoding:'utf8',env:{...process.env,GOWORK:'off',GOTOOLCHAIN:'local'}})
+ const pins=parseServerPins(JSON.parse(go(['mod','edit','-json'])),read(path.join(root,'go.sum')))
+ // A transitive requirement must not select a different version.
+ const selected=go(['list','-mod=readonly','-m','-f','{{.Path}} {{.Version}}{{if .Replace}} replaced{{end}}',...serverModules]).trim().split(/\r?\n/).sort()
+ const expected=serverModules.map(repo=>repo+' '+pins.get(repo).version).sort()
+ if(selected.join('\n')!==expected.join('\n'))throw Error('Selected modules differ from the verified upstream pins')
+ return pins
+}
 function files(root,dir=''){
  const all=[]
  for(const ent of fs.readdirSync(path.join(root,dir),{withFileTypes:true})){
@@ -24,7 +51,7 @@ function files(root,dir=''){
 function collect(root,source,[repo,version,pinned,folder]){
  const desc=repo+'@'+version
  const download=JSON.parse(execFileSync('go',['mod','download','-json',desc],{cwd:root,encoding:'utf8',env:{...process.env,GOWORK:'off',GOTOOLCHAIN:'local'}}))
- if(download.Sum!==pinned||!download.Dir)throw Error('Unexpected sing-quic version')
+ if(download.Path!==repo||download.Version!==version||download.Sum!==pinned||!download.Dir)throw Error('Unexpected module download for '+repo)
  const cache=download.Dir,list=files(cache).sort()
  const h=crypto.createHash('sha256')
  for(const name of list){
@@ -38,13 +65,13 @@ function collect(root,source,[repo,version,pinned,folder]){
 // controllers. Count no handshake, pure ACK, path validation or MTU probes.
 // Spurious losses are retracted only if the tracked loss was actually counted.
 // The observer uses the same lifetime as the existing bounded loss tracker.
-function moduleMap(root){
+function moduleMap(root,pins){
  let mod=read(path.join(root,'go.mod')).replace(/\r/g,'').trimEnd()+'\n'
  const source=new Map(),patched=new Map()
- for(const input of inputs){
-  const [repo,version,,folder]=input
-  if(!mod.includes(repo+' '+version)||mod.includes('=> ./'+folder+'\n'))throw Error('Expected fresh sing-box module: '+repo)
-  collect(root,source,input)
+ for(const [repo,defaultVersion,defaultSum,folder] of inputs){
+  const {version,sum}=pins?pins.get(repo):{version:defaultVersion,sum:defaultSum}
+  if((!pins&&!mod.includes(repo+' '+version))||mod.includes('=> ./'+folder+'\n'))throw Error('Expected fresh sing-box module: '+repo)
+  collect(root,source,[repo,version,sum,folder])
   mod+='\nreplace '+repo+' => ./'+folder+'\n'
  }
  function patch(name,...replacements){
@@ -136,8 +163,8 @@ func(c *Client) InfinQUIC() *quic.Conn {
 `)
  save('experimental/infinquality/counters.go',read(path.join(__dirname,'quic.go.in')))
 }
-function overlay(root,out,replace){
- const {source,mod,patched}=moduleMap(root)
+function overlay(root,out,replace,pins){
+ const {source,mod,patched}=moduleMap(root,pins)
  for(const [name,body] of patched){
   const dest=path.join(out,name)
   fs.mkdirSync(path.dirname(dest),{recursive:true})
@@ -149,7 +176,7 @@ function overlay(root,out,replace){
  replace[path.join(root,'go.mod')]=file
  for(const [name,src] of source)replace[path.join(root,name)]=src
 }
-module.exports={moduleMap,additions,overlay}
+module.exports={moduleMap,additions,overlay,serverPins,parseServerPins}
 // Apple gomobile assembles a throw-away, already verified source tree.
 if(require.main===module){
  const root=path.resolve(process.argv[2])

@@ -3,7 +3,8 @@
 // sagernet/sing files. Keep module cache and public HTTP helpers unchanged.
 'use strict'
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process')
-const version='github.com/sagernet/sing@v0.9.7-0.20261206004712-46da6330808e'
+const repo='github.com/sagernet/sing'
+const defaultPin={version:'v0.9.7-0.20261206004712-46da6330808e',sum:'h1:pfN7zq3Xx+DZQwUMV3IPkk6MbENuHmlBpFofr32L3T8='}
 const sources={'handshake.go':'b1bff52dfdd75bb2215bac94efb9dc9ef47296d929070a9d8d030282459f97d9',
  'reader.go':'be743b1a68735248f84c25e5717fa60ed1d50167e8ab4f62f6fbe266ba5c0341'}
 const fields=[
@@ -12,7 +13,9 @@ const fields=[
  'InfinHTTPAlternate bool `json:"infin_http_alternate,omitempty"`'
 ].join('\n')
 const read=name=>fs.readFileSync(path.join(__dirname,name+'.go.in'),'utf8')
-function install(root,patch,save){
+function install(root,patch,save,pins){
+ const pin=pins?pins.get(repo):defaultPin
+ const version=repo+'@'+pin.version
  patch('option/rule.go',['type RawDefaultRule struct {','type RawDefaultRule struct {\n'+fields])
  patch('route/router.go',['type Router struct {','type Router struct {\n infinHTTP *infinHTTPState'],
  ['return &Router{','return &Router{\n infinHTTP:newInfinHTTPState(options.Rules),'])
@@ -35,7 +38,7 @@ function install(root,patch,save){
    ['http.HandleConnectionEx(ctx, conn,','http.HandleConnectionEx(h.infinRouter, ctx, conn,'])
  }
  const dep=JSON.parse(execFileSync('go',['mod','download','-json',version],{cwd:root,encoding:'utf8',env:{...process.env,GOWORK:'off',GOTOOLCHAIN:'local'}}))
- if(dep.Sum!=='h1:pfN7zq3Xx+DZQwUMV3IPkk6MbENuHmlBpFofr32L3T8='||!dep.Dir)throw Error('sing revision mismatch')
+ if(dep.Path!==repo||dep.Version!==pin.version||dep.Sum!==pin.sum||!dep.Dir)throw Error('sing revision mismatch')
  for(const [name,sum] of Object.entries(sources)){
   const bytes=fs.readFileSync(path.join(dep.Dir,'protocol/http',name))
   if(crypto.createHash('sha256').update(bytes).digest('hex')!==sum)throw Error('Unexpected HTTP source: '+name)

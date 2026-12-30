@@ -1,7 +1,7 @@
 #requires -Version 7
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Run from the infin source root, with Go 1.26.12, Node.js and tar in PATH.
-# ./platforms/server/build-core.ps1 -Archive ../sing-box-1.14.9-source.tar.gz
+# ./platforms/server/build-core.ps1 -Archive <sing-box source archive from this release>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Archive,
@@ -10,14 +10,16 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $archivePath = (Resolve-Path -LiteralPath $Archive).Path
-if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne '0ab5b568826632ee4e38354b269bf30d6737ac20639c48da03d4bc8c191beef3') {
-    throw 'Unexpected upstream archive. Use the unmodified SagerNet/sing-box v1.14.9 tag tarball.'
+$pin = Get-Content -Raw -LiteralPath "$PSScriptRoot/core.json" | ConvertFrom-Json
+if ($pin.version -cnotmatch '^1\.14\.(0|[1-9][0-9]{0,7})$' -or $pin.sha256 -cnotmatch '^[a-f0-9]{64}$' -or
+    (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $pin.sha256) {
+    throw 'Unexpected upstream archive. Use the unmodified SagerNet/sing-box tag tarball pinned in core.json.'
 }
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot/../..").Path
 $out = (New-Item -ItemType Directory -Path $Output -Force).FullName
 # Never reuse an extracted upstream tree that could contain local modifications.
 $work = (New-Item -ItemType Directory -Path "$out/work-$([guid]::NewGuid().ToString('N'))").FullName
-$source = "$work/sing-box-1.14.9"
+$source = "$work/sing-box-$($pin.version)"
 & tar -xzf $archivePath -C $work
 if ($LASTEXITCODE -or !(Test-Path -LiteralPath "$source/go.mod")) { throw 'Could not unpack upstream source.' }
 
@@ -33,10 +35,10 @@ try {
         [Environment]::SetEnvironmentVariable($key, $settings[$key])
     }
     if ((go env GOVERSION) -ne 'go1.26.12') { throw 'Expected Go 1.26.12.' }
-    & node "$root/core-extensions/prepare.cjs" $source "$work/overlay"
+    & node "$root/core-extensions/prepare.cjs" $source "$work/overlay" --server-pins
     if ($LASTEXITCODE) { throw 'Could not prepare the infin overlay.' }
     $tags = 'with_infin,with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_ccm,with_ocm,with_purego,badlinkname,tfogo_checklinkname0'
-    $ldflags = '-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=1.14.9 -checklinkname=0'
+    $ldflags = "-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=$($pin.version) -checklinkname=0"
     foreach ($arch in $Architecture) {
         $env:GOARCH = $arch
         $binary = "$out/$arch/sing-box"
