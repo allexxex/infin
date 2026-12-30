@@ -2,7 +2,8 @@
 <h1 align="center">infin</h1>
 
 <p align="center">
-  <a href="https://allexxex.github.io/infin/"><strong>项目官网</strong></a>　·
+  <a href="#按平台下载"><strong>按平台下载</strong></a>　·
+  <a href="https://allexxex.github.io/infin/">项目官网</a>　·
   <a href="https://allexxex.github.io/infin/wiki/"><strong>配置 Wiki</strong></a>　·
   <a href="https://allexxex.github.io/infin/generator/"><strong>在线导入器</strong></a>
 </p>
@@ -10,7 +11,7 @@
 <p align="center">基于 sing-box 的代理客户端。用订阅管理节点，用策略文件配置分流，让 Smart 按站点和协议选择线路。</p>
 
 > [!WARNING]
-> **升级到 0.3.18，请先手动更新一次。** 保存配置并将加密备份导出到应用目录外，确认备份和密码可用。Android 0.3.17 官方包直接覆盖安装，**无需卸载**。Android 0.3.16 及更早的不同签名包，请先备份、再卸载旧版，安装后恢复备份。 [分平台升级步骤](docs/0.3.18.md) · [公开构建](https://github.com/allexxex/infin/actions/runs/51810193200)
+> **客户端升级到 0.3.18，请先手动更新一次。** 保存配置并将加密备份导出到应用目录外，确认备份和密码可用。Android 0.3.17 官方包直接覆盖安装，**无需卸载**。Android 0.3.16 及更早的不同签名包，请先备份、再卸载旧版，安装后恢复备份。 [分平台升级步骤](docs/0.3.18.md) · [公开构建](https://github.com/allexxex/infin/actions/runs/51810193200)
 
 > [!IMPORTANT]
 > **用途声明与免责声明**
@@ -19,22 +20,23 @@
 >
 > 请遵守使用地适用的法律法规及相关网络服务条款，不得使用本项目从事违法活动。第三方节点和订阅不由本项目运营或担保。
 
-<p align="center">
-  <a href="https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-windows-x64-portable.zip"><strong>Windows 免安装 ZIP</strong></a>　·
-  <a href="https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-windows-x64.msi"><strong>Windows 安装版 MSI</strong></a>　·
-  <a href="https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-macos-universal.zip"><strong>macOS 通用版 ZIP</strong></a>　·
-  <a href="https://github.com/allexxex/infin/releases/tag/v0.3.18">发布说明</a>
-</p>
+## 按平台下载
 
-> **桌面稳定版 v0.3.18** 支持 Windows x64 和 macOS 13+（Apple 芯片与 Intel）。[Windows 使用指南](docs/Windows.md) · [Mac 使用指南](platforms/desktop/macos/README.md)
->
-> **Android v0.3.18**　[通用 APK](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-arm64-v8a-preview.apk) · [其他架构与迁移](platforms/android/README.md)。沿用 0.3.17 的固定证书。
+**有桌面的电脑**选客户端。**无桌面的 Linux 服务器**选 Server，内含增强内核，可通过 SSH 隧道在浏览器里管理。两个版本独立更新。
 
-> **Linux Server · 无头服务器**　[安装与升级](platforms/server/README.md) · [服务器版本](https://github.com/allexxex/infin/releases?q=server-v)。支持 amd64、arm64，浏览器管理，通过 SSH 隧道访问。0.3.23 起可从 GitHub 自动更新控制台和配套增强内核。
->
-> **Linux 桌面、CLI 和 OpenWrt v0.3.18**　[下载与安装](TUTORIAL-zh-CN.md#其他平台)。
->
-> **iOS / iPadOS / tvOS 0.3.18 R1 预览版，未上真机验证。** 两个 IPA 均未签名，需自行签名应用和 VPN 扩展。[预览下载](https://github.com/allexxex/infin/releases/tag/ios-v0.3.18-r1) · [安装说明](docs/ios-0.3.18-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/runs/51808949443)
+| 设备 | 下载 | 安装和更新 |
+| --- | --- | --- |
+| Windows x64 | [免安装 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-windows-x64-portable.zip) · [安装版 MSI](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-windows-x64.msi) | [Windows 指南](docs/Windows.md) |
+| macOS 13+ | [通用 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-macos-universal.zip) | [Apple 芯片与 Intel](platforms/desktop/macos/README.md) |
+| Android 10+ | [通用 APK](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-arm64-v8a-preview.apk) | [其他架构与签名迁移](platforms/android/README.md) |
+| Linux 桌面 | [amd64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-desktop-linux-amd64.tar.gz) · [arm64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-desktop-linux-arm64.tar.gz) · [armv7](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-desktop-linux-armv7.tar.gz) | [桌面与命令行](TUTORIAL-zh-CN.md#其他平台) |
+| **Linux Server** | [amd64](https://github.com/allexxex/infin/releases/download/server-v0.3.24/infin-server-linux-amd64.tar.gz) · [arm64](https://github.com/allexxex/infin/releases/download/server-v0.3.24/infin-server-linux-arm64.tar.gz) | [Web 控制台与 SSH](platforms/server/README.md) |
+| OpenWrt 24.10 | [IPK 和配套组件](https://github.com/allexxex/infin/releases/tag/v0.3.18) | [路由器指南](platforms/openwrt/README.md) |
+| iPhone、iPad、Apple TV | [未签名预览版 0.3.18 R1](https://github.com/allexxex/infin/releases/tag/ios-v0.3.18-r1) | [自行签名](docs/ios-0.3.18-r1.md)，未上真机验证 |
+
+**版本与校验**　[客户端 v0.3.18](https://github.com/allexxex/infin/releases/tag/v0.3.18) · [Server v0.3.24](https://github.com/allexxex/infin/releases/tag/server-v0.3.24) · [全部历史版本](https://github.com/allexxex/infin/releases)
+
+在对应发布页查看 SHA-256 清单。Server 从 0.3.23 起默认自动更新，切换时会短暂断开连接。
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="预览/windows-light.png">
@@ -97,7 +99,7 @@ FINAL,Smart
 
 ## 更新与迁移
 
-[各平台应用更新指南](docs/AppUpdates.md)列出了各平台更新入口和安装条件。应用更新只在确认后安装。升级前请保存编辑，并在应用目录外保留一份加密备份。
+[各平台应用更新指南](docs/AppUpdates.md)列出了各平台更新入口和安装条件。客户端更新只在确认后安装。升级前请保存编辑，并在应用目录外保留一份加密备份。
 
 - **Windows 从 v0.3.5 或更早版本升级**　先在「设置 → 安全与备份」导出加密备份，再按原安装方式手动升级一次。若提示「infin 已在运行」，等可以断开连接时从旧版托盘选择「停止并退出」，再点「重试」。
 - **Windows 从 v0.3.6 起**　「设置 → 应用更新」默认每天检查 GitHub 稳定版。选择「一键更新」并确认后才会下载。重启会断开当前连接，已保存的配置、订阅和策略会保留。[查看更新和备份说明](docs/Windows.md#更新与迁移)

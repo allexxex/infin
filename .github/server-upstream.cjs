@@ -1,13 +1,13 @@
 'use strict'
 // Only the read-only planning job talks to upstream. The publisher replays
-// the same three-file edit in a fresh checkout and never executes core code.
+// the same version and download link edits without executing any core code.
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const {execFileSync}=require('node:child_process')
 const {createHash}=require('node:crypto')
 const {gunzipSync}=require('node:zlib')
 const repo='allexxex/infin', upstream='SagerNet/sing-box'
-const paths=['platforms/server/core.json','host/server_version.go','platforms/server/README.md']
+const paths=['platforms/server/core.json','host/server_version.go','platforms/server/README.md','README.md']
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim()
 const patch=v=>{
   assert.match(v,/^1\.14\.(0|[1-9]\d{0,7})$/)
@@ -89,7 +89,7 @@ async function discover(current,server,lastSubject,request=get,read=download){
 }
 function updateFiles(files,pin){
   validatePin(pin)
-  const [raw,go,guide]=files
+  const [raw,go,guide,home]=files
   const current=validatePin(JSON.parse(raw))
   assert(patch(pin.version)>patch(current.version),'Core must advance within the supported series')
   assert.notEqual(pin.commit,current.commit)
@@ -102,7 +102,14 @@ function updateFiles(files,pin){
     .replaceAll('sing-box-'+current.version+'-source','sing-box-'+pin.version+'-source')
   assert(doc.startsWith('# infin Server · Linux '+to+'\n')&&doc.includes('sing-box '+pin.version)&&
     doc.includes('sing-box-'+pin.version+'-source')&&doc.includes('infin-server-'+to),'Unexpected server guide')
-  return [JSON.stringify(pin,null,2)+'\n',code,doc]
+  const index=home.replaceAll('/releases/download/server-v'+from+'/', '/releases/download/server-v'+to+'/')
+    .replaceAll('[Server v'+from+'](https://github.com/'+repo+'/releases/tag/server-v'+from+')',
+      '[Server v'+to+'](https://github.com/'+repo+'/releases/tag/server-v'+to+')')
+  for(const arch of ['amd64','arm64']){
+    assert(index.includes('/releases/download/server-v'+to+'/infin-server-linux-'+arch+'.tar.gz'),'Missing Server download on the project home page')
+  }
+  assert(index.includes('/releases/tag/server-v'+to+')'),'Missing Server release link')
+  return [JSON.stringify(pin,null,2)+'\n',code,doc,index]
 }
 function apply(plan){
   if(plan==='manual'||plan==='retry')return

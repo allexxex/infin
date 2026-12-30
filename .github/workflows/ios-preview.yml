@@ -106,5 +106,6 @@ jobs:
           cp docs/ios-0.3.18-r1.md "$RUNNER_TEMP/notes.md"
           printf '\n[本次公开构建日志](%s/%s/actions/runs/%s) · [对应源码](%s/%s/tree/%s/platforms/apple)\n' \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
+          title=$(node .github/release-notes.cjs ios-v0.3.18-r1 "$RUNNER_TEMP/notes.md" dist)
           gh release create ios-v0.3.18-r1 dist/* --draft --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title 'infin iOS / iPadOS / tvOS 0.3.18 R1 · 未上真机验证' --notes-file "$RUNNER_TEMP/notes.md"
+            --title "$title" --notes-file "$RUNNER_TEMP/notes.md"

@@ -45,7 +45,13 @@ test('Scan past preview-only pages and recheck stable status before downloading'
 test('Update the independent server version, pins and guide together while retaining historical instructions',()=>{
   const files=[JSON.stringify(current),'const serverVersion = "0.3.23"\n',
     '# infin Server · Linux 0.3.23\nsing-box 1.14.9\ninfin-server-0.3.23\nsing-box-1.14.9-source.tar.gz\n从 0.3.23 起']
-  const [json,code,guide]=updateFiles(files,fresh)
+  files.push('[Server v0.3.23](https://github.com/allexxex/infin/releases/tag/server-v0.3.23)\n'+
+    ['amd64','arm64'].map(a=>'/releases/download/server-v0.3.23/infin-server-linux-'+a+'.tar.gz').join('\n')+
+    '\n/releases/download/v0.3.23/infin.zip')
+  const [json,code,guide,home]=updateFiles(files,fresh)
+  assert(home.includes('[Server v0.3.24]')&&home.includes('/releases/download/v0.3.23/infin.zip'))
+  assert.equal(home.split('/releases/download/server-v0.3.24/').length,3)
+  assert.throws(()=>updateFiles([...files.slice(0,3),'missing links'],fresh))
   assert.deepEqual(JSON.parse(json),fresh)
   assert.equal(code,'const serverVersion = "0.3.24"\n')
   assert.equal(guide,'# infin Server · Linux 0.3.24\nsing-box 1.14.12\ninfin-server-0.3.24\nsing-box-1.14.12-source.tar.gz\n从 0.3.23 起')

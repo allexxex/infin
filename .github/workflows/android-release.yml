@@ -75,6 +75,7 @@ jobs:
           cp "docs/android-$version.md" "$RUNNER_TEMP/notes.md"
           printf '\n[公开构建日志](%s/%s/actions/runs/%s) · [对应源码](%s/%s/tree/%s)\n' \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
+          title=$(node .github/release-notes.cjs "android-v$version" "$RUNNER_TEMP/notes.md" dist)
           gh release create "android-v$version" dist/*.apk dist/SHA256SUMS.txt --draft --latest=false \
-            --target "$GITHUB_SHA" --title "infin Android v$version · 固定签名，升级前请先备份" \
+            --target "$GITHUB_SHA" --title "$title" \
             --notes-file "$RUNNER_TEMP/notes.md"
