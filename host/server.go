@@ -33,6 +33,8 @@ import (
 var page []byte
 
 type server struct {
+	headless   *serverWorkspace
+	updates    serverUpdater
 	versions   result
 	lab        labController
 	gateway    lanGateway
@@ -66,17 +68,20 @@ func fail(w http.ResponseWriter, status int, msg string) {
 	reply(w, status, result{"ok": false, "error": msg})
 }
 func decode(w http.ResponseWriter, r *http.Request, dest any) bool {
+	return decodeLimit(w, r, dest, 8)
+}
+func decodeLimit(w http.ResponseWriter, r *http.Request, dest any, mib int64) bool {
 	ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || ct != "application/json" {
 		fail(w, 415, "请使用 JSON")
 		return false
 	}
-	reader := http.MaxBytesReader(w, r.Body, 8<<20)
+	reader := http.MaxBytesReader(w, r.Body, mib<<20)
 	dec := json.NewDecoder(reader)
 	dec.UseNumber()
 	dec.DisallowUnknownFields()
 	if dec.Decode(dest) != nil || dec.Decode(new(any)) != io.EOF {
-		fail(w, 400, "请求无效或超过 8 MiB")
+		fail(w, 400, fmt.Sprintf("请求无效或超过 %d MiB", mib))
 		return false
 	}
 	return true
@@ -118,7 +123,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(page)
+		body := page
+		if s.headless != nil {
+			body = s.headless.page
+		}
+		_, _ = w.Write(body)
 		return
 	}
 	if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+s.host {
@@ -130,12 +139,43 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 {
+		if s.headless != nil {
+			fail(w, 401, "管理令牌无效，请在服务器上运行 ./infin-server token 后重新登录。")
+			return
+		}
 		fail(w, 401, "会话已失效，请从终端中的新地址进入")
 		return
 	}
 
 	c := s.core
 	action := r.Method + " " + r.URL.Path
+	if s.headless != nil {
+		switch r.URL.Path {
+		case "/api/server/update":
+			if r.Method != http.MethodPost || s.updates == nil {
+				fail(w, 404, "请从 infin-server 启动更新服务")
+				return
+			}
+			var req struct{ Action string }
+			if !decode(w, r, &req) {
+				return
+			}
+			if err := s.updates.command(req.Action); err != nil {
+				fail(w, 409, err.Error())
+				return
+			}
+			reply(w, 200, s.status())
+			return
+		case "/api/gateway", "/api/mesh", "/api/lab", "/api/https-debug":
+			fail(w, 403, "服务器模式未开放额外监听服务")
+			return
+		}
+		switch action {
+		case "GET /api/server/state", "POST /api/server/state", "POST /api/server/selection", "POST /api/start", "POST /api/stop":
+			s.serveWorkspace(w, r, action)
+			return
+		}
+	}
 	switch action {
 	case "GET /api/mesh", "POST /api/mesh":
 		s.serveMesh(w, r)
@@ -337,6 +377,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		start := r.URL.Path == "/api/start"
+		if s.headless != nil && (in.AllowTun || in.AllowSystemProxy) {
+			fail(w, 403, "服务器模式只支持本机代理端口")
+			return
+		}
 		var pid int
 		if len(in.ExpectedPID) != 0 && (!start || json.Unmarshal(in.ExpectedPID, &pid) != nil || pid <= 0) {
 			fail(w, 400, "请指定有效的运行中内核进程编号")
@@ -507,6 +551,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !decode(w, r, &req) {
 			return
 		}
+		if s.headless != nil && req.Seconds == nil {
+			fail(w, 400, "请通过服务器工作区保存节点选择")
+			return
+		}
 		if !validTag(req.Group) || len(req.Name) > 512 || strings.ContainsAny(req.Name, "\r\n\x00") || (req.Seconds == nil && req.Name == "") {
 			fail(w, 400, "策略组或节点名称无效")
 			return
@@ -633,6 +681,10 @@ func openConsole(address string) error {
 }
 
 func runHost() error {
+	if runtime.GOOS == "linux" && len(os.Args) == 2 && os.Args[1] == "--server-version" {
+		fmt.Println(serverVersion)
+		return nil
+	}
 	if runtime.GOOS == "windows" && len(os.Args) == 2 && os.Args[1] == "--finish-app-update" {
 		return finishAppUpdate()
 	}
@@ -641,6 +693,7 @@ func runHost() error {
 	update := flag.Bool("auto-update", false, "启动控制台时检查并安装官方稳定版 sing-box 1.14.x，使用受管目录")
 	rollback := flag.Bool("rollback-core", false, "切换到上一个受管内核版本，不联网")
 	port := flag.Int("port", 0, "本地控制台端口，0 为随机分配")
+	serverDir := flag.String("server-dir", "", "Linux 无头 Web 服务的专用私有目录，默认监听 127.0.0.1:18652")
 	flag.BoolVar(&subscriptionDoH, "subscription-doh", false, "仅遇到模拟 DNS 地址时向 Cloudflare DoH 查询订阅域名，不含路径或密钥")
 	open := flag.Bool("open", false, "在默认浏览器中打开控制台")
 	desktop := flag.Bool("desktop", false, "桌面子进程模式。通过专用管道与应用通信，标准输入关闭时退出")
@@ -659,6 +712,14 @@ func runHost() error {
 		return errors.New("端口或启动参数无效")
 	}
 	usingManaged := *managed || *update || *rollback
+	if *serverDir != "" {
+		if runtime.GOOS != "linux" || *desktop || *open || *profile != "" || *grantTun || *grantProxy || usingManaged {
+			return errors.New("--server-dir 只适用于 Linux，不能与桌面、自动打开、运行方案、额外网络授权或受管内核同时使用")
+		}
+		if *port == 0 {
+			*port = 18652
+		}
+	}
 	coreArg := false
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "core" {
@@ -697,6 +758,15 @@ func runHost() error {
 	}
 	c := findCore(*core)
 	configDir, _ := os.UserConfigDir()
+	var workspace *serverWorkspace
+	if *serverDir != "" {
+		workspace, err = openServerWorkspace(*serverDir)
+		if err != nil {
+			return err
+		}
+		defer workspace.lock.Close()
+		configDir = workspace.dir
+	}
 	c.resources.init(configDir)
 	c.managed = usingManaged
 	c.autoUpdate = *update
@@ -718,6 +788,18 @@ func runHost() error {
 	s := newServer(l.Addr().String(), c)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var restart <-chan func() error
+	if workspace != nil {
+		s.headless, s.token = workspace, workspace.token
+		s.versions["app"] = serverVersion
+		workspace.resume(ctx, c)
+		if startServerUpdater != nil {
+			s.updates, restart = startServerUpdater(ctx, s)
+			if s.updates != nil {
+				defer s.updates.close()
+			}
+		}
+	}
 	s.usage.init(ctx, c, configDir)
 	s.gateway.init(configDir)
 	defer s.gateway.stop()
@@ -738,7 +820,9 @@ func runHost() error {
 	} else {
 		c.event("未检测到 sing-box，请通过 --core 指定程序路径")
 	}
-	if *desktop {
+	if workspace != nil {
+		fmt.Printf("infin Server %s · http://%s/ · 管理令牌请运行 ./infin-server token 查看\n", serverVersion, s.host)
+	} else if *desktop {
 		s.desktop = true
 		s.startAppUpdater(ctx)
 		go desktopPipe(os.Stdin, os.Stdout, c, "http://"+s.host+"/?desktop=1#token="+s.token, stop)
@@ -757,6 +841,10 @@ func runHost() error {
 		}
 	}
 	select {
+	case restartServer = <-restart:
+		stop()
+		_ = web.Close()
+		<-done
 	case <-ctx.Done():
 		_ = web.Close()
 		<-done
@@ -769,7 +857,11 @@ func runHost() error {
 }
 
 func main() {
-	if err := runHost(); err != nil {
+	err := runHost()
+	if err == nil && restartServer != nil {
+		err = restartServer()
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

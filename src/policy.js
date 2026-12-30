@@ -38,7 +38,7 @@ const InfinPolicy = (() => {
   const defaults = () => ({
     port:2080, tun:false, tunIPv6:false, tunDNS:false, tunDomains:true, strictRoute:false, mtu:1500, sniff:false,
     final:'PROXY', ruleSets:[], rules:[{type:'ip_is_private',value:'',target:'DIRECT',enabled:true}],
-    dnsType:'local', dnsAddress:'', dnsSystemSuffixes:'', strategy:'', cache:true, resolveIPs:false
+    smartDNS:false, dnsType:'local', dnsAddress:'', dnsSystemSuffixes:'', strategy:'', cache:true, resolveIPs:false
   })
   function requireValue(ok,message){ if(!ok)throw new Error(message) }
   const owns=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key)
@@ -458,6 +458,7 @@ const InfinPolicy = (() => {
     return {rules,real}
   }
   function dnsPlan(s) {
+    requireValue(s.smartDNS===undefined||typeof s.smartDNS==='boolean','智能 DNS 开关无效')
     const dns={servers:[{type:'local',tag:'system'}],final:'system'},rules=[]
     requireValue(strategies.some(([id])=>id===s.strategy),'DNS 地址偏好无效')
     if(s.strategy)dns.strategy=s.strategy
@@ -503,6 +504,85 @@ const InfinPolicy = (() => {
     if(rules.length)dns.rules=rules
     return dns
   }
+  // A DNS question does not carry the future connection's port, process
+  // or destination IP. Preserve precedence by postponing such decisions:
+  // issue a lease, then let the ordinary route table decide at connect time.
+  function smartDNSPlan(s,route,outbounds,original){
+    const servers=[{type:'local',tag:'system'},
+      {type:'https',tag:'smart-cn',server:'223.5.5.5',path:'/dns-query'},
+      {type:'fakeip',tag:'virtual',inet4_range:'198.18.0.0/15',inet6_range:'2001:2::/48'}]
+    const rules=(original.rules||[]).filter(r=>r.action==='reject')
+    const dns={servers,rules,final:'smart-cn',reverse_mapping:true}
+    if(s.strategy)dns.strategy=s.strategy
+    if(s.cache===false)dns.disable_cache=true
+    // Pinned hosts and deliberate system exceptions remain local. Imported
+    // providers and manual DNS policies stay stored for the manual mode.
+    const hosts=original.servers.find(item=>item.tag==='static')
+    if(hosts){
+      servers.push(hosts)
+      rules.push({domain:Object.keys(hosts.predefined),query_type:['A','AAAA'],action:'route',server:'static'})
+    }
+    const local=String(s.dnsSystemSuffixes||'').split(/[\s,，]+/).filter(Boolean).map(v=>domain(v,true))
+    rules.push({domain_suffix:[...new Set(['localhost','local','lan','home.arpa','internal','in-addr.arpa','ip6.arpa',...local])],
+      domain_regex:['^[^.]+$'],action:'route',server:'system'})
+    const byTag=new Map(outbounds.map(o=>[o.tag,o]))
+    const paths=new Map([['DIRECT','direct'],['REJECT','reject']])
+    function path(tag){
+      if(paths.has(tag))return paths.get(tag)
+      const ob=byTag.get(tag)
+      paths.set(tag,'defer')
+      if(ob?.type==='direct'||ob?.type==='block'){
+        const kind=ob.type==='direct'?'direct':'reject'
+        paths.set(tag,kind)
+        return kind
+      }
+      const members=ob?.outbounds
+      const kinds=new Set(members?.length?members.map(path):['proxy'])
+      const kind=kinds.size===1?[...kinds][0]:'defer'
+      paths.set(tag,kind)
+      return kind
+    }
+    // A group with a live DIRECT choice must never become the DNS tunnel.
+    // Static IPs avoid resolving either DoH server via itself.
+    const detour=[route.final,'PROXY',...outbounds.map(o=>o.tag)].find(tag=>byTag.has(tag)&&path(tag)==='proxy')
+    if(detour)servers.push({type:'https',tag:'smart-remote',server:'1.1.1.1',path:'/dns-query',detour})
+    const remote=detour?'smart-remote':null
+    const decision=(match,kind)=>{
+      const any=!match
+      const scope=match||{domain_regex:['.+']}
+      if(kind==='reject'){rules.push({...scope,action:'reject'});return}
+      if(kind==='direct'||(!remote&&kind==='defer'&&route.final==='DIRECT'&&outbounds.every(o=>path(o.tag)!=='proxy'))){
+        if(any)dns.final='smart-cn'
+        else rules.push({...scope,action:'route',server:'smart-cn'})
+        return
+      }
+      const typed=query_type=>any?{query_type}:{type:'logical',mode:'and',rules:[match,{query_type}]}
+      rules.push({...typed(['A','AAAA']),action:'route',server:'virtual'})
+      // Suppress alternate addresses in HTTPS/SVCB answers. Internal real
+      // lookups skip FakeIP and continue at the same priority, via the node.
+      rules.push({...typed(['HTTPS','SVCB']),action:'predefined',rcode:'NOERROR'})
+      if(!remote)rules.push({...scope,action:'reject'})
+      else if(any)dns.final=remote
+      else rules.push({...scope,action:'route',server:remote})
+    }
+    let resolving=false,done=false
+    for(const row of route.rules){
+      if(row.action==='resolve'){resolving=true;continue}
+      if(!['route','reject'].includes(row.action))continue
+      const {action,outbound,infin_notice,method,no_drop,...cond}=row
+      const name=dnsNameCondition(cond)
+      if(name){decision(name,action==='reject'?'reject':path(outbound));continue}
+      // An un-resolved IP predicate cannot match a restored domain.
+      if(!resolving&&!cond.invert&&(cond.ip_cidr||cond.ip_is_private||cond.infin_geoip||cond.infin_asn))continue
+      // Retain the necessary domain terms of an AND as a guard, never
+      // promote a partial condition to permission for direct resolution.
+      const names=cond.type==='logical'&&cond.mode==='and'&&!cond.invert?cond.rules.map(dnsNameCondition).filter(Boolean):[]
+      if(names.length){decision(names.length===1?names[0]:{type:'logical',mode:'and',rules:names},'defer');continue}
+      decision(null,'defer');done=true;break
+    }
+    if(!done)decision(null,path(route.final))
+    return dns
+  }
   function inboundPlan(s){
     const mixed={tag:'mixed-in',type:'mixed',listen:'127.0.0.1',listen_port:num(s.port,1,65535,'本机端口')}
     const ins=[mixed]
@@ -525,6 +605,7 @@ const InfinPolicy = (() => {
     requireValue(config&&Array.isArray(config.outbounds),'请先生成有效出站')
     requireValue([0,1,2].includes(mode),'出站模式无效')
     const s={...defaults(),...settings}
+    if(s.smartDNS===true){s.tunDNS=true;s.tunDomains=true}
     const tags=new Set(config.outbounds.map(x=>x?.tag))
     const inbounds=inboundPlan(s),dns=dnsPlan(s)
     const bindPorts=condition=>{
@@ -540,7 +621,7 @@ const InfinPolicy = (() => {
       route.auto_detect_interface=true
       if(s.tunDNS===true&&s.tunDomains&&mode===0)dns.reverse_mapping=true
     }
-    if(s.fakeIP===true)rules.push({port:[53],action:'hijack-dns'})
+    if(s.fakeIP===true||s.smartDNS===true)rules.push({port:[53],action:'hijack-dns'})
     const sniffTunWeb=()=>{
       const tun=inbounds.find(x=>x.type==='tun')
       if(tun&&s.tunDomains)rules.push({inbound:[tun.tag],action:'sniff',sniffer:['tls','http','quic'],timeout:'300ms'})
@@ -599,6 +680,14 @@ const InfinPolicy = (() => {
       if(!named.length)outbounds=[...outbounds,{type:'block',tag:'REJECT'}]
     }
     if(route.final!=='REJECT')requireValue(route.final&&tags.has(route.final),'默认出口已失效，请重新选择')
+    if(s.smartDNS===true){
+      route.infin_smart_dns=true
+      // Proxy hostnames bootstrap independently. A lookup through the very
+      // proxy being established would cause a circular dependency.
+      route.default_domain_resolver='smart-cn'
+      delete route.infin_dns_rules
+      return {...config,outbounds,inbounds,dns:smartDNSPlan(s,route,outbounds,dns),route}
+    }
     return {...config,outbounds,inbounds,dns,route}
   }
   function describeRule(item,withType=true){
@@ -615,7 +704,7 @@ const InfinPolicy = (() => {
   return {defaults,apply,view,match,profileDNS,dnsPlan,compileSet,canPreMatch,routeOrder,flatConditions,publicURL,ruleIdentity,describeRule}
 
   // All dynamic strings, including labels supplied by subscriptions, are text nodes.
-  function view(settings,tab,names,onSave,liveSwitches=false,regexContext){
+  function view(settings,tab,names,onSave,liveSwitches=false,regexContext,serverMode=false){
     const current={...defaults(),...settings}
     const options=[...defaultTargets]
     for(const name of new Set(names||[])){
@@ -687,8 +776,9 @@ const InfinPolicy = (() => {
       const port=input(current.port,'2080',true),mtu=input(current.mtu,'1500',true)
       const [tunRow,tun]=check('启用 TUN','tun','启动时创建虚拟网卡并接管系统路由，通常需要管理员权限。')
       const [ipv6Row,ipv6]=check('接管 IPv6','tunIPv6','增加 IPv6 虚拟地址和路由。')
-      const [dnsRow,dns]=check('接管系统 DNS','tunDNS','使用内核 DNS，启用系统 DNS 设置与 53 端口接管。')
+      const [dnsRow,dns]=check('接管系统 DNS','tunDNS',current.smartDNS?'由智能 DNS 分流启用。关闭智能分流后恢复手动选择。':'使用内核 DNS，启用系统 DNS 设置与 53 端口接管。')
       const [domainsRow,domains]=check('TUN 域名分流','tunDomains','识别网页域名并匹配规则。走代理时，增强内核将 80 和 443 端口识别到的网站域名交给节点解析。直连保留原地址。')
+      if(current.smartDNS)for(const field of [dns,domains]){field.checked=true;field.disabled=true}
       const [strictRow,strict]=check('严格路由','strictRoute',(liveSwitches?'启用后仍需以管理员身份运行 infin。':'')+'可能影响局域网访问与其他 VPN。')
       if(liveSwitches)strict.id='st-strict-route'
       const [sniffRow,sniff]=check('识别连接域名','sniff','根据协议中的主机名匹配域名规则，部分加密流量无法识别。')
@@ -700,18 +790,21 @@ const InfinPolicy = (() => {
       const lab=button('HTTP 调试',()=>{});lab.dataset.act='lab'
       const mesh=button('跨网互联',()=>{});mesh.dataset.act='mesh'
       const tls=button('HTTPS 调试',()=>{});tls.dataset.act='https-debug'
-      root.append(panel(head('本机代理',gateway,mesh),field('混合端口',port,'HTTP 和 SOCKS 共用，仅监听 127.0.0.1。'),sniffRow),
+      root.append(panel(serverMode?head('服务器代理'):head('本机代理',gateway,mesh),field('混合端口',port,'HTTP 和 SOCKS 共用，仅监听 127.0.0.1。'),sniffRow),
+        ...(serverMode?[help('服务只为 Linux 主机上的应用提供代理。不会改动系统路由、SSH 或浏览器所在设备的网络设置。')]:[
         panel(head('调试工具',lab,tls),help('仅在授权测试时开启。HTTPS 调试需单独配置测试客户端，结束时销毁临时证书私钥。')),
-        panel(head('虚拟网卡'),liveSwitches?help('从概览或托盘开启 TUN 模式，通过虚拟网卡接管系统路由。'):tunRow,section),
+        panel(head('虚拟网卡'),liveSwitches?help('从概览或托盘开启 TUN 模式，通过虚拟网卡接管系统路由。'):tunRow,section)]),
         warn,el('div','ip-actions',help('此处只保存配置。下一次启动内核时应用。'),saveButton(()=>{
           const next={...current,port:num(port.value.trim(),1,65535,'本机端口'),tun:tun.checked,mtu:tun.checked||liveSwitches?num(mtu.value,1280,9000,'MTU'):current.mtu,
-            sniff:sniff.checked,strictRoute:strict.checked,tunDNS:dns.checked,tunDomains:domains.checked,tunIPv6:ipv6.checked}
+            sniff:sniff.checked,strictRoute:strict.checked,tunDNS:current.smartDNS?current.tunDNS:dns.checked,tunDomains:current.smartDNS?current.tunDomains:domains.checked,tunIPv6:ipv6.checked}
           inboundPlan(next)
           return next
         })))
       return root
     }
     if(tab==='dns'){
+      const [smartRow,smart]=check('智能 DNS 分流','smartDNS','跟随当前模式和路由规则。使用 TUN 时自动接管系统 DNS 和经过内核的 53 端口查询。')
+      smart.setAttribute('aria-label','智能 DNS 分流')
       const type=pick(dnsTypes,current.dnsType)
       const addr=input(current.dnsAddress)
       const local=el('textarea','ip-input')
@@ -770,12 +863,28 @@ const InfinPolicy = (() => {
         button('移除覆盖',()=>{imported.value='';syncLookup();imported.focus()},'ip-danger'))
       const diagnose=button('解析诊断',()=>{})
       diagnose.dataset.act='dns-check'
-      root.append(panel(head('业务 DNS',diagnose),help('这里影响交给内核解析的域名。订阅地址使用单独的解析设置，可在「订阅管理」中逐项授权。'),field('默认解析',type),panelDNS,field('地址偏好',strategy),cacheRow,resolveRow,lookupRow,pane),
-        panel(head('域名和虚拟地址'),field('本地地址映射',hosts,'每行填写域名，再用空格分隔 IPv4 或 IPv6 地址。优先级最高。'),
-          field('始终使用系统解析',local,'按域名后缀匹配，用逗号或换行分隔。这些域名也不会分配虚拟地址。'),fakeRow),
-        panel(head('按网络或域名解析',addRule),help('从上到下匹配。接口名、网关和无线通配符需增强内核。系统不提供无线名称时不会猜测。虚拟地址还原后的本机查询仍使用实际解析器。'),list),
+      const leak=button('DNS 泄露检测',()=>{})
+      leak.dataset.act='dns-leak'
+      const flow=(name,text)=>el('div','ip-dns-path',el('b','',name),el('span','',text))
+      const summary=el('div','ip-dns-summary',
+        flow('直连','阿里公共 DNS · 加密查询'),
+        flow('代理','分配虚拟地址，连接时交给节点解析'),
+        flow('拒绝','命中拒绝域名时在本机拦截'),
+        help('若需真实 IP 判断地区或地址族，通过代理向 Cloudflare 加密查询。局域网名称和指定的系统例外仍用系统解析。'),
+        help('仅开启系统代理时，应用自行发起的 DNS 查询可能绕过内核。手动解析器、导入的 DNS 覆盖和自定义解析规则已保留，关闭智能分流后恢复。'))
+      const manual=el('div','ip-nested',field('默认解析',type),panelDNS)
+      const custom=panel(head('按网络或域名解析',addRule),help('从上到下匹配。接口名、网关和无线通配符需增强内核。系统不提供无线名称时不会猜测。虚拟地址还原后的本机查询仍使用实际解析器。'),list)
+      const diagnostics=panel(head('检测与诊断'),help('检测系统查询是否到达当前内核，或输入域名查看实际解析结果。订阅下载使用独立设置。'),el('div','ip-dns-tools',leak,diagnose))
+      const syncSmart=()=>{
+        summary.hidden=!smart.checked
+        for(const item of [manual,lookupRow,pane,fakeRow,custom])item.hidden=smart.checked
+      }
+      smart.addEventListener('change',syncSmart);syncSmart()
+      root.append(panel(head('业务 DNS'),smartRow,summary,manual,field('地址偏好',strategy),cacheRow,resolveRow,lookupRow,pane),
+        diagnostics,panel(head('域名和地址'),field('本地地址映射',hosts,'每行填写域名，再用空格分隔 IPv4 或 IPv6 地址。优先级最高。'),
+          field('始终使用系统解析',local,'按域名后缀匹配，用逗号或换行分隔。即使走代理，这些域名也会交给系统解析。'),fakeRow),custom,
         warn,el('div','ip-actions',help('远端代理自行解析、应用内置的加密 DNS 可使用独立路径。'),saveButton(()=>{
-          const next={...current,dnsType:type.value,dnsAddress:addr.value.trim(),dnsSystemSuffixes:local.value.trim(),
+          const next={...current,smartDNS:smart.checked,dnsType:type.value,dnsAddress:addr.value.trim(),dnsSystemSuffixes:local.value.trim(),
             strategy:strategy.value,cache:cache.checked,lookupByRule:manualLookup,resolveIPs:resolve.checked,fakeIP:fake.checked,dnsProfile:imported.value.trim(),dnsHosts:hosts.value,dnsPolicies:items.map(e=>e.read())}
           dnsPlan(next)
           return next

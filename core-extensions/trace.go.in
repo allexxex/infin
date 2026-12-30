@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// infin extension for sing-box. Only durations and counters, never payloads.
+// infin extension for sing-box. Timings, counters and routing evidence, never payloads.
 package adapter
 
 import (
@@ -13,7 +13,7 @@ import (
 type InfinTrace struct {
  ID uuid.UUID
  Start time.Time
- target string
+ infinDNSState
  RuleIndex int // zero-based, including private dispatch rules; -1 is final
  Generation uint64
  MatchUS int64
@@ -22,7 +22,7 @@ type InfinTrace struct {
 }
 func NewInfinTrace(domain string) *InfinTrace {
  id, _ := uuid.NewV4()
- return &InfinTrace{ID:id,Start:time.Now(),target:strings.TrimSuffix(domain,"."),RuleIndex:-1}
+ return &InfinTrace{ID:id,Start:time.Now(),infinDNSState:infinDNSState{target:strings.TrimSuffix(domain,".")},RuleIndex:-1}
 }
 func (t *InfinTrace) elapsed() int64 {return max(1, time.Since(t.Start).Microseconds())}
 func (t *InfinTrace) Matched(index int, matched bool) {
@@ -33,9 +33,10 @@ func (t *InfinTrace) Matched(index int, matched bool) {
 func (t *InfinTrace) DNS(domain string) func() {
  if t==nil{return func(){}}
  started:=time.Now()
+ target:=t.dnsTarget(domain)
  return func(){
   us:=max(1,time.Since(started).Microseconds())
-  if strings.EqualFold(t.target,strings.TrimSuffix(domain,".")){ t.dns.Add(us) } else { t.upstreamDNS.Add(us) }
+  if target { t.dns.Add(us) } else { t.upstreamDNS.Add(us) }
  }
 }
 func (t *InfinTrace) Connected(err error){
@@ -58,6 +59,7 @@ func (t *InfinTrace) Count(counter *atomic.Int64, upload bool) func(int64) {
 func (t *InfinTrace) Snapshot() map[string]any {
  if t==nil{return nil}
  entries:=map[string]any{"ruleIndex":t.RuleIndex,"generation":t.Generation,"routeUs":t.MatchUS,"failed":t.failed.Load(),"since":t.Start}
+ entries["dnsPath"]=t.dnsSnapshot()
  for k,v:=range map[string]int64{"dnsUs":t.dns.Load(),"upstreamDNSUs":t.upstreamDNS.Load(),"connectedUs":t.connected.Load(),"sentUs":t.sent.Load(),"receivedUs":t.first.Load(),"blockUs":t.block.Load()} {
   if v>0 {entries[k]=v}
  }

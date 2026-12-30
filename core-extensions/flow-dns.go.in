@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package adapter
+
+import (
+ "strings"
+ "sync"
+
+ C "github.com/sagernet/sing-box/constant"
+)
+
+// One record per connection. A and AAAA lookups can finish concurrently,
+// while the control API is already serving a snapshot of the connection.
+type infinDNSState struct {
+ guard sync.Mutex
+ target string
+ path infinDNSPath
+ smart bool
+}
+
+type infinDNSPath struct {
+ Mode string `json:"mode"`
+ Resolver string `json:"resolver,omitempty"`
+ RuleResolver string `json:"ruleResolver,omitempty"`
+ Mapped string `json:"mapped,omitempty"`
+ Virtual bool `json:"virtual,omitempty"`
+}
+
+// Never export arbitrary transport tags or DNS endpoint URLs. A user-defined
+// provider may contain private information or reuse a built-in tag.
+func InfinDNSProvider(tr DNSTransport) string {
+ if tr==nil{return ""}
+ switch tr.Type(){
+ case C.DNSTypeLocal: return "system"
+ case C.DNSTypeHosts: return "static"
+ case C.DNSTypeHTTPS:
+  switch tr.Tag(){case "smart-cn","smart-remote":return tr.Tag()}
+ }
+ return "custom"
+}
+
+func (t *InfinTrace) dnsTarget(name string)bool{
+ t.guard.Lock()
+ defer t.guard.Unlock()
+ return t.target!=""&&strings.EqualFold(t.target,strings.TrimSuffix(name,"."))
+}
+
+func (t *InfinTrace) InfinRestored(name string){
+ if t==nil{return}
+ t.guard.Lock()
+ defer t.guard.Unlock()
+ t.target=strings.TrimSuffix(name,".")
+ t.path.Virtual=true
+}
+
+// Only successful lookups for the actual destination count. Node server
+// addresses, DoH bootstrap and other upstream names are separate traffic.
+func (t *InfinTrace) InfinResolved(name, provider string){
+ if t==nil||provider=="" {return}
+ t.guard.Lock()
+ defer t.guard.Unlock()
+ if t.target==""||!strings.EqualFold(t.target,strings.TrimSuffix(name,".")){return}
+ value:=&t.path.RuleResolver
+ if t.path.Mode!="" {
+  value=&t.path.Resolver
+  t.path.Mode="lookup"
+ }
+ if *value!=""&&*value!=provider{provider="custom"}
+ *value=provider
+}
+
+// Called at the point of dispatch, after the actual selector and domain/IP
+// destination have been chosen, never by replaying the current rules.
+func (t *InfinTrace) InfinDispatched(name string, mode string, smart bool, mapped string){
+ if t==nil{return}
+ t.guard.Lock()
+ defer t.guard.Unlock()
+ t.smart=smart
+ t.path.Mapped=mapped
+ t.path.Mode=mode
+ name=strings.TrimSuffix(name,".")
+ if !strings.EqualFold(t.target,name){
+  t.target=name
+  t.path.RuleResolver=""
+ }
+ if mode=="lookup"{
+  t.path.Resolver=t.path.RuleResolver
+  t.path.RuleResolver=""
+ }
+}
+
+func (t *InfinTrace) dnsSnapshot() infinDNSPath {
+ t.guard.Lock()
+ defer t.guard.Unlock()
+ p:=t.path
+ if p.Mode=="" { p.Mode="unknown" }
+ if !t.smart {
+  for _,v:=range []*string{&p.Resolver,&p.RuleResolver,&p.Mapped}{
+   if *v=="smart-cn"||*v=="smart-remote"{*v="custom"}
+  }
+ }
+ return p
+}

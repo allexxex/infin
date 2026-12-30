@@ -1,6 +1,7 @@
 // Compiling an overlay only touches the effective policy. The editors and
 // subscription refresh continue to work on the original, reversible data.
 function modulePlatform(){
+ if(typeof serverMode!=='undefined'&&serverMode)return 'linux'
  if(nativeWindows)return 'windows'
  if(token==='android')return 'android'
  if(typeof navigator==='undefined')return ''
@@ -27,7 +28,7 @@ function moduleList(){
   }
   return '<div class="im-entry"><div><strong>'+esc((j+1)+' · '+item.name)+'</strong>'+note(parts.join(' · '))+
    (item.meta.desc?note(item.meta.desc):'')+'</div><div class="w-actions">'+
-   (item.hasLab?mini('mod-lab:'+j,'调试副本'):'')+mini('mod-toggle:'+j,rec.enabled?'停用':'启用')+mini('mod-edit:'+j,'编辑')+
+   (item.hasLab&&!(typeof serverMode!=='undefined'&&serverMode)?mini('mod-lab:'+j,'调试副本'):'')+mini('mod-toggle:'+j,rec.enabled?'停用':'启用')+mini('mod-edit:'+j,'编辑')+
    (rec.url?mini('mod-refresh:'+j,'检查更新'):'')+(j?mini('mod-up:'+j,'上移'):'')+
    (j+1<model.modules.length?mini('mod-down:'+j,'下移'):'')+mini('mod-remove:'+j,'移除','','danger')+'</div></div>'
  }).join('')
@@ -70,8 +71,8 @@ function previewModules(records,snapshot,reason){
  let previousDNS
  try{previousDNS=layeredPolicy(model).dnsProfile||''}catch{previousDNS=null}
  const changed=dns!==previousDNS
- const body=text+scheduled.map(rec=>note('定时更新 · '+InfinModules.scan(rec.text).name+' · '+new URL(rec.url).host+' · 每 '+rec.period+' 分钟'+(rec.live?' · 允许热更新':''))).join('')+(mixed?note(mixed+' 个模块含有 HTTP 调试段。保存不会执行改写，请在模块右侧点「调试副本」单独检查。'):'')+(changed?
-  note('变更后的 DNS 和域名映射')+'<pre class="w-source im-preview">'+esc(dns||'移除模块覆盖，恢复本机解析设置')+'</pre>'+
+ const body=text+scheduled.map(rec=>note('定时更新 · '+InfinModules.scan(rec.text).name+' · '+new URL(rec.url).host+' · 每 '+rec.period+' 分钟'+(rec.live?' · 允许热更新':''))).join('')+(mixed?note(typeof serverMode!=='undefined'&&serverMode?'服务器将忽略模块中的 HTTP 调试段。':mixed+' 个模块含有 HTTP 调试段。保存不会执行改写，请在模块右侧点「调试副本」单独检查。'):'')+(changed?
+  note(model.policy.smartDNS?'智能 DNS 分流已开启，模块规则会参与分流。以下 DNS 覆盖和主机映射在关闭智能分流后生效。':'变更后的 DNS 和域名映射')+'<pre class="w-source im-preview">'+esc(dns||'移除模块覆盖，恢复本机解析设置')+'</pre>'+
   checked('domain','已核对 DNS 和主机映射变化'):'')+
   (keep?'':note('此次配置超出版本快照上限，建议先导出加密备份。'))+
   (snapshot.pid?note('支持热更新时仅替换路由。若涉及 DNS、网络接入等变更，内核可能重启并中断现有连接。')+
@@ -86,6 +87,7 @@ function previewModules(records,snapshot,reason){
 function configureModule(candidate,j,snapshot){
  snapshot.check()
  const info=moduleTry(()=>InfinModules.scan(candidate.text))
+ if(typeof serverMode!=='undefined'&&serverMode&&!info.hasPolicy)issue('服务器模式不支持仅包含 HTTP 调试的模块。')
  const filled=info.params.map(({key,value},n)=>input('param'+n,key,candidate.args?.[key]??value,'required maxlength="300" autocomplete="off"')).join('')
  const desc=info.meta.desc?note(info.meta.desc):''
  const previous=model.modules?.[j]
@@ -99,7 +101,7 @@ function configureModule(candidate,j,snapshot){
  const oldText=previous&&previous.text!==candidate.text?'<details><summary>查看更新前的原文</summary><pre class="w-source im-preview">'+esc(previous.text)+'</pre></details>':''
  const form=oldText+'<details open><summary>查看模块原文</summary><pre class="w-source im-preview">'+esc(candidate.text)+'</pre></details>'
  const controls=openDialog(info.name,desc+form+(info.meta['arguments-desc']?note(info.meta['arguments-desc']):'')+filled+automatic+
-  (info.hasPolicy?checked('enabled','启用此模块',candidate.enabled):'')+(info.hasLab?note(info.hasPolicy?'HTTP 段不会随模块启用。保存后可单独打开调试副本。':'此文件仅含 HTTP 调试。下一步将生成独立草稿，原配置不变。'):'')+note('仅使用数据配置。不会运行脚本、修改系统证书或跟随文件内的下载地址。'),data=>{
+  (info.hasPolicy?checked('enabled','启用此模块',candidate.enabled):'')+(info.hasLab?note(typeof serverMode!=='undefined'&&serverMode?'服务器只启用策略部分，跳过 HTTP 调试段。':info.hasPolicy?'HTTP 段不会随模块启用。保存后可单独打开调试副本。':'此文件仅含 HTTP 调试。下一步将生成独立草稿，原配置不变。'):'')+note('仅使用数据配置。不会运行脚本、修改系统证书或跟随文件内的下载地址。'),data=>{
    const args=Object.fromEntries(info.params.map(({key},n)=>[key,String(data.get('param'+n)||'').trim()]))
    if(!info.hasPolicy){snapshot.check();return labDialog(moduleTry(()=>InfinModules.httpDraft({...candidate,args},modulePlatform())))}
    const enabled=data.has('enabled')

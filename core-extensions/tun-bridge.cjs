@@ -10,7 +10,13 @@ module.exports=function tunBridge(patch,save,overlay){
   patch('common/sniff/'+protocol+'.go',['metadata.Domain = domain','metadata.Domain = domain\nmetadata.InfinWebHost = domain'])
  }
  overlay('route/infin_tun_web.go','tun-web')
+ // Keep address evidence for matching and telemetry only. A geolocation
+ // lookup must not force a domain-capable proxy to dial that probe's IP.
+ patch('option/route.go',['type RouteOptions struct {','type RouteOptions struct {\nInfinSmartDNS bool `json:"infin_smart_dns,omitempty"`'])
+ patch('route/router.go',['type Router struct {','type Router struct {\ninfinSmartDNS bool'],
+   ['return &Router{','return &Router{\ninfinSmartDNS: options.InfinSmartDNS,'])
  patch('route/route.go',
+  ['outbound := chain[len(chain)-1]', 'outbound := chain[len(chain)-1]\nif r.infinSmartDNS { infinSmartDestination(&metadata, outbound.Type()) }',2],
   ['conn = tracker.RoutedConnection(ctx, conn, metadata, selectedRule, selectedOutbound)\n\t}',
    'conn = tracker.RoutedConnection(ctx, conn, metadata, selectedRule, selectedOutbound)\n\t}\n infinTunWebDestination(&metadata, chain[len(chain)-1].Type())'],
   ['if metadata.FakeIP {\n\t\tconn = newFakeIPNATPacketConn',
@@ -54,5 +60,6 @@ if(require.main===module){
  data.Replace[path.join(pkg,'infin_bridge_windows_test.go')]=path.join(__dirname,'tun-bridge_windows_test.go.in')
  data.Replace[path.join(pkg,'infin_gvisor_windows_test.go')]=path.join(__dirname,'tun-gvisor_windows_test.go.in')
  data.Replace[path.join(src,'route/infin_tun_web_test.go')]=path.join(__dirname,'tun-web_test.go.in')
+ data.Replace[path.join(src,'adapter/infin_flow_dns_test.go')]=path.join(__dirname,'flow-dns_test.go.in')
  fs.writeFileSync(path.join(out,'infin-tun-tests.json'),JSON.stringify(data,null,2))
 }

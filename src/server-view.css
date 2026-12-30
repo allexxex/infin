@@ -1,0 +1,114 @@
+body[data-server]{--sv-sky:radial-gradient(ellipse at 77% 75%,#2b4284 0%,transparent 57%),linear-gradient(111deg,#121d36,#192855);--sv-mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+body[data-server] .sv-login{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:30px 18px;background:radial-gradient(ellipse at 50% 50%,var(--soft),var(--bg) 76%)}
+body[data-server] .sv-panel{width:min(870px,100%);display:grid;grid-template-columns:.95fr 1.05fr;background:var(--p);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 22px 55px #182c5f13,0 3px 10px #182c5f06}
+body[data-server] .sv-cover,body[data-server] .sv-banner{position:relative;isolation:isolate;overflow:hidden;color:white;background:var(--sv-sky)}
+body[data-server] .sv-cover{display:flex;flex-direction:column;justify-content:space-between;padding:32px 35px;gap:28px}
+body[data-server] .sv-cover:before,body[data-server] .sv-banner:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle,#90b3ff35 .9px,transparent 1px) center/19px 19px;mask-image:linear-gradient(to top,black,transparent)}
+body[data-server] .sv-cover .brand svg,body[data-server] .w-brand svg{filter:brightness(1.42)}
+body[data-server] .sv-cover .sv-diagram{width:118%;margin-left:-9%;height:auto}
+body[data-server] .sv-host{display:flex;align-items:center;gap:9px;font-size:13px;color:#d2dffa}
+body[data-server] .sv-host span{margin-left:auto;font:13px var(--sv-mono)}
+body[data-server] .sv-auth{min-width:0;padding:60px 48px}
+body[data-server] .sv-auth h1{font-size:26px;font-weight:650;letter-spacing:-.035em;margin-bottom:13px}
+body[data-server] .sv-auth p{font-size:14px;line-height:1.8;color:var(--text)}
+body[data-server] .sv-auth code{display:flex;gap:9px;align-items:center;padding:12px 14px;background:var(--bg);border-radius:7px;color:var(--text);font:14px/1.55 var(--sv-mono);user-select:all;margin-top:12px;overflow-wrap:anywhere}
+body[data-server] .sv-auth code svg{color:var(--blue)}
+body[data-server] .sv-auth label{display:block;font-weight:550;margin:26px 0 8px}
+body[data-server] .sv-auth input{display:block;padding:10px 14px;width:100%;height:46px;border:1px solid var(--line);border-radius:8px;box-shadow:0 1px 3px #161e330d;font-size:16px}
+body[data-server] .sv-auth input::placeholder{font-size:14px;color:var(--muted)}
+body[data-server] .sv-auth input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--soft)}
+body[data-server] .sv-auth input[aria-invalid]{border-color:#ea5265}
+body[data-server] .sv-auth #sv-error:not(:empty){margin-top:9px;color:#ce3044;font-size:13px}
+body[data-server].dark .sv-auth #sv-error:not(:empty){color:#ff939e}
+body[data-server] .sv-auth button{width:100%;border-radius:8px;min-height:45px;background:#315ef1;color:white;margin-top:18px;gap:10px;font-weight:600;font-size:15px}
+body[data-server] .sv-auth button:hover{background:#214cd9}
+body[data-server] .sv-auth details{margin-top:24px}
+body[data-server] .sv-auth summary{font-size:13px;cursor:pointer;color:var(--text)}
+body[data-server] .sv-auth summary:hover{color:var(--blue)}
+body[data-server] .sv-auth details p{font-size:13px;margin:9px 0}
+body[data-server] .sv-auth details code{font-size:13px}
+body[data-server] .w-root{--radius:12px}
+body[data-server] .w-root .w-side{background:#131e36}
+body[data-server] .w-side .w-nav{border-radius:8px}
+body[data-server] .w-side .w-nav.current{background:#2f58df}
+body[data-server] .w-root .w-brand{gap:7px}
+body[data-server] .w-side .w-brand:after{content:"Server";margin:7px 0 0 1px;font:500 12px Manrope,sans-serif;letter-spacing:.005em;color:#bacbf6}
+body[data-server] .w-root .w-head{border-color:var(--line)}
+body[data-server] #server-warning[hidden]{display:none}
+body[data-server] #server-warning{flex-wrap:wrap}
+body[data-server] .w-head #server-save{display:block;overflow-wrap:anywhere;line-height:1.4;text-align:right}
+body[data-server] .w-head .work-btn{border:0}
+body[data-server] .sv-banner{border-radius:14px;padding:25px 28px}
+body[data-server] .sv-banner:before{mask-image:linear-gradient(to left,black,transparent 65%)}
+body[data-server] .sv-banner .sv-diagram{position:absolute;right:4%;top:50%;transform:translateY(-50%);width:min(37%,350px);pointer-events:none;z-index:-1}
+body[data-server] .sv-status{width:60%;line-height:1.6;font-size:14px;color:#cfddff;overflow-wrap:anywhere}
+body[data-server] .sv-status p{display:flex;align-items:center;gap:9px;font-size:13px}
+body[data-server] .sv-status h2{display:flex;align-items:center;gap:14px;color:white;font-size:26px;line-height:1.4;letter-spacing:-.025em;margin:13px 0 5px}
+body[data-server] .sv-status h2 span{width:10px;height:10px;border-radius:50%;background:currentColor;color:#a8badc;outline:5px solid #a8badc28;margin-left:5px}
+body[data-server] .sv-status h2 .live{color:#50ebc5;outline-color:#50ebc528}
+body[data-server] .sv-status h2 .warning{color:#fdb973;outline-color:#fdb97328}
+body[data-server] .sv-status .w-actions{justify-content:flex-start;gap:10px;margin-top:19px}
+body[data-server] .sv-status .work-btn{color:#e8efff;border-color:#ffffff42;background:#ffffff0a;border-radius:8px;padding:8px 15px;min-height:38px;font-size:14px}
+body[data-server] .sv-status .work-btn:hover{color:white;background:#ffffff20}
+body[data-server] .sv-status .work-btn.primary{color:#162341;background:white;border-color:white;font-weight:600}
+body[data-server] .sv-status .work-btn.primary:hover{background:#e4eeff;border-color:#e4eeff}
+body[data-server] .sv-overview .w-dashboard{grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr)}
+body[data-server] .sv-overview .w-pref{min-height:50px;padding:7px 0}
+body[data-server] .sv-overview .w-pref:last-child{padding-bottom:0}
+body[data-server] .sv-overview .w-pref .work-btn{min-width:0}
+body[data-server] .sv-overview .w-pref .work-btn span{min-width:0}
+body[data-server] .sv-overview .w-counters{padding:8px 0 4px;gap:0}
+body[data-server] .sv-overview .w-counters>*{min-width:0;overflow-wrap:anywhere}
+body[data-server] .sv-overview .w-counters>*+*{border-left:1px solid var(--line);padding-left:4%}
+body[data-server] .sv-overview .w-counters small{font-size:13px;display:flex;gap:4px;align-items:center}
+body[data-server] .sv-overview .w-counters b{font:700 clamp(19px,1.7vw,26px)/1.3 Manrope,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+body[data-server] .sv-overview #w-live .w-counters b{font-size:clamp(15px,1.45vw,23px)}
+body[data-server] .sv-overview .w-idle{padding:38px 0}
+body[data-server] .sv-tip{display:flex;gap:10px;padding:2px 6px;font-size:13px;color:var(--text);line-height:1.8}
+body[data-server] .sv-tip svg{margin-top:4px;color:var(--blue)}
+@media(min-width:1081px){
+ body[data-server] .w-root{--side:207px}
+ body[data-server] .w-root article{padding:24px 28px 42px}
+ body[data-server] .w-head{padding:0 28px;height:64px}
+ body[data-server] .sv-overview .w-block{padding:20px 23px}
+ body[data-server] .sv-overview .w-stack,body[data-server] .sv-overview,body[data-server] .sv-overview .w-dashboard{gap:20px}
+}
+@media(max-width:900px){
+ body[data-server] .sv-auth{padding:42px 32px}
+ body[data-server] .sv-cover{padding:30px 25px}
+}
+@media(max-width:720px){
+ body[data-server] .sv-login{padding:20px 14px}
+ body[data-server] .sv-panel{width:min(100%,450px);grid-template-columns:minmax(0,1fr);border-radius:16px}
+ body[data-server] .sv-cover{padding:22px 25px;gap:15px}
+ body[data-server] .sv-host{font-size:12px;display:grid;grid-template-columns:auto 1fr;gap:4px 8px}
+ body[data-server] .sv-host span{grid-column:1/3;margin:0}
+ body[data-server] .sv-cover .sv-diagram{position:absolute;right:-4%;width:48%;top:50%;transform:translateY(-50%);z-index:-1}
+ body[data-server] .sv-auth{padding:26px 24px}
+ body[data-server] .sv-auth h1{font-size:22px;margin-bottom:8px}
+ body[data-server] .sv-auth label{margin-top:20px}
+ body[data-server] .sv-overview .w-dashboard{grid-template-columns:minmax(0,1fr)}
+ body[data-server] .sv-banner{padding:21px}
+ body[data-server] .sv-banner .sv-diagram{right:0}
+ body[data-server] .sv-status{width:66%;font-size:13px}
+ body[data-server] .sv-status h2{font-size:23px}
+ body[data-server] .sv-status .work-btn{padding:7px 12px}
+ body[data-server] .sv-overview .w-title .work-btn{padding-inline:8px}
+}
+@media(max-width:530px){
+ body[data-server] .sv-status{width:100%}
+ body[data-server] .sv-banner .sv-diagram{width:128px;top:9px;right:-4px;transform:none}
+ body[data-server] .sv-status h2{margin:8px 0 13px}
+ body[data-server] .sv-status p{font-size:12px;max-width:calc(100% - 88px);gap:6px}
+ body[data-server] .sv-status .w-actions{margin-top:14px}
+ body[data-server] .w-head #server-save{font-size:11px;margin-right:1px;max-width:36vw}
+ body[data-server] .sv-overview .w-counters small{font-size:12px;gap:1px}
+}
+@media(max-width:370px){
+ body[data-server] .sv-banner .sv-diagram{display:none}
+ body[data-server] .sv-status p{max-width:none}
+ body[data-server] .sv-overview .w-counters small svg{display:none}
+ body[data-server] .sv-status .work-btn{padding-inline:8px}
+ body[data-server] .sv-overview .w-title{gap:5px}
+ body[data-server] .sv-cover,body[data-server] .sv-auth{padding:20px 18px}
+}

@@ -84,6 +84,16 @@ func (s *server) serviceState(state map[string]any) {
 
 func (s *server) status() result {
 	state := s.core.status()
+	if s.headless != nil {
+		record := s.headless.current.Load()
+		state["revision"] = record.Revision
+		state["serverResume"] = len(record.Runtime) > 0
+		state["serverRestoreFailed"] = s.headless.restoreFailed.Load() && state["running"] == false
+		state["serverPending"] = record.Pending
+		if s.updates != nil {
+			state["serverUpdate"] = s.updates.snapshot()
+		}
+	}
 	s.serviceState(state)
 	state["versions"] = s.versions
 	if s.studioSharing() {

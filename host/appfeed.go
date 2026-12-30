@@ -41,6 +41,10 @@ func platformPackage(platform, arch, version string) string {
 		return ""
 	}
 	switch platform {
+	case "server":
+		if arch == "amd64" || arch == "arm64" {
+			return "infin-server-linux-" + arch + ".tar.gz"
+		}
 	case "android":
 		abi := map[string]string{"armv7": "armeabi-v7a", "amd64": "x86_64", "arm64": "arm64-v8a"}[arch]
 		return "infin-android-" + abi + "-preview.apk"
@@ -53,6 +57,9 @@ func platformPackage(platform, arch, version string) string {
 }
 
 func matchingTag(tag, platform, v string) bool {
+	if platform == "server" {
+		return tag == "server-v"+v
+	}
 	if platform == "console" {
 		platform = "linux"
 	}

@@ -37,7 +37,28 @@ func plainDNSName(name string) bool {
 	}
 	return true
 }
+
+type dnsObservation struct {
+	Resolver          string
+	Answers           []netip.Addr
+	Status            int
+	Virtual, Restored bool
+}
+
+func (t *target) observeDNS(ctx context.Context, name, kind string) (dnsObservation, error) {
+	payload, _ := json.Marshal(map[string]string{"name": name, "type": kind})
+	b, e := t.call(ctx, http.MethodPost, "/infin/dns", payload)
+	var info dnsObservation
+	if e != nil || json.Unmarshal(b, &info) != nil {
+		return dnsObservation{}, errors.New("当前内核 DNS 查询失败，请核对解析方式和网络")
+	}
+	return info, nil
+}
+
 func diagnosticLookup(ctx context.Context, req dnsCheck, d subscriptionResolver, c *console) (result, error) {
+	if req.Kind == "leak" {
+		return diagnosticDNSLeak(ctx, req, d, c)
+	}
 	name := strings.ToLower(strings.TrimSuffix(req.Name, "."))
 	if !plainDNSName(name) {
 		return nil, errors.New("请仅输入域名，不包含完整链接、端口或凭据")
@@ -81,18 +102,12 @@ func diagnosticLookup(ctx context.Context, req dnsCheck, d subscriptionResolver,
 		if p == nil {
 			return nil, errors.New("业务解析需要正在运行的内核")
 		}
-		type response struct {
-			Resolver          string
-			Answers           []netip.Addr
-			Status            int
-			Virtual, Restored bool
-		}
-		var info response
+		var info dnsObservation
 		if c.enhanced {
-			payload, _ := json.Marshal(map[string]string{"name": name, "type": req.Type})
-			b, e := p.call(ctx, http.MethodPost, "/infin/dns", payload)
-			if e != nil || json.Unmarshal(b, &info) != nil {
-				return nil, errors.New("当前内核 DNS 查询失败，请核对解析方式和网络")
+			var err error
+			info, err = p.observeDNS(ctx, name, req.Type)
+			if err != nil {
+				return nil, err
 			}
 		} else {
 			b, e := p.call(ctx, http.MethodGet, "/dns/query?name="+url.QueryEscape(name)+"&type="+req.Type, nil)
@@ -134,6 +149,14 @@ func diagnosticLookup(ctx context.Context, req dnsCheck, d subscriptionResolver,
 	out["ms"] = time.Since(start).Milliseconds()
 	return out, nil
 }
+func dnsCheckResolver(kind string) subscriptionResolver {
+	if kind == "leak" {
+		// Probe the system's DNS answers without a subscription fallback.
+		return subscriptionResolver{system: lookupLeakRecords}
+	}
+	return defaultSubscriptionResolver()
+}
+
 func (s *server) serveDNSCheck(w http.ResponseWriter, r *http.Request) {
 	var req dnsCheck
 	if !decode(w, r, &req) {
@@ -141,7 +164,7 @@ func (s *server) serveDNSCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	response, err := diagnosticLookup(ctx, req, defaultSubscriptionResolver(), s.core)
+	response, err := diagnosticLookup(ctx, req, dnsCheckResolver(req.Kind), s.core)
 	if err != nil {
 		fail(w, 422, err.Error())
 		return

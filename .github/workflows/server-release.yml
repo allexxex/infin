@@ -1,0 +1,115 @@
+name: Linux Server release
+on:
+  push:
+    tags: ['server-v*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this version from main or the matching server tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      GOWORK: 'off'
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Check version, build the embedded UI and test
+        run: |
+          set -euo pipefail
+          node .github/server-release.cjs check
+          node build.cjs --console-only host/infin.html
+          node --test .github/server-release.test.cjs src/*.test.cjs
+          sh -n platforms/server/infin-server
+          sh -n platforms/server/install-user.sh
+          go -C host test -mod=readonly -count=1 -run '^Test(Server|Platform|AppRelease|AuthBoundary)' .
+          go -C host vet -mod=readonly .
+      - name: Build both enhanced cores and headless consoles
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/server-dist"
+          mkdir "$dist"
+          archive="$dist/sing-box-1.14.9-source.tar.gz"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 \
+            'https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v1.14.9' -o "$archive"
+          echo "0ab5b568826632ee4e38354b269bf30d6737ac20639c48da03d4bc8c191beef3  $archive" | sha256sum -c -
+          # git get-tar-commit-id stops after the PAX header. Avoid a SIGPIPE from gzip.
+          gzip -dc "$archive" > "$RUNNER_TEMP/sing-box.tar"
+          test "$(git get-tar-commit-id < "$RUNNER_TEMP/sing-box.tar")" = 45705f2fd5aaece9b64ee55802b5ec04e658c6a0
+          pwsh -NoProfile -File platforms/server/build-core.ps1 -Archive "$archive"
+          go run ./platforms/server/package.go -out "$dist"
+          for arch in amd64 arm64; do
+            d="$RUNNER_TEMP/unpacked-$arch"
+            mkdir "$d"
+            tar -xzf "$dist/infin-server-linux-$arch.tar.gz" -C "$d"
+            for name in infin-console sing-box infin-server install-user.sh; do test -x "$d/$name"; done
+            cmp "$d/sing-box" "bin/server-core/$arch/sing-box"
+            cmp "$d/infin-console" "bin/server-$arch/infin-console"
+            test -s "$d/third-party/GPLv3.txt"
+          done
+          test "$("$RUNNER_TEMP/unpacked-amd64/infin-console" --server-version)" = "$(node .github/server-release.cjs check)"
+          "$RUNNER_TEMP/unpacked-amd64/sing-box" version | grep -F 'infin telemetry v1'
+          INFIN_TEST_CORE="$RUNNER_TEMP/unpacked-amd64/sing-box" go -C host test -count=1 -mod=readonly -run '^TestCoreIntegration$' .
+          INFIN_TEST_SERVER_ARCHIVE="$dist/infin-server-linux-amd64.tar.gz" go -C host test -count=1 -mod=readonly -run '^TestServerInstallPackagedPair$' .
+      - name: Include matching source, licenses, user guide and checksums
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/server-dist"
+          git archive --format=tar.gz --output="$dist/infin-server-source.tar.gz" HEAD -- \
+            LICENSE build.cjs assets src host third-party core-extensions platforms/server \
+            platforms/desktop/windows/tunservice/pipeio_windows.go .github/server-* .github/workflows/server-release.yml
+          cp LICENSE platforms/server/README.md "$dist/"
+          (cd "$dist" && sha256sum LICENSE README.md *.tar.gz > SHA256SUMS.txt && sha256sum -c --strict SHA256SUMS.txt)
+          node .github/server-release.cjs verify "$dist"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: infin-server
+          path: ${{ runner.temp }}/server-dist/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: >-
+      github.repository == 'allexxex/infin' &&
+      (github.event_name == 'push' || inputs.publish) &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/server-v'))
+    needs: build
+    concurrency:
+      group: infin-server-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: infin-server
+          path: ${{ runner.temp }}/server-dist/
+      - name: Publish only a new, fully verified server release and preserve desktop Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/server-release.cjs publish "$RUNNER_TEMP/server-dist"

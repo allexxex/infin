@@ -60,6 +60,7 @@ type pool struct {
 	pass         string
 	users        map[string]string
 	noUDP        map[string]bool
+	domainNodes  map[string]bool
 	probeSlots   chan struct{}
 }
 
@@ -102,6 +103,7 @@ func (p *pool) configure(m map[string]any, plans []GroupPlan) error {
 		return err
 	}
 	list := arr(m["outbounds"])
+	p.domainNodes = make(map[string]bool)
 	nodes := map[string]int{}
 	selectors := map[string]map[string]bool{}
 	for i, r := range list {
@@ -112,6 +114,9 @@ func (p *pool) configure(m map[string]any, plans []GroupPlan) error {
 			if name != "" {
 				nodes[name] = i
 				p.noUDP[name] = tcpOnlyPeer(v)
+				// WireGuard endpoints and SOCKS4 resolve locally. Only a
+				// domain-capable final outbound can be reported as "node".
+				p.domainNodes[name] = v["type"] != "socks" || v["version"] != "4"
 			}
 		case "selector":
 			selectors[name] = map[string]bool{}
@@ -324,6 +329,20 @@ func (p *pool) dialSingle(ctx context.Context, node string, cmd byte, dst []byte
 	done = true
 	return c, bound, nil
 }
+
+func (p *pool) relayDNSMode(node, host string, resolved bool) string {
+	if net.ParseIP(host) != nil {
+		return "ip"
+	}
+	if resolved {
+		return "exit"
+	}
+	if p.domainNodes[node] && explainSite(host) != "" {
+		return "node"
+	}
+	return ""
+}
+
 func (p *pool) serve(l net.Listener, e *engine, user, pass string) {
 	stop := context.AfterFunc(p.ctx, func() { l.Close() })
 	defer stop()
@@ -451,6 +470,9 @@ func (p *pool) accept(c net.Conn, e *engine, user, pass string) {
 	defer upstream.Close()
 	if c, ok := upstream.(*exitConn); ok && !c.g.valid(c.name, c.proof) {
 		return
+	}
+	if flow != nil {
+		flow.sentTo(node, p.relayDNSMode(node, host, destination != nil && destination.name != ""))
 	}
 	end := context.AfterFunc(p.ctx, func() { upstream.Close() })
 	defer end()

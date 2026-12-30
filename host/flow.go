@@ -35,6 +35,7 @@ type flowEvidence struct {
 	Group       string     `json:"group"`
 	Type        string     `json:"type"`
 	Winner      string     `json:"winner,omitempty"`
+	DNSMode     string     `json:"dnsMode,omitempty"`
 	Started     time.Time  `json:"started"`
 	Attempts    []flowStep `json:"attempts"`
 	Multiple    bool       `json:"multiple,omitempty"`
@@ -123,6 +124,7 @@ func (x *flowRecord) step(node, state string, parallel bool) {
 	if state == "winner" || state == "forwarded" {
 		if !x.Multiple {
 			x.Winner = node
+			x.DNSMode = ""
 		}
 	}
 	if state != "dial" {
@@ -153,8 +155,23 @@ func (x *flowRecord) udp(key string) {
 	if x.udpTarget != key {
 		x.Multiple = true
 		x.Winner = ""
+		x.DNSMode = ""
 	}
 }
+
+// Attach only what the successful relay handoff proves. Do not keep a host,
+// resolve it again, or infer a resolver from the current routing policy.
+func (x *flowRecord) sentTo(node, mode string) {
+	if x == nil {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if !x.Multiple && x.Winner == node {
+		x.DNSMode = mode
+	}
+}
+
 func (x *flowRecord) finish() {
 	if x == nil {
 		return

@@ -579,6 +579,21 @@ func TestExitLocalChains(t *testing.T) {
 				t.Fatal("missing fixture response")
 			}
 			conn.Close()
+			p.flows.mu.Lock()
+			ids := slices.Clone(p.flows.order)
+			p.flows.mu.Unlock()
+			proved := false
+			for _, id := range ids {
+				if ev, ok := p.flows.snapshot(id); ok && ev.Group == e.plan.Tag && ev.Winner != "" {
+					if ev.DNSMode != "exit" {
+						t.Fatalf("expected exit lookup, got %q", ev.DNSMode)
+					}
+					proved = true
+				}
+			}
+			if !proved {
+				t.Fatal("missing exit lookup evidence")
+			}
 			lab.mu.Lock()
 			lab.country[tc.good] = "CN"
 			lab.mu.Unlock()

@@ -30,7 +30,9 @@
 >
 > **Android v0.3.18**　[通用 APK](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-universal-preview.apk) · [ARM64](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-android-arm64-v8a-preview.apk) · [其他架构与迁移](platforms/android/README.md)。沿用 0.3.17 的固定证书。
 
-> **Linux、OpenWrt v0.3.18**　[下载与安装](TUTORIAL-zh-CN.md#其他平台)。
+> **Linux Server · 无头服务器**　[安装与升级](platforms/server/README.md) · [服务器版本](https://github.com/allexxex/infin/releases?q=server-v)。支持 amd64、arm64，浏览器管理，通过 SSH 隧道访问。0.3.23 起可从 GitHub 自动更新控制台和配套增强内核。
+>
+> **Linux 桌面、CLI 和 OpenWrt v0.3.18**　[下载与安装](TUTORIAL-zh-CN.md#其他平台)。
 >
 > **iOS / iPadOS / tvOS 0.3.18 R1 预览版，未上真机验证。** 两个 IPA 均未签名，需自行签名应用和 VPN 扩展。[预览下载](https://github.com/allexxex/infin/releases/tag/ios-v0.3.18-r1) · [安装说明](docs/ios-0.3.18-r1.md) · [公开构建](https://github.com/allexxex/infin/actions/runs/51808949443)
 

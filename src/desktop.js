@@ -60,8 +60,8 @@ function deskQueueWindows(generation,write){
  return current
 }
 function deskWindowsRecord(state=model){
- // The native selector reuses a validated runtime. Only route varies by mode,
- // except that a profile without nodes is valid solely in direct mode.
+ // The native selector reuses a validated runtime. Smart DNS follows the
+ // selected route even when the WebView is closed during a tray switch.
  const record={model:state,mode:state.mode,system:state.system,runtime:null}
  record.routes=[0,1,2].map(mode=>{
   let config
@@ -73,7 +73,7 @@ function deskWindowsRecord(state=model){
     else record.directRuntime=item
    }catch{} // Keep the editable model when a group has an invalid target.
   }
-  return config.route
+  return state.policy?.smartDNS===true?{...config.route,infin_mode_dns:config.dns}:config.route
  })
  return record
 }
@@ -534,7 +534,7 @@ function deskOverview(){
  const all=list(),has=all.length>0
  const modes=`<div class="desk-modes">${['规则','全局','直连'].map((v,k)=>`<button data-act="mode:${k}" aria-pressed="${model.mode===k}">${v}</button>`).join('')}</div>`
  const settings=deskSwitch('system','系统代理','globe',model.system)+deskSwitch('tun','TUN 模式','network',model.policy.tun)+
-  deskLink('goto:7','混合端口','ethernet-port',String(model.policy.port))+deskLink('goto:6','DNS','server',model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase())
+  deskLink('goto:7','混合端口','ethernet-port',String(model.policy.port))+deskLink('goto:6','DNS','server',model.policy.smartDNS?'智能分流':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase())
  const routes=modes+policyRows()+deskLink('goto:5','分流规则','route',model.policy.rules.filter(x=>x.enabled).length+' 条')
  const activity=`<div class="desk-chunk"><div class="desk-heading"><h2>实时流量</h2><button data-act="goto:4">连接详情 ${i('chevron-right',15)}</button></div><div id="w-live">${deskTraffic()}</div></div>`
  const first=`<div class="desk-first"><div class="desk-tile">${i('layers',23)}</div><div><b>${model.profiles.length?'订阅分组尚未启用':'添加你的第一个订阅'}</b><small>${model.profiles.length?'在订阅管理中编辑并启用分组':'支持订阅地址、节点链接和配置文件'}</small></div><div class="w-actions">${model.profiles.length?mini('goto:2','订阅管理','layers','primary'):mini('import','导入订阅','plus','primary')}${mini('add','手动添加')}</div></div><div class="desk-migrate"><span>从旧版迁移</span><button data-act="restore">${i('upload',15)}恢复加密备份</button></div>`

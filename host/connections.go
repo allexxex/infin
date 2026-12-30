@@ -22,6 +22,17 @@ func (p *process) connections(ctx context.Context, closed bool) (map[string]any,
 		return nil, errors.New("读取连接记录失败")
 	}
 	visible := make([]any, 0, len(arr(out["connections"])))
+	// The core sees these local SOCKS relays as proxy outbounds. Only the
+	// matching UUID's relay decision can confirm how the final node was used.
+	relays := make(map[string]bool)
+	if p.pool != nil {
+		for _, e := range p.pool.engines {
+			relays[e.plan.Tag] = true
+		}
+		for _, e := range p.pool.chainIngress {
+			relays[e.plan.Tag] = true
+		}
+	}
 	for _, raw := range arr(out["connections"]) {
 		v := asMap(raw)
 		if v == nil {
@@ -40,6 +51,14 @@ func (p *process) connections(ctx context.Context, closed bool) (map[string]any,
 		}
 		id, _ := v["id"].(string)
 		if t := asMap(v["timeline"]); t != nil {
+			if path := asMap(t["dnsPath"]); path["mode"] == "node" {
+				for _, rawTag := range arr(v["chains"]) {
+					if tag, ok := rawTag.(string); ok && relays[tag] {
+						path["mode"] = "relay"
+						break
+					}
+				}
+			}
 			index, ok := t["ruleIndex"].(float64)
 			if ok && index >= 0 {
 				t["ruleIndex"] = int(index) - p.hot.private

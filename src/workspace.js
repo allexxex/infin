@@ -1,6 +1,7 @@
 // Enclosed in InfinConsole at build time. The preview has a separate data model.
 const query=new URLSearchParams(location.search)
-const hosted=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&(
+const serverMode=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&globalThis.document?.body?.dataset?.server!==undefined
+const hosted=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&(serverMode||
  /^#token=[\da-f]{64}$/i.test(location.hash)||(()=>{try{return !!sessionStorage.getItem('infin-session')}catch{return false}})())
 const active=hosted||query.has('console')||(document.body.dataset.start==='auto'&&!query.has('demo')&&!query.has('logo')&&!family(location.hash.slice(1)))
 const desktop=hosted&&query.get('desktop')==='1'
@@ -12,7 +13,7 @@ const studioDesktop=inlineWindows||portableDesktop
 const backgroundRefresh=inlineWindows&&window.infinInitialTab===-1
 let token=''
 const vaultKey='infin.workspace.v1',uiKey=desktop?'infin.desktop.appearance':'infin.appearance'
-const names=['概览','代理节点','订阅管理','策略组','连接','路由规则','DNS','网络设置','运行日志','配置文件','安全与备份',inlineWindows?'应用更新':'内核管理']
+const names=['概览','代理节点','订阅管理','策略组','连接','路由规则','DNS','网络设置','运行日志','配置文件','安全与备份',serverMode?'版本与更新':inlineWindows?'应用更新':'内核管理']
 const symbols=['layout-dashboard','globe','layers','waypoints','activity','route','server','network','scroll-text','file-text','lock-keyhole',inlineWindows?'download':'cpu']
 const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 const mini=(act,label,icon='',cls='')=>`<button type="button" data-act="${esc(act)}" class="work-btn ${cls}">${icon?i(icon,16):''}${esc(label)}</button>`
@@ -22,7 +23,7 @@ const snippet=(label,body,tools='')=>`<section class="w-block"><div class="w-tit
 const note=text=>`<p class="w-note">${esc(text)}</p>`
 const when=v=>v?new Date(v).toLocaleString('zh-CN',{hour12:false}):'从未更新'
 const parse=txt=>InfinCodec.parse(txt)
-const blank=()=>({schema:1,profiles:[],groups:[],policy:InfinPolicy.defaults(),picked:'',auto:false,dynamic:'',priority:'',evaluateBeforeUse:false,probe:false,interval:180,tolerance:50,mode:0,system:false})
+const blank=()=>({schema:1,profiles:[],groups:[],policy:{...InfinPolicy.defaults(),smartDNS:inlineWindows},picked:'',auto:false,dynamic:'',priority:'',evaluateBeforeUse:false,probe:false,interval:180,tolerance:50,mode:0,system:false})
 const dynamicLabels={smart:'Smart 智能选路',fallback:'按序故障转移','load-balance':'轮询负载均衡'}
 const rates=new Map(),warmDelays=new Map()
 const probeTimingHelp='首响包含建连、TLS 握手和首次响应。复用是沿用同一 TLS 连接再发一次 HEAD 请求的耗时。'
@@ -684,6 +685,10 @@ function say(msg){log(msg);notifyUI(msg)}
 function issue(message,code){throw Object.assign(new Error(message),{safe:true,code})}
 const problem=e=>e?.safe?e.message:'操作未完成，请核对输入和运行状态。'
 async function api(endpoint,data,method=data?'POST':'GET',timeout=['start','desktop/apply'].includes(endpoint)?100000:35000){
+ if(serverMode&&['start','stop'].includes(endpoint))return serverChange(endpoint,data)
+ return requestAPI(endpoint,data,method,timeout)
+}
+async function requestAPI(endpoint,data,method,timeout){
  if(!token)issue('请使用 infin-console 输出的本机地址。')
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeout)
  try{
@@ -791,6 +796,7 @@ async function protect(key,s,state){
 }
 function save(){
  if(typeof studioProfilesSync==='function')studioProfilesSync(model)
+ if(serverMode)return serverSave()
  if(desktop)return deskSave()
  if(!lockKey)return
  const generation=++rev
@@ -858,6 +864,10 @@ function validateProfile(next){
  const policy=next.policy
  // Older workspaces predate the TUN domain-routing preference.
  if(policy.tunDomains===undefined)policy.tunDomains=InfinPolicy.defaults().tunDomains
+ // Upgrade only uncustomized Windows system DNS. An explicit off stays off.
+ if(policy.smartDNS===undefined)policy.smartDNS=inlineWindows&&policy.dnsType==='local'&&
+  !policy.fakeIP&&!policy.dnsProfile&&!policy.dnsPolicies?.length&&!policy.lookupByRule&&
+  !policy.dnsHosts&&!policy.dnsSystemSuffixes&&!next.modules?.some(x=>x.enabled&&/^\s*\[(?:general|host|ssid setting)\]/im.test(x.text))
  ensure(Array.isArray(policy.ruleSets))
  for(const s of policy.ruleSets)if(['surge','domains'].includes(s.format)){
   ensure(s.seconds===0||range(s.seconds,60,2592000))
@@ -898,7 +908,7 @@ function protectDialog(action){
   })
  }else{
   const restore=action==='restore'
-  openDialog(restore?'恢复加密备份':'打开本机工作区',(restore?input('file','备份文件','','required type="file"'):'')+field+note(desktop&&restore?'确认恢复后，备份将替换当前配置。'+(deskReady()?'本机自动保存将同步更新。':'本次仅在内存中使用。')+'不会自动启动或重启内核。':'验证成功后替换当前编辑内容，不会自动启动或重启内核。'),async (data,form)=>{
+  openDialog(restore?'恢复加密备份':'打开本机工作区',(restore?input('file','备份文件','','required type="file"'):'')+field+note(desktop&&restore?'确认恢复后，备份将替换当前配置。'+(deskReady()?'本机自动保存将同步更新。':'本次仅在内存中使用。')+'不会自动启动或重启内核。':serverMode?'恢复会替换服务器上的编辑内容，自动关闭备份中的系统代理和 TUN。正在运行的方案不变。':'验证成功后替换当前编辑内容，不会自动启动或重启内核。'),async (data,form)=>{
    let blob=vaultBlob
    if(restore){
     const f=data.get('file')
@@ -920,13 +930,14 @@ function protectDialog(action){
      await deskWriteWindows(null)
     }
    }
+   if(serverMode){next.system=false;next.policy.tun=false}
    model=next;rev++
    if(!restore){lockKey=key;salt=s}
    else if(!desktop)lockKey=salt=null
    lastFetch.clear();groupFilter=-1;filter=''
    if(studioDesktop)deskResetPages()
    tab=desktop&&!restore?(studioDesktop?tab:deskInitialTab()):0
-   markChanged(restore?desktop?'已恢复备份':vaultBlob?'已恢复到临时会话，原加密存档仍保留。':'已恢复到当前会话，可开启加密保存。':'已解锁',true)
+   markChanged(restore?desktop||serverMode?'已恢复备份':vaultBlob?'已恢复到临时会话，原加密存档仍保留。':'已恢复到当前会话，可开启加密保存。':'已解锁',true)
   },restore?'恢复':'解锁')
  }
 }
@@ -1288,7 +1299,10 @@ async function pickNode(n){
 async function selectManual(r){
  if(!list().some(n=>n.tag===r.tag))issue('节点已更新，请重新选择。')
  if(stat.running&&(model.dynamic||model.auto))dirty=true
- if(stat.running&&!dirty)await api('select',{group:'PROXY',name:r.tag},'PUT')
+ if(stat.running&&!dirty){
+  if(serverMode)await serverSelect('PROXY',r.tag,{...model,picked:r.tag,auto:false,dynamic:''})
+  else await api('select',{group:'PROXY',name:r.tag},'PUT')
+ }
  model.picked=r.tag;model.auto=false;model.dynamic=''
  save();say(stat.running?(dirty?'已设为默认节点，请应用更改':'运行节点已切换'):'已设为默认节点');render()
 }
@@ -1321,6 +1335,7 @@ function fmt(bytes){
 const liveTag=()=>readIssues.proxies?'暂不可用':model.dynamic&&!dirty?dynamicLabels[model.dynamic]:runtime.PROXY?.now==='AUTO'?runtime.AUTO?.now||'自动优选':runtime.PROXY?.now||''
 const liveRows=()=>Array.isArray(traffic.connections)?traffic.connections:[]
 function session(){
+ if(serverMode)return serverSession()
  const title=hosted?(connected?(stat.running?'运行中':stat.available?'已停止':'未找到 sing-box'):'本机服务未连接'):'离线配置'
  const detail=stat.running?`PID ${stat.pid} · 127.0.0.1:${stat.port||'—'}`:connected?(stat.version?'sing-box '+stat.version:'查看内核管理或使用 --core 指定路径'):'可导入、编辑和导出，不会接管网络'
  const state=`<div class="w-runtime"><div class="w-grow"><b><span class="w-led ${stat.running?'running':''}"></span>${esc(title)}</b><small>${esc(detail)}</small></div>`
@@ -1328,12 +1343,13 @@ function session(){
  return state+`<div class="w-actions">${action}</div></div>`+(stat.running&&dirty?note('当前编辑内容与运行配置可能不同，点击「应用更改」后生效。'):'')
 }
 function overview(){
+ if(serverMode)return serverOverview()
  if(desktop)return deskOverview()
  const all=list(),count=model.profiles.length
  const group=`<div class="w-pref"><span>出站模式</span><div class="w-modes">${['规则','全局','直连'].map((v,k)=>mini('mode:'+k,v,'',model.mode===k?'selected':'')).join('')}</div></div>
  ${policyRows()}
  <div class="w-pref"><span>本地监听</span>${mini('goto:7','127.0.0.1:'+Number(model.policy.port),'network')}</div>
- <div class="w-pref"><span>DNS</span>${mini('goto:6',model.policy.dnsProfile?'已导入覆盖':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase(),'server')}</div>
+ <div class="w-pref"><span>DNS</span>${mini('goto:6',model.policy.smartDNS?'智能分流':model.policy.dnsProfile?'已导入覆盖':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase(),'server')}</div>
  <div class="w-pref"><span>分流规则</span>${mini('goto:5',model.policy.rules.filter(x=>x.enabled).length+' 条','route')}</div>`
  const explainer=hosted?'只有当前服务启动的内核会显示在这里。':'启动本机控制台后，可在这里查看真实连接。'
  return `<div class="w-stack"><section class="w-block" id="w-session">${session()}</section>
@@ -1379,14 +1395,16 @@ function connectionRows(){
   const ip=connectionLabel(m.destinationIP),name=connectionLabel(m.host)||ip||'—'
   const port=/^\d{1,5}$/.test(m.destinationPort)?':'+m.destinationPort:''
   const host=port&&name.includes(':')&&!name.startsWith('[')?'['+name+']':name
-  if(term&&![host+port,ip,detail].join(' ').toLowerCase().includes(term))continue
-  all.push({r,host,port,detail})
+  const dns=typeof flowDNS==='function'?flowDNS(r):null
+  if(term&&![host+port,ip,detail,dns?.label,dns?.facts.flat().join(' ')].join(' ').toLowerCase().includes(term))continue
+  all.push({r,host,port,detail,dns})
   if(all.length>400)break
  }
  const hint=!past&&traffic.tunIssue?note('近期 TUN 错误 · '+connectionLabel(traffic.tunIssue)):''
- return hint+(all.slice(0,400).map(({r,host,port,detail})=>{
+ return hint+(all.slice(0,400).map(({r,host,port,detail,dns})=>{
   const close=typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(r.id)?mini('flow-detail:'+r.id,'详情')+(past?'':mini('close:'+r.id,'断开','','danger')):''
-  return `<div class="w-split"><div class="w-grow"><b>${esc(host+port)}</b><small>${esc(detail)}</small></div><span>↓ ${fmt(r.download)}　↑ ${fmt(r.upload)}</span>${close}</div>`
+  const badge=dns?'<span class="w-flow-dns'+(dns.quiet?' quiet':'')+'">'+esc(dns.label)+'</span>':''
+  return `<div class="w-split"><div class="w-grow"><div class="w-flow-target"><b>${esc(host+port)}</b>${badge}</div><small>${esc(detail)}</small></div><span>↓ ${fmt(r.download)}　↑ ${fmt(r.upload)}</span>${close}</div>`
  }).join('')+(all.length>400?note('显示前 400 条，请缩小筛选范围。'):'')||note(stat.running?'暂无匹配的连接。':'尚未启动本机内核。'))
 }
 function configPage(){
@@ -1396,9 +1414,10 @@ function configPage(){
   const masked=JSON.stringify(config,(k,v)=>/(password|uuid|key|token|secret|authorization|client_id|short_id|headers|username|auth_str|private|path|certificate|session|psk|plugin_opts|url|service_name|early_data|auth|ticket)/i.test(k)?'••••••':v,2)
   body=note('当前模式为'+labels[model.mode]+'，预览隐藏常见凭据。导出配置给独立 sing-box，导出运行方案给 infin（保留 Smart、故障转移和轮询）。两者都含明文凭据。')+`<pre class="w-source">${esc(masked)}</pre>`
  }catch(e){body=note(problem(e))}
- return strategyConfigPanel()+modulePanel()+snippet('HTTP 调试与脚本',note('HTTP 可测试脚本和改写。HTTPS 仅处理你授权的域名，支持有限的调试头规则。'),mini('lab',stat.lab?'调试运行中':'HTTP 调试')+mini('https-debug',stat.httpsDebug?'查看 HTTPS 调试':'HTTPS 调试'))+snippet('sing-box JSON',body,mini('check','内核校验','check')+mini('runtime-export','导出运行方案','download')+mini('export','导出配置','download','primary'))
+ return strategyConfigPanel()+modulePanel()+(serverMode?'':snippet('HTTP 调试与脚本',note('HTTP 可测试脚本和改写。HTTPS 仅处理你授权的域名，支持有限的调试头规则。'),mini('lab',stat.lab?'调试运行中':'HTTP 调试')+mini('https-debug',stat.httpsDebug?'查看 HTTPS 调试':'HTTPS 调试')))+snippet('sing-box JSON',body,mini('check','内核校验','check')+mini('runtime-export','导出运行方案','download')+mini('export','导出配置','download','primary'))
 }
 function backupPage(){
+ if(serverMode)return serverBackup()
  if(desktop)return deskBackup()
  return `<div class="w-stack">${snippet('本机加密保存',note('默认只在内存中编辑。开启后，当前浏览器在相同地址和端口下可解锁本地配置。命令行请固定 --port。清除站点数据或更换浏览器会失去本地副本。')+
  `<div class="w-actions">${vaultBlob?(lockKey?mini('lock','锁定配置','lock-keyhole'):mini('unlock','解锁','lock-keyhole','primary')):''}${!vaultBlob||lockKey?mini('enable',lockKey?'更换密码':'启用加密保存'):''}${vaultBlob?mini('forget','清除本地保存','','danger'):''}</div>`)}
@@ -1418,6 +1437,7 @@ async function checkVersion(){
  finally{queryingRelease=false;if(tab===11)render()}
 }
 function kernelPage(){
+ if(serverMode)return serverKernel()
  if(desktop)return deskKernel()
  const source=stat.managed?(stat.autoUpdate?'受管 · 启动时检查更新':'受管 · 使用本地版本'):'外部程序'
  const windows=/Win/i.test(navigator.platform)
@@ -1448,8 +1468,8 @@ function body(){
   }
  case 3:return strategyPage()
  case 4:return snippet(endedRows?'最近结束':'实时连接',connectionToolbar())
-  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!studioDesktop?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
- case 8:return `<div class="w-stack">${snippet('HTTP 调试',note('检查本机测试请求、调试模块和脱敏会话。'),mini('lab-archive','调试摘要')+mini('lab',stat.lab?'调试运行中':'打开调试'))}${snippet('本机服务事件','<pre class="w-source" id="w-log">'+esc(logReport())+'</pre>')}${snippet('工作区操作',events.map(([t,msg])=>`<div class="w-event"><time>${esc(t)}</time>${esc(msg)}</div>`).join('')||note('暂无操作。'),mini('clear-log','清空操作记录'))}</div>`
+  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!studioDesktop&&!serverMode?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
+ case 8:return `<div class="w-stack">${serverMode?'':snippet('HTTP 调试',note('检查本机测试请求、调试模块和脱敏会话。'),mini('lab-archive','调试摘要')+mini('lab',stat.lab?'调试运行中':'打开调试'))}${snippet('本机服务事件','<pre class="w-source" id="w-log">'+esc(logReport())+'</pre>')}${snippet('工作区操作',events.map(([t,msg])=>`<div class="w-event"><time>${esc(t)}</time>${esc(msg)}</div>`).join('')||note('暂无操作。'),mini('clear-log','清空操作记录'))}</div>`
  case 9:return configPage()
  case 10:return backupPage()
  case 11:return kernelPage()
@@ -1466,6 +1486,7 @@ function render(){
  else app.innerHTML=desktop?deskShell():`<nav class="w-side"><button class="w-brand" data-act="goto:0">${brandMark('work')}infin</button>${navigation}<div class="w-grow"></div><button class="w-nav" data-act="help">${i('circle-help',17)}运行说明</button></nav><button class="w-mask" aria-label="关闭菜单" data-act="menu"></button>
  <main class="w-main"><header class="w-head"><button class="w-menu ico" data-act="menu" aria-label="菜单">${i('menu')}</button><h1>${names[tab]}</h1><div class="w-grow"></div><span class="w-label">${hosted?'本机控制台':'离线编辑'} · ${lockKey?'加密保存':vaultBlob?'待解锁':'临时会话'}</span>${hosted?'':mini('demo','演示','monitor-smartphone')}${mini('theme','',isNight()?'sun':'moon','w-theme')}</header>
  <article>${vaultBlob&&!lockKey&&tab===0?`<div class="w-dirty w-unlock"><span>本机有加密存档，解锁后可继续使用原有节点和规则。</span>${mini('unlock','解锁工作区','lock-keyhole','primary')}</div>`:''}${dirty&&stat.running&&tab!==0?`<div class="w-dirty"><span>有尚未应用的配置</span>${mini('start','应用更改')}</div>`:''}${body()}</article></main>`
+ if(serverMode)serverHeader()
  if(desktop)deskStorageStatus()
  const target=$('#w-policy')
  const groups=$('#w-groups')
@@ -1484,7 +1505,7 @@ function render(){
    if(inlineWindows&&tab===7&&$('#desk-system'))model.system=$('#desk-system').checked
    if(typeof rememberVersion==='function'){rememberVersion(model,candidate,'调整配置之前');model.versions=candidate.versions||model.versions}
    model.groups=candidate.groups;model.policy=candidate.policy;markChanged(studioDesktop?'设置已保存':'已保存到工作区')
-  },typeof studioEnabled==='function'&&studioEnabled(),tab===5?{tags:list().map(r=>r.tag),groups:model.groups}:null))
+  },typeof studioEnabled==='function'&&studioEnabled(),tab===5?{tags:list().map(r=>r.tag),groups:model.groups}:null,serverMode))
   if(tab===5)target.querySelector('.ip-title').insertAdjacentHTML('beforeend',mini('rule-notices','命中提醒')+mini('resources','来源')+mini('versions','撤销与版本')+mini('trace-route','分流测试')+mini('config-groups','从配置添加','file-text'))
   if((tab===5||tab===6)&&model.modules?.some(m=>m.enabled)){
    const count=model.modules.filter(m=>m.enabled).length
@@ -1548,6 +1569,7 @@ async function refreshRuntime(){
  if(stat.running&&next.running&&next.pid!==stat.pid)resetRuntime()
  const switched=stat.network!==undefined&&next.network!==stat.network
  stat=next
+ if(serverMode)serverObserve(next)
  connected=true;readIssues.status=false
  void readRuleNotices()
  if(switched){clearMeasurements();refreshNodes();say('网络已切换，旧测速结果已清除。')}
@@ -1604,6 +1626,7 @@ async function poll(){
  finally{checking=false}
  if(before!==[stat.running,stat.pid,stat.available,connected].join()&&!document.querySelector('dialog')&&(tab===0||tab===11))render()
  if(desktop)deskSync()
+ if(serverMode&&tab===11)serverRefreshUpdate()
  if($('#w-session'))$('#w-session').innerHTML=session()
  if(tab===0)refreshPolicyRows()
  if($('#w-live'))$('#w-live').innerHTML=runtimeBody()
@@ -1620,6 +1643,7 @@ async function poll(){
  if($('#w-log'))$('#w-log').textContent=logReport()
 }
 function showHelp(){
+ if(serverMode)return serverHelp()
  openDialog('启动本机控制台',`<p>离线文件可导入、编辑和导出。真实启停、订阅网址更新、延迟与连接需要本机服务。</p><ol><li>解压对应平台的 infin-console 包，准备带 Clash API 的 sing-box。也可在「内核管理」查看自动安装命令。</li><li>在终端中指定内核路径，保持终端运行。</li></ol>
  <pre class="w-source">.\\infin-console.exe --core .\\sing-box.exe --port 18652 --open\n\n./infin-console --core ./sing-box --port 18652 --open</pre>
  <p>浏览器打开后导入并校验配置。离线工作区可以用加密备份迁移。控制台地址含有访问令牌，请勿分享。关闭网页不会停止内核。</p>`)
@@ -1633,6 +1657,7 @@ async function apply(kind){
  const sys=config.inbounds.some(x=>x.set_system_proxy)
  const execute=async()=>{
   if(busy)issue('正在处理上一个请求。')
+  if(serverMode&&(startRev!==rev||startPID!==(stat.running?stat.pid:0)))issue('配置或运行状态已变化，请重新确认。')
   busy=true
   try{
    const pid=stat.pid
@@ -1671,6 +1696,9 @@ async function apply(kind){
 }
 async function dispatch(code){
  const [action,arg]=code.split(':'),j=Number(arg)
+ if(serverMode&&action==='server-logout')return serverLogout()
+ if(serverMode&&action==='server-retry')return serverRetry()
+ if(serverMode&&action==='server-update')return serverUpdateAction(arg)
  const p=model.profiles[j]
  if(action.startsWith('mod-'))return moduleAction(action,j)
  if(action.startsWith('sp-'))return studioProfilesAction(action,arg)
@@ -1752,6 +1780,7 @@ async function dispatch(code){
  case 'mesh':await meshDialog();break
  case 'https-debug':await httpsDebugDialog();break
  case 'dns-check':dnsCheckDialog(p);break
+ case 'dns-leak':dnsLeakDialog();break
  case 'resources':await showResourceStatus();break
  case 'versions':showVersions();break
  case 'config-groups':strategyImport();break
@@ -1813,9 +1842,12 @@ async function dispatch(code){
   const conf=currentModel()
   confirmAction('导出明文配置',(selectionPlan().length?'动态策略将在独立核心中变为手动选择。':'')+'含完整连接凭据。运行此文件时会启用其中的监听和路由，请勿公开分享。'+(model.system||model.policy.tun?'当前包含系统代理或 TUN。':''),()=>download('infin-config.json',JSON.stringify(conf,null,2)),'导出');break
  }
- case 'stop':confirmAction('停止内核',desktop?'当前代理连接将断开。':'当前控制台管理的连接将断开。',async()=>{
-  stat=await api('stop',{});resetRuntime();runKey='';dirty=false;say('内核已停止');render()
- },'停止');break
+ case 'stop':{
+  const expectedPID=stat.running?stat.pid:0
+  confirmAction('停止内核',serverMode?'停止服务器代理并取消下次自动恢复。编辑内容仍会保留。':desktop?'当前代理连接将断开。':'当前控制台管理的连接将断开。',async()=>{
+   stat=await api('stop',serverMode?{expectedPID}:{});resetRuntime();runKey='';dirty=false;say('内核已停止');render()
+  },'停止');break
+ }
  case 'playback':playbackDialog();break
  case 'flow-stats':await showMeter();break
  case 'flow-detail':inspectConnection(arg);break
@@ -1828,6 +1860,7 @@ async function dispatch(code){
 }
 let scheduleActive=false
 async function schedule(limit=Infinity){
+ if(serverMode&&serverBlocked())return
  if(scheduleActive||!token||refreshing.size||(!inlineWindows&&(document.querySelector('dialog[open]')||busy)))return
  scheduleActive=true
  try{
@@ -1849,17 +1882,19 @@ async function schedule(limit=Infinity){
 }
 async function init(){
  if(hosted){
-  const t=new URLSearchParams(location.hash.slice(1)).get('token')
+  const t=serverMode?null:new URLSearchParams(location.hash.slice(1)).get('token')
   if(t&&/^[a-f0-9]{64}$/.test(t)){
    token=t
    history.replaceState(null,'',location.pathname+(desktop?'?desktop=1':''))
    try{sessionStorage.setItem('infin-session',token)}catch{}
-  }else try{token=sessionStorage.getItem('infin-session')||''}catch{}
+  }else if(!serverMode)try{token=sessionStorage.getItem('infin-session')||''}catch{}
  }
  document.body.dataset.device='workspace'
  document.body.classList.toggle('dark',storeGet(uiKey)==='dark')
  model=blank()
- if(desktop){
+ if(serverMode){
+  await serverAuthenticate()
+ }else if(desktop){
   document.title='infin'
   document.body.classList.add('desktop-app')
   if(typeof studioEnabled==='function'&&studioEnabled()){
@@ -1918,7 +1953,7 @@ async function init(){
   }
  })
  window.addEventListener('keydown',e=>{if(e.key==='Escape'){drawer=false;$('#app').classList.remove('open')}})
- window.addEventListener('beforeunload',e=>{if(desktop?!window.infinCanClose():!lockKey&&JSON.stringify(model)!==JSON.stringify(blank())){e.preventDefault();e.returnValue=true}})
+ window.addEventListener('beforeunload',e=>{if(serverMode?serverUnsaved():desktop?!window.infinCanClose():!lockKey&&JSON.stringify(model)!==JSON.stringify(blank())){e.preventDefault();e.returnValue=true}})
  render()
  if(!inlineWindows||[0,3,4,8].includes(tab))poll()
  if(studioDesktop)schedule()
