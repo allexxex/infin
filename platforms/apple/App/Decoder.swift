@@ -35,6 +35,21 @@ enum DecoderService {
         }
     }
 
+    // Subscription wrappers are input to the preview only. Downloaded
+    // content goes straight to parse(), which cannot initiate another fetch.
+    static func subscriptionURL(_ text: String, resources: URL? = nil) throws -> String {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let context = try parser(resources)
+        guard let unwrap = context.evaluateScript("InfinCodec.subscriptionURL"),
+              let result = unwrap.call(withArguments: [input]), result.isString, context.exception == nil,
+              let address = result.toString(), let url = URL(string: address),
+              url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil, url.fragment == nil else {
+            throw Problem("sub:// 链接无效。请提供只封装一个 HTTPS 订阅地址的链接。")
+        }
+        return address
+    }
+
     static func parse(_ text: String, resources: URL? = nil, full: Bool = false, current: Profile? = nil,
                       validateWire: ((String) -> Bool)? = nil) throws -> Preview {
         if let current {

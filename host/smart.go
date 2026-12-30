@@ -89,6 +89,7 @@ func priorityFor(rules []priorityRule, node string) float64 {
 }
 
 type measure struct {
+	ProbeStart                 time.Time
 	DialAt                     time.Time
 	Ms                         float64
 	Silences                   uint64
@@ -716,6 +717,14 @@ func (e *engine) observeLocked(netw, site, node string, elapsed time.Duration, o
 		return
 	}
 	s := e.metric(netw, node)
+	// A manual retry may finish before an older scheduled test times out.
+	// Only compare probes with probes. Business traffic is separate evidence.
+	if site == "" && !started.IsZero() {
+		if started.Before(s.ProbeStart) {
+			return
+		}
+		s.ProbeStart = started
+	}
 	smart := e.plan.Type == "smart"
 	var a *affinity
 	var as *networkAffinity

@@ -5,6 +5,12 @@ enum PolicyTests {
     static func main() throws {
         let assets = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent("App/Resources")
+        let feed = "https://subscription.example.org/feed?a=1&b=2%2B%2F"
+        let wrapped = "sub://" + Data(feed.utf8).base64EncodedString() + "?remarks=Demo"
+        let address = try DecoderService.subscriptionURL(wrapped, resources: assets)
+        precondition(address == feed)
+        let nested = "sub://" + Data(wrapped.utf8).base64EncodedString()
+        precondition((try? DecoderService.subscriptionURL(nested, resources: assets)) == nil)
         let yaml = """
         proxies:
           - {name: example, type: trojan, server: example.invalid, port: 443, password: test}

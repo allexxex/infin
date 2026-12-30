@@ -19,12 +19,21 @@ for (const name of ['environment.js', 'js-yaml.min.js', 'codec.js','proxy-profil
   vm.runInContext(readFileSync(join(__dirname, '../App/Resources', name), 'utf8'), host)
 }
 const decode = vm.runInContext('InfinCodec.parse',host)
+const subscriptionURL = vm.runInContext('InfinCodec.subscriptionURL',host)
+const feed='https://subscription.example.org/feed?a=1&b=2+%2F'
+const wrapped='sub://'+Buffer.from(feed).toString('base64url')+'?remarks=苹果#demo'
+assert.equal(subscriptionURL(wrapped),feed)
+assert.equal(decode(wrapped).outbounds.length,0)
+assert.throws(()=>subscriptionURL('sub://'+Buffer.from(wrapped).toString('base64')),/HTTPS/)
 const partial = decode('\n# test\n\nsocks5://127.0.0.1:1080#good\nsecret-protocol://credential@invalid')
 assert.equal(partial.outbounds.length,1)
 assert.equal(partial.skipped,1)
 assert(partial.warnings.some(row=>row.startsWith('第 5 行 · ')))
 assert(!partial.warnings.some(row=>row.includes('credential')||row.includes('secret-protocol')))
 const key = '9f702a26-4425-41b9-856f-f964f2034393'
+const yamlFlow='proxies: [{type: vless, name: A, server: a.example.org, port: 443, uuid: '+key+', network: ws, flow: null}]'
+assert.equal(decode(yamlFlow).outbounds[0].transport.type,'ws')
+assert.equal(decode(yamlFlow.replace('flow: null','flow: "null"')).skipped,1)
 const body = [
   'trojan://demo@test.invalid:443?security=tls#%E6%B5%8B%E8%AF%95',
   'vless://'+key+'@test.invalid:8443?security=tls&type=ws&path=%2Ftest#vless',
@@ -33,6 +42,10 @@ const body = [
   'socks5://demo:test@127.0.0.1:8080#local'
 ].join('\n')
 const nodes = decode(Buffer.from(body).toString('base64')).outbounds
+const rocket=decode(Buffer.from('STATUS=demo\n'+body).toString('base64'))
+assert.equal(rocket.ignored,1)
+assert.equal(rocket.skipped,0)
+assert.deepEqual(rocket.outbounds,nodes)
 assert.equal(nodes.length,5)
 assert.equal(nodes[0].tag,'测试')
 assert.equal(nodes[1].transport.path,'/test')

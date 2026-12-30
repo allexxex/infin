@@ -25,9 +25,11 @@ var (
 type probeRequest struct {
 	Kind        string
 	Group       string
+	Target      *smartProbeOptions
 	ID, Network string
 	PID         int
 	Direct      bool
+	Stream      bool
 	transferSpec
 	Names []string
 	Nodes json.RawMessage

@@ -48,7 +48,7 @@ type server struct {
 	token      string
 	core       *console
 	jobs       chan struct{}
-	probeMu    sync.Mutex
+	probeMu    sync.RWMutex // readers are active probe jobs, writer drains children at shutdown
 	probeCtrl  probeControl
 	starts     startControl
 }
@@ -516,13 +516,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "POST /api/fetch":
 		var req struct {
-			URL             string
-			SubscriptionDoH bool `json:"subscriptionDoh"`
+			URL                string
+			SubscriptionDoH    bool   `json:"subscriptionDoh"`
+			SubscriptionClient string `json:"subscriptionClient"`
 		}
 		if !decode(w, r, &req) {
 			return
 		}
-		text, err := s.resolver.load(r.Context(), req.URL, req.SubscriptionDoH)
+		text, err := s.resolver.load(r.Context(), req.URL, req.SubscriptionDoH, req.SubscriptionClient)
 		if errors.Is(err, errFakeDNS) {
 			reply(w, 422, result{"ok": false, "error": errFakeDNS.Error(), "code": "fake_dns"})
 			return

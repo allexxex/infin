@@ -25,6 +25,7 @@ struct ImportView: View {
     @State private var scheduled = true
     @State private var useProbeSettings = false
     @State private var draft: DecoderService.Preview?
+    @State private var wrappedSource: String?
     @State private var processing = false
     @State private var message = ""
     #if os(iOS)
@@ -44,7 +45,16 @@ struct ImportView: View {
             let current = copyNodes ? store.profile : nil
             if copyNodes && current == nil { throw Problem("请先启用含有节点的配置。") }
             let input = original.trimmingCharacters(in: .whitespacesAndNewlines)
-            let body = useURL ? try await Subscription.fetch(input) : original
+            // Show the decoded host before following a wrapper, including
+            // one pasted or scanned in the local file / QR editor.
+            if input.prefix(4).lowercased() == "sub:", wrappedSource == nil {
+                wrappedSource = try DecoderService.subscriptionURL(input)
+                return
+            }
+            let source = wrappedSource ?? (useURL ? input : nil)
+            let body: String
+            if let source { body = try await Subscription.fetch(source) }
+            else { body = original }
             let parsed = try await Task.detached { try DecoderService.parseForDevice(body, full: isFile, current: current) }.value
             guard !Task.isCancelled, original == text, full == isFile, useURL == remote, copyNodes == (full && reuse) else { return }
             guard parsed.matches(store.profile) else { throw Problem("当前节点已变化，请重新预览。") }
@@ -90,7 +100,7 @@ struct ImportView: View {
                 nodeSource
                 Toggle(reuse ? "从 HTTPS 读取一次组和规则" : "使用 HTTPS 订阅", isOn: $remote)
                 if remote {
-                    SecureField(reuse ? "组和规则的 HTTPS 地址" : "订阅地址", text: $text)
+                    SecureField(reuse ? "组和规则的 HTTPS 地址" : "HTTPS 或 sub:// 订阅地址", text: $text)
                 } else {
                     #if os(tvOS)
                     SecureField(full ? "策略组或配置内容" : "分享链接或单行 JSON", text: $text)
@@ -105,7 +115,12 @@ struct ImportView: View {
                     }
                     #endif
                 }
-                Button(full ? "预览配置" : "预览节点") { Task { await preview() } }.disabled(text.isEmpty)
+                if let wrappedSource, let host = URL(string: wrappedSource)?.host {
+                    Text("订阅来源 · \(host)")
+                    Button("读取 HTTPS 订阅并预览") { Task { await preview() } }
+                } else {
+                    Button(full ? "预览配置" : "预览节点") { Task { await preview() } }.disabled(text.isEmpty)
+                }
             }.disabled(processing)
             if processing { ProgressView() }
             if !message.isEmpty { Text(message).foregroundStyle(.red) }
@@ -143,7 +158,7 @@ struct ImportView: View {
                             let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
                             let profile = try draft.makeProfile(
                                 label: label.isEmpty ? "配置 \(store.library.profiles.count + 1)" : label,
-                                source: remote ? text.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
+                                source: wrappedSource ?? (remote ? text.trimmingCharacters(in: .whitespacesAndNewlines) : nil),
                                 scheduled: scheduled, current: store.profile, useProbeSettings: useProbeSettings)
                             try store.save(profile)
                             text = ""
@@ -155,7 +170,7 @@ struct ImportView: View {
             Section { Text(help).font(.footnote) }
         }
         .navigationTitle("添加配置")
-        .onChange(of: text) { _, _ in draft = nil; message = "" }
+        .onChange(of: text) { _, _ in wrappedSource = nil; draft = nil; message = "" }
         .onChange(of: full) { _, active in
             if !active { reuse = false }
             draft = nil; message = ""

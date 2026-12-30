@@ -94,15 +94,30 @@ test('consent survives path changes but never moves between profiles or origins'
  assert(!Object.hasOwn(p,'subscriptionDoh'))
  assert(!Object.hasOwn(p,'subscriptionDohOrigin'))
 })
+test('request mode follows explicit DNS retry and refresh, without custom headers or implicit retries',async()=>{
+ const p={...profile(),subscriptionClient:'clash'}
+ const {api,requests,ctx}=workspace([p])
+ await api.refresh(p)
+ assert.deepEqual(requests.at(-1).body,{url,subscriptionClient:'clash'})
+ const {form,submit}=formFixture(),dns=api.dohDialog(form)
+ ctx.reply=()=>fake
+ assert.equal(await dns.read(url,submit,'shadowrocket'),null)
+ assert.deepEqual(requests.at(-1).body,{url,subscriptionClient:'shadowrocket'})
+ ctx.reply=()=>success
+ await dns.read(url,submit.retry,'shadowrocket')
+ assert.deepEqual(requests.at(-1).body,{url,subscriptionDoh:true,subscriptionClient:'shadowrocket'})
+ await assert.rejects(api.getRemote(url,false,'arbitrary'))
+ assert.equal(requests.length,3)
+})
 
 test('manual and scheduled refresh honor the same consent without silently opting in',async()=>{
  const a=profile(),b=profile(),c={...profile(),url:other,subscriptionDoh:true,subscriptionDohOrigin:origin}
  const {api,requests,ctx,messages}=workspace([a,b,c])
  api.setDoh(a,true)
  await api.schedule()
- assert.deepEqual(requests.map(r=>r.body),[{url,subscriptionDoh:true},{url},{url:other}])
+ assert.deepEqual(requests.map(r=>r.body),[{url,subscriptionDoh:true},{url},{url:other}].map(r=>({...r,subscriptionClient:'infin'})))
  await api.refresh(a)
- assert.deepEqual(requests.at(-1).body,{url,subscriptionDoh:true})
+ assert.deepEqual(requests.at(-1).body,{url,subscriptionDoh:true,subscriptionClient:'infin'})
  ctx.reply=()=>fake
  await api.refresh(b)
  assert.equal(b.error,'fake_dns')
@@ -113,7 +128,7 @@ test('manual and scheduled refresh honor the same consent without silently optin
  assert.equal(requests.length,attempts)
  ctx.reply=()=>success
  await api.refresh(b,false,{origin,remember:false})
- assert.deepEqual(requests.at(-1).body,{url,subscriptionDoh:true})
+ assert.deepEqual(requests.at(-1).body,{url,subscriptionDoh:true,subscriptionClient:'infin'})
  assert(!api.dohAllowed(b))
  await api.refresh(b,false,{origin,remember:true})
  assert(api.dohAllowed(b))

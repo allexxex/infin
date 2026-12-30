@@ -1,5 +1,6 @@
 // Desktop Studio. The view projects real workspaces, sing-box selectors, and
-// host-managed strategy snapshots. No measurements or samples are persisted.
+// host-managed strategy snapshots. Live health and saved latency history are
+// independent. Rendering a snapshot must never create a persistent sample.
 const sgNames={selector:'手动选择',smart:'Smart 选路',urltest:'自动测速',fallback:'故障转移','load-balance':'负载均衡',chain:'链式代理',subnet:'按网络选择'}
 const sgMethods={delay:'延迟测速',udp:'UDP 检测',bandwidth:'下载测速',upload:'上传测速'}
 const sgOwners=new WeakMap()
@@ -123,7 +124,7 @@ function sgHeader(graph,g,eye,home=false){
   else detail=sgNames[child.type]||detail
  }
  const ms=delays.get(snap.selected)
- if(Number.isFinite(ms))detail+=' · '+ms+' ms'
+ if(Number.isFinite(ms))detail+=' · 首响 '+ms+' ms'
  // The overview has its own status line. Keep Smart stable until it has a real selection.
  if(home&&!title&&g.type==='smart'){title=sgNames.smart;detail='按站点与协议选择'}
  if(snap.pending&&(!home||stat.running))detail+=' · '+snap.pending
@@ -151,7 +152,46 @@ function sgDefault(){
  return Object.hasOwn(sgMethods,model.probeDefault)?model.probeDefault:'delay'
 }
 function studioGroupSettings(){
- return mini('sg-default','默认测速 · '+sgMethods[sgDefault()],'gauge')+mini('probe-settings','测速参数','sliders-horizontal')
+ return mini('sg-default','默认测速 · '+sgMethods[sgDefault()],'gauge')+mini('sg-delay-settings','延迟设置','sliders-horizontal')+mini('probe-settings','传输设置','sliders-horizontal')
+}
+function sgTestTarget(target){
+ return target.url+' · '+target.timeoutMS+' ms 超时'
+}
+function sgDelaySettings(){
+ const initial=model,options=delayOptions()
+ const targets=smartProbeURLs.map(url=>'<option value="'+esc(url)+'"'+(url===options.url?' selected':'')+'>'+esc(url)+'</option>').join('')
+ const field=(key,label,min,max)=>input(key,label,options[key],'type="number" min="'+min+'" max="'+max+'" required')
+ const form=openDialog('延迟设置','<label class="w-field"><span>检测目标 · HTTPS 204</span><select name="url">'+targets+'</select></label>'+
+  '<div class="probe-grid">'+field('timeoutMS','超时（100–10000 毫秒）',100,10000)+field('count','每个节点测试次数（1–5）',1,5)+
+  field('parallel','同时测速节点数（1–4）',1,4)+field('interval','失败复测（0 关闭，15–300 秒）',0,300)+'</div>'+
+  note('连续点测和一键测速共用并发设置。每测完一个节点，就开始下一个。1 秒未收到首响时先提示，达到超时时间才算超时。首响先显示，复用耗时随后补充。')+
+  note('只把首次请求返回 204 计为成功。整组测试优先使用 Smart 组的专用目标和超时。')+
+  note('启用后，本次会话内失败的节点最多自动复测两轮，第二轮等待时间翻倍。直连和旧版接口不自动复测。')+
+  '<div class="w-actions"><button type="button" class="work-btn danger" data-clear-all>清空所有延迟历史</button></div>',data=>{
+   if(model!==initial)issue('工作区已变化，请重新打开。')
+   if(activeProbe)issue('请等当前测试结束。')
+   const url=data.get('url')
+   if(!smartProbeURLs.includes(url))issue('请选择列表中的检测目标。')
+   const read=key=>Number(data.get(key))
+   const timeoutMS=read('timeoutMS'),count=read('count'),parallel=read('parallel'),interval=read('interval')
+   if(![timeoutMS,count,parallel,interval].every(Number.isInteger)||timeoutMS<100||timeoutMS>10000||count<1||count>5||parallel<1||parallel>4)
+    issue('请按标注的范围填写整数。')
+   if(interval!==0&&(interval<15||interval>300))issue('复测间隔为 15 至 300 秒，填 0 关闭。')
+   model.delayOptions={url,timeoutMS,count,parallel,interval}
+   clearMeasurements();save();render();say('延迟设置已更新')
+  })
+ form.querySelector('[data-clear-all]').onclick=()=>sgClearHistory(form,initial)
+}
+function sgClearHistory(form,initial,item){
+ const scope=item?'「'+item.tag+'」在所有网络和目标上的':'所有节点的'
+ confirmAction('清空延迟历史','将清空'+scope+'延迟记录。此操作无法撤销。',async()=>{
+  if(initial!==model)issue('工作区已变化，请重新打开。')
+  await clearDelayHistory(item)
+  if(initial!==model)return
+  if(item){sgState().history.delete(item.tag);form.closest('dialog').close()}
+  else studioClearTrends()
+  refreshNodes();say('延迟历史已清空')
+ },'确认清空')
 }
 function sgPreset(){
  const options=Object.entries(sgMethods).map(([k,v])=>'<option value="'+k+'" '+(k===sgDefault()?'selected':'')+'>'+v+'</option>').join('')
@@ -391,7 +431,7 @@ function sgFavoriteSet(){
  return new Set(Array.isArray(model.studioFavorites)?model.studioFavorites.filter(v=>typeof v==='string'):[])
 }
 function sgRows(graph,g,snap){
- const state=sgState(),stars=sgFavoriteSet(),term=state.search.trim().toLowerCase()
+ const state=sgState(),stars=sgFavoriteSet(),term=state.search.trim().toLowerCase(),now=Date.now()
  if(state.epoch!==probeRevision){state.history.clear();state.epoch=probeRevision}
  const rows=g.members.map((name,index)=>{
   const item=graph.sources.get(name),group=graph.byTag.get(name),star=stars.has(name)
@@ -399,29 +439,36 @@ function sgRows(graph,g,snap){
   const data=measured.get(name),ping=delays.get(name)
   const detail=group?sgNames[group.type]+' · '+group.members.length+' 项':item?
    [item.source,InfinCodec.protocolName(item.node),item.node.detour?'经 '+item.node.detour:''].filter(Boolean).join(' · '):'本地出口'
-  const samples=state.history.get(name)||[]
-  function append(at,value){
-   if(Number.isFinite(at)&&at>0&&at>=(state.historySince||0)&&Number.isFinite(value)&&value>=0&&at>(samples.at(-1)?.at||0)){
-    samples.push({at,value})
-    if(samples.length>22)samples.shift()
-    state.history.set(name,samples)
-   }
+  // The miniature trend only reflects manual measurements in this session.
+  // A Smart score or core snapshot may be reused across many polls.
+  const samples=state.history.get(name)||[],at=data?.delay?.measuredAt
+  if(at>=(state.historySince||0)&&at>(samples.at(-1)?.at||0)&&Number.isFinite(ping)){
+   samples.push({at,value:ping})
+   if(samples.length>22)samples.shift()
+   state.history.set(name,samples)
   }
+  let automatic
   if(stat.running&&!dirty&&!readIssues.proxies&&!readIssues.status&&item){
    const history=runtime[name]?.history
-   if(Array.isArray(history))for(const row of history.slice(-22)){
-    if(row?.delay>0)append(Date.parse(row.time),row.delay)
+   if(Array.isArray(history)&&history.length){
+    const row=history.at(-1)
+    if(row?.delay>0)automatic={at:Date.parse(row.time),ms:row.delay,source:'内核'}
    }
   }
-  if(stats?.available)append(stats.testedAt,stats.testMs)
-  if(data?.delay)append(data.delay.measuredAt,ping)
-  const latest=samples.at(-1),explicit=typeof ping==='string'&&(!data?.delay||!(latest?.at>data.delay.measuredAt))
-  const ms=explicit?null:latest?.value??(Number.isFinite(ping)?ping:undefined)
-  const label=explicit?ping:Number.isFinite(ms)?ms+' ms':'测延迟'
-  let memo=stats?.testedAt&&!stats.available?'检测未通过':''
-  if(stats?.tcp?.good)memo='TCP '+stats.tcp.ms+' ms'
-  const extras=[udpChecks.get(name),rates.has(name)?'↓ '+rates.get(name):'',uploads.has(name)?'↑ '+uploads.get(name):''].filter(Boolean)
-  if(extras.length)memo=extras.join(' · ')
+  if(stats?.testedAt&&stats.testedAt>=(automatic?.at||0))automatic={at:stats.testedAt,ms:stats.available?stats.testMs:null,source:g.type==='smart'?'Smart':'组内'}
+  const fresh=automatic&&automatic.at>now-delayTTL&&automatic.at>=(state.historySince||0)
+  const recovered=fresh&&Number.isFinite(automatic.ms)&&automatic.at>at&&typeof ping==='string'
+  const current=fresh&&(ping===undefined||recovered)?automatic.ms??'未通过':ping
+  const ms=Number.isFinite(current)?current:null
+  const expired=delayExpired(name)||automatic&&!fresh
+  const label=typeof current==='string'?current:ms!==null?ms+' ms':expired?'已过期':'未测'
+  const memo=[
+   !recovered&&typeof ping==='string'&&data?.delay?'204 检测未通过'+(data.delay.failure?' · '+delayFailures[data.delay.failure]:''):'',
+   fresh&&(automatic.at>=at||!at)?automatic.source+(Number.isFinite(automatic.ms)?' 检测 '+automatic.ms+' ms':' 检测未通过'):'',
+   stats?.tcp?.good?'TCP '+stats.tcp.ms+' ms':'',
+   delayRetries.has(name)?'等待复测':'',
+   udpChecks.get(name),rates.has(name)?'↓ '+rates.get(name):'',uploads.has(name)?'↑ '+uploads.get(name):''
+  ].filter(Boolean).join(' · ')
   return {name,index,item,group,detail,memo,ms,label,samples,star}
  })
  const result=rows.filter(r=>(!state.favorites||r.star)&&(!term||[r.name,r.detail,r.item?.node.server].join(' ').toLowerCase().includes(term)))
@@ -462,16 +509,18 @@ function sgMonitor(g,snap){
 }
 function sgToolbar(g){
  const state=sgState(),stars=sgFavoriteSet(),count=g.members.filter(name=>stars.has(name)).length
+ const options=delayOptions()
  return '<div class="sg-tools sg-actions">'+sgBtn('all','全部 <small>'+g.members.length+'</small>','sg-chip',sgPressed(!state.favorites))+
   sgBtn('fav','收藏 <small id="sg-stars">'+count+'</small>','sg-chip',sgPressed(state.favorites))+
   '<span class="sg-space"></span><label class="sg-search">'+i('search',15)+'<input id="sg-query" type="search" value="'+esc(state.search)+'" maxlength="100" autocomplete="off" aria-label="搜索组内线路" placeholder="搜索组内线路"></label>'+
+  sgBtn('delay-settings',i('sliders-horizontal',15)+'延迟设置','sg-chip','title="'+esc(sgTestTarget(options)+' · 每节点 '+options.count+' 次')+'"')+
   '<div class="sg-test">'+sgBtn('batch',i('gauge',16)+'一键测速','','title="按当前筛选测试 · '+sgMethods[sgDefault()]+'"')+
   sgIcon('batch-menu','ellipsis','更多测速方式')+'</div></div>'
 }
 function sgTrend(row){
  const history=row.samples
  const bars=history.map(s=>'<i style="height:'+Math.round(3+16*s.value/(s.value+80))+'px"></i>').join('')
- const hint=history.length?'最近 '+history.length+' 次延迟 · '+history.map(s=>s.value).join(' / ')+' ms':'暂无延迟样本'
+ const hint='查看延迟历史与分布'+(history.length?' · 本次会话最近 '+history.length+' 次首响 · '+history.map(s=>s.value).join(' / ')+' ms':'')
  return sgBtn('detail:'+row.index,'<span>'+bars+'</span>','sg-wave','aria-label="'+esc(row.name+' '+hint)+'" title="'+esc(hint)+'"')
 }
 function sgLine(g,snap,row){
@@ -482,8 +531,10 @@ function sgLine(g,snap,row){
  const glyph=group?i('waypoints',17):item?i('globe',17):i('ethernet-port',17)
  const title='<span class="sg-mark">'+mark+'</span><span class="sg-glyph">'+glyph+'</span><span class="sg-text"><b>'+esc(sgCaption(name))+'</b><small>'+esc(detail)+'</small>'+(memo?'<small>'+esc(memo)+'</small>':'')+'</span>'
  const line=sgBtn('member:'+k,title+(live?'<span class="sg-status">'+live+'</span>':''),'sg-pick',manual?sgPressed(selected):'aria-haspopup="dialog"')
- const strength=!Number.isFinite(ms)?'':ms<90?' good':ms<160?' fair':' slow'
- const delay=item?sgBtn('ping:'+k,i('signal',15)+esc(label),'sg-latency','title="单测延迟 · '+esc(name)+'"'):'<span></span>'
+ const reading=listDelay(name),value=reading?.value??ms
+ const strength=!Number.isFinite(value)?'':value<90?' good':value<160?' fair':' slow'
+ const hint=item?esc(['单测延迟',name,reading?.title,sgTestTarget(delayTarget(item))].filter(Boolean).join(' · ')):''
+ const delay=item?sgBtn('ping:'+k,reading?.html??(i('signal',15)+esc(label)),'sg-latency'+(label==='1s 内无返回'?' sg-waiting':''),'title="'+hint+'"'+(reading?' aria-label="'+hint+'"':'')):'<span></span>'
  const favorite=item?sgBtn('star:'+k,i('star',17),'sg-star',sgPressed(star)+' aria-label="'+esc((star?'取消收藏 ':'收藏 ')+name)+'"'):'<span></span>'
  const more=item?sgIcon('menu:'+k,'ellipsis','更多操作 · '+name,'sg-extra'):group&&model.mode===0?sgIcon('open:'+k,'chevron-right','进入 '+name,'sg-extra'):'<span></span>'
  return '<div class="sg-line'+strength+(selected?' sg-chosen':'')+'" '+(item?'data-sg-item="'+k+'"':'')+'>'+line+(item?sgTrend(row):'<span></span>')+delay+favorite+more+'</div>'
@@ -497,7 +548,7 @@ function sgContents(graph,g){
  if(g.type==='subnet'&&snap.network)pre+='<div class="sg-tools">按网络选择<span class="sg-space"></span>'+mini('subnet-choose:'+g.index,'临时选择')+(snap.network.rule===-1?mini('subnet-auto:'+g.index,'恢复自动'):'')+'</div>'
  const rows=sgRows(graph,g,snap)
  const order=['arrow-up-down','arrow-up','arrow-down'][state.sort]
- const heading='<div class="sg-line sg-head"><span>组内线路</span><span>延迟趋势</span>'+sgBtn('sort','延迟'+i(order,14))+'</div>'
+ const heading='<div class="sg-line sg-head"><span>组内线路</span><span>延迟历史</span>'+sgBtn('sort','延迟'+i(order,14),'','title="按首响延迟排序"')+'</div>'
  const span=60,max=Math.ceil(rows.length/span)
  state.page=Math.max(0,Math.min(state.page,max-1))
  const pager=max<=1?'':'<div class="sg-tools sg-pager">'+(state.page?mini('sg-prev','上一页'):'')+(state.page+1)+' / '+max+(state.page+1<max?mini('sg-next','下一页'):'')+'</div>'
@@ -612,15 +663,18 @@ function sgDispatch(code){
 function sgMore(g,rows,item){
  const items=item?[item]:rows.filter(r=>r.item).map(r=>r.item)
  if(!items.length)issue('没有可测的线路。')
+ const group=item?'':sgProbeGroup(g,items)
+ const target=group&&model.smartProbe?'整组测试会在确认时列出 Smart 目标和超时。':'延迟目标 · '+sgTestTarget(delayTarget(items[0],group))
  const commands=Object.entries(sgMethods).map(([kind,text])=>'<button type="button" class="work-btn" data-kind="'+kind+'">'+esc(text)+'</button>').join('')
  const actions=item&&Number.isInteger(item.index)?'<div class="w-actions">'+mini('edit:'+item.index,'编辑线路','pencil')+mini('share:'+item.index,'分享','square-arrow-out-up-right')+mini('delete:'+item.index,'删除','trash-2','danger')+'</div>':''
+ const tools=item?mini('sg-detail:'+rows.find(r=>r.item===item).index,'延迟历史','history')+mini('sg-delay-settings','延迟设置','sliders-horizontal'):studioGroupSettings()+mini('add','手动添加线路','plus')
  const form=openDialog(item?item.tag:'测速方式 · '+items.length+' 条线路','<div class="w-actions">'+commands+mini('direct-test','直连对照','globe')+'</div>'+
-  (item?probeSummary(item.tag)+actions:'<div class="w-actions">'+studioGroupSettings()+mini('add','手动添加线路','plus')+'</div>'))
+  note(target)+'<div class="w-actions">'+tools+'</div>'+(item?probeSummary(item.tag)+actions:''))
  for(const b of form.querySelectorAll('[data-kind],[data-act]'))b.onclick=()=>{
   form.closest('dialog').close()
   if(b.dataset.act)return sgDispatch(b.dataset.act)
   try{
-   Promise.resolve(requestProbe(b.dataset.kind,items,!item,sgProbeGroup(g,items))).catch(e=>say(problem(e)))
+   Promise.resolve(requestProbe(b.dataset.kind,items,!item,group)).catch(e=>say(problem(e)))
   }catch(e){say(problem(e))}
  }
 }
@@ -648,14 +702,70 @@ function sgInspect(g,snap,k){
   form.querySelector('[data-temp]').onclick=()=>{dialog.close();smartControl(snap.stats,member)}
  }
 }
-function sgHistory(row){
- const times=row.samples.slice().reverse().map(({at,value})=>'<div class="w-split"><span>'+esc(when(at))+'</span><b>'+esc(value)+' ms</b></div>').join('')
- openDialog(row.name,probeSummary(row.name)+(times?'<h3>延迟记录</h3>'+times:note('暂无延迟记录。单击延迟按钮可测试当前线路。')))
+function sgHistorySummary(samples,{hours=24,network,url,now=Date.now()}){
+ const rows=samples.filter(s=>s.at>=now-hours*3600000&&s.at<=now&&
+  (network===undefined||(s.network||'')===network)&&(!url||s.url===url)).sort((a,b)=>a.at-b.at)
+ if(!rows.length)return note(samples.length?'此范围暂无延迟记录。请尝试切换网络、目标或时间范围。':'暂无延迟记录。单击线路的延迟按钮可开始测试。')
+ const ok=s=>!s.error&&Number.isFinite(s.ms)&&s.ms>=0
+ const passed=rows.filter(ok),values=passed.map(s=>s.ms).sort((a,b)=>a-b)
+ const n=values.length,timeouts=rows.filter(s=>s.error==='timeout').length
+ const median=n?(values[Math.floor((n-1)/2)]+values[Math.floor(n/2)])/2:null
+ const p95=values[Math.ceil(.95*n)-1]
+ const ms=value=>Number.isFinite(value)?value+' ms':'—'
+ const metric=(label,value)=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>'
+ const rate=Math.round(10000*n/rows.length)/100+'%'
+ const metrics='<div class="sg-metrics">'+metric('尝试',rows.length+' 次')+metric('成功率',rate)+metric('中位数',ms(median))+metric('P95',ms(p95))+'</div>'+
+  '<div class="sg-counts"><span>通过 '+n+' · 超时 '+timeouts+' · 失败 '+(rows.length-n-timeouts)+'</span><span>最近成功 '+(n?esc(when(passed.at(-1).at)):'—')+'</span></div>'
+ const status=s=>ok(s)?ms(s.ms):delayFailures[s.error]||delayFailures.failed
+ const recent=rows.slice(-40),peak=Math.max(1,...recent.filter(ok).map(s=>s.ms))
+ const bars=recent.map(s=>{
+  const text=esc(when(s.at)+' · '+status(s))
+  return '<span title="'+text+'" aria-label="'+text+'">'+(ok(s)?'<i style="height:'+Math.max(3,Math.round(100*s.ms/peak))+'%"></i>':'<b>×</b>')+'</span>'
+ }).join('')
+ const trend='<h3>延迟趋势 <small>最近 '+recent.length+' 次 · 按测试顺序</small></h3><div class="sg-timeline">'+bars+'</div>'+
+  '<div class="sg-counts"><span>'+esc(when(recent[0].at))+'</span><span>'+(recent.length>1?esc(when(recent.at(-1).at)):'')+'</span></div>'
+ const bounds=[50,100,200,400,800,Infinity],bins=bounds.map(()=>0)
+ for(const value of values)bins[bounds.findIndex(limit=>value<limit)]++
+ const labels=['&lt;50','50–99','100–199','200–399','400–799','≥800']
+ const histogram='<h3>延迟分布 <small>成功首响 · 毫秒</small></h3>'+(n?
+  '<div class="sg-distribution">'+bins.map((count,k)=>'<div><b>'+count+'</b><span><i style="height:'+100*count/Math.max(...bins)+'%"></i></span><small>'+labels[k]+'</small></div>').join('')+'</div>':
+  note('暂无成功样本。'))
+ const records=rows.slice(-50).reverse().map(s=>{
+  const extra=[s.network?'网络 '+s.network.slice(0,6):'网络未识别',s.url?.split('/')[2],s.timeoutMS?'超时 '+s.timeoutMS+' ms':''].filter(Boolean)
+  const warm=ok(s)&&Number.isFinite(s.warmMS)?' · 复用 '+ms(s.warmMS):''
+  return '<div><span>'+esc(when(s.at))+'</span><b>'+esc(status(s)+warm)+'</b><small>'+esc(extra.join(' · '))+'</small></div>'
+ }).join('')
+ return metrics+trend+histogram+'<details class="sg-samples"><summary>测试明细'+(rows.length>50?' · 最近 50 次':'')+'</summary>'+records+'</details>'
+}
+async function sgHistory(row){
+ const initial=model,item=row.item||row,version=probeRevision,samples=await delayHistory(item)
+ if(model!==initial||version!==probeRevision)return
+ const networks=[...new Set(samples.map(s=>s.network||''))],urls=[...new Set(samples.map(s=>s.url))]
+ const network=networks.includes(stat.network)?stat.network:networks.at(-1)
+ const latest=samples.filter(s=>(s.network||'')===network).at(-1)
+ const filters={hours:24,network,url:latest?.url}
+ const field=(label,key,options)=>'<label class="w-field"><span>'+label+'</span><select name="'+key+'">'+
+  options.map(([value,text])=>'<option value="'+esc(value)+'"'+(value===filters[key]?' selected':'')+'>'+esc(text)+'</option>').join('')+'</select></label>'
+ const duration=field('时间范围','hours',[[1,'近 1 小时'],[24,'近 24 小时'],[168,'近 7 天']])
+ const source=networks.length?field('网络','network',networks.map(key=>[key,key?(key===stat.network?'当前 · ':'')+key.slice(0,6):'网络未识别'])):''
+ const target=urls.length?field('检测目标','url',urls.map(url=>[url,url.split('/')[2]])):''
+ const current=probeSummary(item.tag)
+ const form=openDialog('延迟历史 · '+item.tag,'<section class="sg-history"><div class="sg-filters">'+duration+source+target+'</div>'+
+  '<div data-chart aria-live="polite">'+sgHistorySummary(samples,filters)+'</div>'+
+  (current?'<details class="sg-samples"><summary>当前测速详情</summary>'+current+'</details>':'')+
+  note('仅统计手动延迟测试和失败复测。复用耗时单独列出。保留近 7 天记录，全部节点合计最多 8192 条。')+
+  (samples.length?'<div class="w-actions"><button type="button" class="work-btn danger" data-clear>清空此节点历史</button></div>':'')+'</section>')
+ form.onchange=()=>{
+  const data=new FormData(form)
+  form.querySelector('[data-chart]').innerHTML=sgHistorySummary(samples,{hours:Number(data.get('hours')),network:data.get('network')??undefined,url:data.get('url')})
+ }
+ if(samples.length)form.querySelector('[data-clear]').onclick=()=>sgClearHistory(form,initial,item)
 }
 async function studioGroupAction(code){
  const [action,arg]=code.slice(3).split(':'),k=Number(arg)
  if(action==='default')return sgPreset()
  sgCanEdit()
+ if(action==='delay-settings')return sgDelaySettings()
  const state=sgState(),graph=sgGraph(),g=sgGroup(graph),snap=sgSnapshot(g)
  if(action==='exit')return sgEditExit(g)
  if(action==='recheck'){

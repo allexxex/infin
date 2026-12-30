@@ -190,7 +190,7 @@ function resourceSummary(item){
  return detail
 }
 function sourceFailureDetail(p){
- return typeof p.error==='string'&&p.error.startsWith('缺少节点')?p.error:''
+ return typeof p.error==='string'&&/^(?:缺少节点|节点从 \d+ 个减少至 \d+ 个。)/.test(p.error)?p.error:''
 }
 async function commitRuleUpdate(p,label,next,plan){
   // Only an explicitly imported, safe rules-only delta can go live from a
@@ -227,7 +227,7 @@ async function refreshModule(p){
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'
  try{
-  const text=await getRemote(p.url)
+  const text=await getRemote(p.url,false,'infin')
   if(stale())return
   const now=Date.now()
   if(text.trim()===p.text.trim()){
@@ -264,7 +264,7 @@ async function refreshRuleSet(p,automatic=false){
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'
  try{
-  const raw=await getRemote(p.url)
+  const raw=await getRemote(p.url,false,'infin')
   if(stale())return
   stage='内容无效'
   const entries=InfinSurgeRules.readSet(raw,p.format==='domains')

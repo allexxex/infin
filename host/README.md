@@ -69,6 +69,8 @@ Smart 根据实际连接的首次响应、近期失败和站点偏好选择节�
 
 `POST /api/fetch` 收到模拟 DNS 答案且未授权时，返回 HTTP 422 和 `code: "fake_dns"`。用户同意后按原 URL 附带 `subscriptionDoh: true` 重试，仅原始 HTTPS 主机和端口遇到模拟地址才查询 Cloudflare。控制台保持全局开关不变。客户端可把授权与该订阅的 `subscriptionDohOrigin` 一起保存，编辑时可撤销。更换域名或端口会清除授权。
 
+可选的 `subscriptionClient` 接受 `clash`（默认，省略或空字符串时也用此标识）、`infin` 或 `shadowrocket`。每次读取只用一个固定 User-Agent，保留原有 HTTPS、公网地址、重定向和大小检查。客户端将 `sub://` 解包为 HTTPS 地址，按实际响应自动识别格式。旧订阅未保存标识时按 `infin` 处理，规则和模块等非节点资源继续使用原标识。
+
 `POST /api/smart/explain` 使用相同的本机鉴权。示例请求为 `{"group":"PROXY","host":"www.example.com","network":"tcp"}`。支持 `tcp`、`udp`，可附带当前 `pid` 防止进程更换。只接受主机名或 IP，国际化域名用 Punycode。返回当前 Smart 组内预选、站点键、原因、固定状态、初检状态和最多 64 条候选，`total` 是完整成员数，`uncertain` 表示可能探索接近最优的线路。`rescue.mode` 可为 `parallel`、`serial`、`pinned`、`single`、`explore` 或 `udp`。`next` 是条件成立时可尝试的下一节点，`delayMs` 是 TCP 并行建连的等待阈值，`alternatives` 是可探索的近优备选数。每个候选的 `protocolKnown` 表示该协议曾有成功样本，`tcpHint` 表示 UDP 排序此时参考了 TCP 延迟。`known` 沿用排序器含义，不能单独用于判断 UDP 可达。评分包含惩罚和偏好，不等于实测延迟。不会发请求或新增样本。规则是否会把流量送进此组需另行核对。
 
 `POST /api/smart` 接收 `{"group":"PROXY","action":"pin","node":"Premium","seconds":900}`。固定时只用该节点，避开时将它放到最后尝试。仅影响后续新连接。用 `reset` 恢复自动，用 `test` 主动测延迟。手动延迟测试成功与失败均计入相关 Smart 组，主动取消除外。运行时完整下载设定的数据量后，手测速度才作为 TCP 评分的次要参考。下载失败不直接扣分。详见[本机授权和临时控制示例](https://github.com/allexxex/infin/blob/v0.2.4/cli/README.md#在终端临时调整-smart)。

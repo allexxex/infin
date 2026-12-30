@@ -55,7 +55,7 @@ test('stopped single delay sends only the selected, deduplicated node without ap
  assert.equal(page.delays.get('same (2)'),0)
  assert.match(page.nodesPage(),/0 ms/)
 })
-test('filtered batch requests are serialized, capped at four, and incomplete samples fail individually',async()=>{
+test('older offline hosts without streaming take chunks of four and incomplete samples fail individually',async()=>{
  const {ctx,page,calls,dialogs,wait}=setup(11)
  page.setFilter('node-')
  let active=0
@@ -174,7 +174,7 @@ test('Smart detour probes require a running core and use the derived outbound wi
  await page.dispatch('smart-test:AI')
  dialogs[0].confirm()
  await wait()
- assert.deepEqual(calls[0].data.names,['node-4 (via node-2)','node-3 (via node-2)'])
+ assert.deepEqual(calls.map(c=>c.data.names),[['node-4 (via node-2)'],['node-3 (via node-2)']])
  assert.equal(calls[0].data.pid,900)
  assert.equal(calls[0].data.nodes,undefined)
  assert.equal(page.delays.has('node-4'),false)
@@ -229,6 +229,7 @@ test('first response and reused TLS timings are distinct on both pages, with sor
  await wait()
  for(const content of [page.nodesPage(),page.statusPanel()]){
   assert.match(content,/首响 108 ms \/ 复用 12 ms/)
+  assert.match(content,/<strong>12 ms<\/strong><small>首响 108 ms<\/small>/)
   assert.match(content,/首响 75 ms \/ 复用 30 ms/)
  }
  assert.deepEqual(clean(page.sorted()),['same (2)','same'])
@@ -243,7 +244,7 @@ test('live delay can report a reused connection or replace its last measurement 
  for(const warmDelay of [undefined,null,-1,NaN,'8']){
   ctx.reply=()=>({delay:72,warmDelay})
   await page.dispatch('test:0')
-  assert.match(page.nodesPage(),/>72 ms<\/button>/)
+  assert.match(page.nodesPage(),/<strong>72 ms<\/strong><small>首响<\/small>/)
   assert.doesNotMatch(page.nodesPage(),/\/ 复用 /)
  }
  ctx.reply=()=>({delay:64,warmDelay:8,error:'failed'})

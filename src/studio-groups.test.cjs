@@ -19,9 +19,11 @@ function fixture(){
   'model=blank();token="local";render=save=say=()=>{};',
   'model.picked="A";model.profiles=[{name:"Sub",enabled:true,format:"manual",url:"",period:0,nodes:["A","B","C"].map((tag,k)=>({tag,type:"socks",server:"127.0.0.1",server_port:10000+k}))}];',
   'api=async (name,data)=>{calls.push({name,data});return name==="probe"?{results:data.names.map((name,j)=>({name,delay:j*40+20}))}:{ok:true}};',
-  'openDialog=(title,body,submit)=>{dialogs.push({title,body,submit});return {querySelectorAll:()=>[]}};',
+  'openDialog=(title,body,submit)=>{const dialog={title,body,submit,querySelectorAll:()=>[],querySelector:()=>({})};dialogs.push(dialog);return dialog};',
   'return {model,calls,dialogs,header:studioGroupHeader,home:studioMainRoute,page:studioGroupPage,act:studioGroupAction,dispatch,mode:studioSwitchMode,config:currentModel,plan:selectionPlan,',
   'state:sgState,change:(t,p)=>sgType(sgGroup(sgGraph()),t,p),graph:sgGraph,chain:sgChainCandidate,',
+  'summary:(samples,filters)=>sgHistorySummary(samples,filters),',
+  'manual:(tag,row,ping,warm,pending)=>{measured.set(tag,{delay:row});delays.set(tag,ping);if(warm==null)warmDelays.delete(tag);else warmDelays.set(tag,warm);if(pending)pendingReuse.add(tag);else pendingReuse.delete(tag)},',
   'live:(rt,s=[],d=false,issues={})=>{stat={running:true,pid:50};runtime=rt;strategyStats=s;dirty=d;readIssues=issues},',
   'clear:clearMeasurements,defaultType:sgDefault,checks:validateProfile}',
   '})()'
@@ -239,4 +241,99 @@ test('invalid nested Smart conversion is rejected without mutating the group',()
  assert.throws(()=>p.change('smart'),/Smart/)
  assert.equal(p.model.groups[1].type,'selector')
  assert.equal(p.config().route.final,'Mixed')
+})
+
+test('latency history counts timeouts, separates warm measurements and limits charts by network, target and time',()=>{
+ const p=fixture(),now=Date.now(),url='https://www.gstatic.com/generate_204'
+ const filters={hours:1,now,network:'net-a',url}
+ const sample={at:now-1000,network:'net-a',url,kind:'delay',timeoutMS:6000}
+ const rows=[
+  {...sample,ms:40,at:now-3000,warmMS:3},
+  {...sample,ms:90,at:now-2000},
+  {...sample,ms:260},
+  {...sample,error:'timeout',at:now},
+  {...sample,ms:600,network:'net-b'},
+  {...sample,ms:500,at:now-3600001},
+  {...sample,ms:300,url:'https://cp.cloudflare.com/generate_204'}
+ ]
+ const html=p.summary(rows,filters)
+ for(const value of ['4 次','75%','90 ms','260 ms','超时 1','失败 0','最近成功','复用 3 ms','延迟分布','延迟趋势'])assert.ok(html.includes(value),value+' not shown')
+ assert.doesNotMatch(html,/\b(?:300|500|600) ms/)
+ assert.match(p.summary(rows,{...filters,hours:24}),/500 ms/)
+ assert.match(p.summary(rows,{...filters,network:'net-b'}),/600 ms/)
+ assert.match(p.summary(rows,{...filters,url:rows.at(-1).url}),/300 ms/)
+})
+test('no bogus zero or success on all-failed charts, and even median averages the middle pair',()=>{
+ const p=fixture(),at=Date.now(),filters={hours:168,now:at}
+ const failed=p.summary([{at,error:'timeout'},{at,error:'tls'}],filters)
+ assert.match(failed,/超时 1/)
+ assert.match(failed,/失败 1/)
+ assert.match(failed,/TLS/)
+ assert.doesNotMatch(failed,/\b0 ms|NaN|undefined|Infinity/)
+ assert.match(p.summary([{at,ms:40},{at,ms:91}],filters),/65.5 ms/)
+ assert.match(p.summary([],filters),/暂无/)
+})
+test('single point history and settings stay reachable on compact screens through the node menu',async()=>{
+ const p=fixture()
+ await p.act('sg-menu:0')
+ assert.match(p.dialogs[0].body,/sg-detail:0/)
+ assert.match(p.dialogs[0].body,/sg-delay-settings/)
+ await p.act('sg-detail:0')
+ for(const label of ['近 1 小时','24 小时','7 天','暂无'])assert.ok(p.dialogs[1].body.includes(label))
+})
+test('delay settings enforce approved endpoints and limits separately from transfer preferences',async()=>{
+ const p=fixture(),o={url:'https://cp.cloudflare.com/generate_204',timeoutMS:5000,count:2,parallel:3,interval:30}
+ p.model.probeOptions={up:3}
+ await p.act('sg-delay-settings')
+ const {body,submit}=p.dialogs[0]
+ const form=change=>new Map(Object.entries({...o,...change}).map(([k,v])=>[k,String(v)]))
+ for(const key of Object.keys(o))assert.ok(body.includes('name="'+key+'"'))
+ for(const bad of [{url:'https://invalid.test/'},{timeoutMS:99},{parallel:5},{count:6},{interval:5},{interval:301}]){
+  assert.throws(()=>submit(form(bad)))
+  assert.equal(p.model.delayOptions,undefined)
+ }
+ submit(form({}))
+ assert.deepEqual({...p.model.delayOptions},o)
+ assert.deepEqual(p.model.probeOptions,{up:3})
+ assert.match(p.page(),/cp\.cloudflare\.com/)
+})
+test('group rows promote the reused timing, keeping the first response visible even on reuse failure',()=>{
+ const p=fixture(),now=Date.now()
+ p.manual('A',undefined,1696,undefined,true)
+ assert.match(p.page(),/<strong>1696 ms<\/strong><small>首响 · 复用中<\/small>/)
+ const first={measuredAt:now,delay:1696}
+ p.manual('A',first,1696,318)
+ assert.match(p.page(),/<strong>318 ms<\/strong><small>首响 1696 ms<\/small>/)
+ assert.match(p.header().detail,/首响 1696 ms/)
+ assert.match(p.page(),/aria-label="单测延迟 · A · 复用 318 ms · 首响 1696 ms/)
+ p.manual('A',first,1696,0)
+ assert.match(p.page(),/class="sg-line good[^"]*" data-sg-item="0"/)
+ assert.match(p.page(),/<strong>0 ms<\/strong><small>首响 1696 ms<\/small>/)
+ p.manual('A',first,1696)
+ assert.match(p.page(),/<strong>1696 ms<\/strong><small>首响<\/small>/)
+ assert.doesNotMatch(p.page(),/复用中|复用 318 ms/)
+})
+test('Smart TCP success, endpoint failure and UDP are separate, and stale Smart failures expire',async()=>{
+ const p=fixture(),now=Date.now()
+ p.model.groups=[smart];p.model.policy.final='Smart'
+ p.live({},[{...sample,members:[
+  {name:'A',tcp:{good:1,ms:32},available:false,testedAt:now},
+  {name:'B',available:false,testedAt:now-86400000}
+ ]}])
+ await p.act('sg-members')
+ const page=p.page()
+ assert.match(page,/TCP 32 ms/)
+ assert.equal(page.match(/Smart 检测未通过/g)?.length,1)
+ assert.match(page,/已过期/)
+ p.manual('A',{measuredAt:now,error:'timeout'},'未通过')
+ assert.match(p.page(),/204 检测未通过/)
+ p.manual('A',{measuredAt:now+1,delay:12},12)
+ assert.doesNotMatch(p.page(),/204 检测未通过/)
+ assert.match(p.page(),/12 ms/)
+ p.manual('A',{measuredAt:now+2,error:'timeout'},'未通过')
+ p.live({},[{...sample,members:[{name:'A',available:true,testMs:33,testedAt:now+3},{name:'B'}]}])
+ assert.match(p.page(),/class="sg-latency"[^>]*>33 ms</)
+ assert.doesNotMatch(p.page(),/未通过/)
+ p.manual('A',undefined,'测试中…')
+ assert.match(p.page(),/class="sg-latency"[^>]*>测试中…</)
 })

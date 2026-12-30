@@ -58,9 +58,7 @@ function studioSubDecode(text,allowBlank=false){
   })
   return parsed
  }
- const result=parse(text)
- if(!result.outbounds.length||result.skipped)issue(result.warnings.find(w=>/^(?:第 \d+ (行|项)|此 Clash 配置)/.test(w))||'未能完整解析节点，请检查协议和节点参数。')
- return result
+ return requireSubscriptionNodes(parse(text))
 }
 function studioSubFrequency(p,raw){
  const j=model.profiles.indexOf(p)
@@ -100,7 +98,8 @@ function studioSubsPage(){
   const mode=p.url?'url':p.sourceKind==='file'?'file':'blank'
   const label=p.url?new URL(p.url).hostname:mode==='file'?'本地文件':p.manual||p.sourceKind==='blank'?'手动编写':'本地导入'
   const flags=[p.enabled?'':'已停用',p.sourceEdited?'本地已修改，暂停自动更新':'',p.overrides?.length?'本机覆盖 '+p.overrides.length+' 个':'',p.error?sourceFailureDetail(p)||'更新失败，保留原节点':''].filter(Boolean)
-  const details=[p.format===label?'':p.format,label,p.at?when(p.at):''].filter(Boolean)
+  const modeLabel=p.url?feedClients[savedFeedClient(p)]:''
+  const details=[p.format===label||modeLabel.startsWith(p.format+' ')?'':p.format,modeLabel,p.name===label?'':label,p.at?when(p.at):''].filter(Boolean)
   const source='<span class="ss-icon">'+i(studioSubModes[mode][0],20)+'</span><div><h3>'+esc(p.name)+'</h3><small>'+p.nodes.length+' 个节点 · '+esc(details.join(' · '))+'</small>'+
    (flags.length?'<small class="ss-warning">'+esc(flags.join(' · '))+'</small>':'')+'</div>'
   const timing=p.url?'<label class="ss-period"><small>更新频率</small><select data-sub-frequency="'+j+'" aria-label="'+esc(p.name)+' 更新频率">'+studioSubOptions(p)+'</select></label>':'<div class="ss-period"><small>更新方式</small><span>手动编辑</span></div>'
@@ -147,11 +146,11 @@ async function studioSubsAction(code){
 // Work against a candidate so bad input can never replace a working feed.
 // A timer only owns remote nodes. A user-edited document owns its entire set
 // until explicitly restored, including deletions, additions and renames.
-function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downloaded}){
+function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downloaded,subscriptionClient=savedFeedClient(p)}){
  if(p&&!model.profiles.includes(p))issue('订阅已变化，请重新打开。')
  const remote=kind==='url'
- const address=remote?validateURL(url):''
- if(address&&address!==p?.url&&downloaded===undefined)issue('请先读取此地址并核对来源。')
+ const address=remote?subscriptionAddress(url):'',client=remote?feedClient(subscriptionClient):''
+ if(address&&downloaded===undefined&&(address!==p?.url||client!==savedFeedClient(p)))issue('请先读取此地址并核对来源和兼容模式。')
  const same=!!p&&downloaded===undefined&&text===studioSubText(p)
  const localEdit=remote&&!same&&text!==downloaded
  const label=String(name||'').trim()||(address?new URL(address).hostname:'订阅 '+(model.profiles.length+1))
@@ -160,7 +159,8 @@ function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downlo
  if(!same){
   const parsed=studioSubDecode(text,!remote&&kind==='blank')
   if(remote&&downloaded!==undefined&&p){
-   next=refreshedProfile(p,parsed,true,text).profiles[model.profiles.indexOf(p)]
+   const reset=address!==p.url||localEdit||!!p.sourceEdited
+   next=refreshedProfile(p,parsed,reset,text).profiles[model.profiles.indexOf(p)]
   }else{
    next.nodes=parsed.outbounds
    next.format=parsed.format
@@ -171,6 +171,7 @@ function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downlo
   next.sourceEdited=localEdit
  }
  Object.assign(next,{name:label,url:address,sourceKind:kind,enabled})
+ setFeedClient(next,client)
  studioSubPeriod(next,remote?minutes:0)
  setDoh(next,!!consent&&remote)
  const runtime=!p||p.enabled!==enabled||JSON.stringify(p.nodes)!==JSON.stringify(next.nodes)
@@ -186,17 +187,18 @@ function studioSubEditor(p,kind){
   '<div class="ss-pair">'+input('label','订阅名称',p?.name||'','maxlength="64" placeholder="输入名称" autocomplete="off"')+
   '<div data-remote><label class="w-field">自动更新频率<select name="frequency">'+studioSubOptions(period)+'</select></label>'+
   input('minutes','更新间隔（分钟）',period.period,'type="number" min="0" max="43200" step="1" placeholder="0 关闭自动更新"')+'</div></div>'+
-  '<div data-remote><div class="ss-read">'+input('url','来源 URL','','type="password" autocomplete="off" spellcheck="false" placeholder="https://…"')+
+  '<div data-remote><div class="ss-read">'+input('url','来源 URL','','type="password" autocomplete="off" spellcheck="false" placeholder="https://… 或 sub://…"')+
   '<button type="button" data-read class="work-btn">'+i('cloud-download',15)+'读取订阅</button></div>'+
+  '<div class="ss-pair">'+feedClientField(p)+'<small>每次只用所选标识读取一次，自动识别格式。若服务商限制激活次数，请避免反复读取或更换标识。</small></div>'+
   dohPanel(p?.url?new URL(p.url).hostname:'',p?dohAllowed(p):false,!!p?.url)+'</div>'+
   '<div class="ss-file" data-file>'+input('file','选择本地文件或二维码图片','','type="file" accept=".txt,.yaml,.yml,.json,.conf,.ini,.list,.png,.webp,.jpg,.jpeg,text/plain"')+'</div>'+
+  '<div class="ss-feedback" role="status" data-feedback></div>'+
   '<div class="ss-codebar">'+i('file-text',16)+'<label for="ss-code">源文件</label>'+
   '<button data-check type="button" class="work-btn">'+i('check',15)+'检查</button></div>'+
   '<textarea name="source" id="ss-code" spellcheck="false" autocapitalize="off" autocomplete="off" rows="8" placeholder="粘贴 Clash YAML、Shadowrocket 订阅、节点分享链接或 sing-box JSON。只导入节点，忽略策略组和规则。"></textarea>'+
-  '<div class="ss-feedback" role="status" data-feedback></div>'+
   '<div class="ss-foot">'+checked('enabled','启用此订阅',p?.enabled??true)+
   '<small data-help></small></div>'
- let downloaded,loadedURL='',loading=false,reading=false,hasChanges=false,loadVersion=0
+ let downloaded,loadedURL='',loadedClient='',loading=false,reading=false,hasChanges=false,loadVersion=0
  const current=()=>{
   if(owner!==model||rev!==version||p&&(!model.profiles.includes(p)||JSON.stringify(p)!==original))
    issue('工作区已变化，请重新打开订阅。')
@@ -204,17 +206,21 @@ function studioSubEditor(p,kind){
  const form=openDialog(p?'编辑源文件':'添加订阅',body,async(data,_,trigger)=>{
   if(loading)issue('正在读取本地文件，请稍候。')
   current()
-  const remote=kind==='url',url=remote?validateURL(String(data.get('url')||'').trim()):''
+  if(offerSubscription())return false
+  const remote=kind==='url',url=remote?subscriptionAddress(data.get('url')):''
+  const client=remote?feedClient(data.get('subscriptionClient')??savedFeedClient(p)):''
   const retry=trigger&&trigger!==submit
-  if(remote&&(reading||retry||loadedURL!==url&&p?.url!==url)){
+  const matching=downloaded!==undefined?loadedURL===url&&loadedClient===client:p?.url===url&&savedFeedClient(p)===client
+  if(remote&&(reading||retry||!matching)){
    if(!retry&&(source.value!==base||p?.sourceEdited||p?.overrides?.length)&&
     source.value!==downloaded&&!window.confirm('重新读取将替换编辑框中的内容。保存前不会改动订阅，继续读取吗？'))return false
-   const answer=await dns.read(url,trigger)
+   const answer=await dns.read(url,trigger,client)
    if(!answer)return false
    current()
    if(typeof answer.text!=='string'||encoder.encode(answer.text).length>4194304)issue('来源过大，请使用 4 MiB 以内的文件。')
    if(!answer.text.trim())issue('来源为空，已保留当前内容。')
-   loadedURL=url
+   loadedURL=url;loadedClient=client
+   dns.reset(url)
    source.value=answer.text
    downloaded=source.value
    hasChanges=true
@@ -222,15 +228,16 @@ function studioSubEditor(p,kind){
    inspect()
    return false
   }
-  if(remote&&downloaded!==undefined&&loadedURL!==url)issue('地址已变化，请重新读取该订阅。')
   const text=source.value
-  if(p?.overrides?.length&&(text!==base||downloaded!==undefined)&&!window.confirm('保存将用编辑框中的节点替代原有的本机节点覆盖。继续吗？'))return false
   if(p?.nodes.length&&!text.trim()&&!window.confirm('这会清空此订阅中的节点，仍要保存吗？'))return false
   const {candidate,runtime,next}=studioSubCandidate(p,{
-   kind,text,name:data.get('label'),url,enabled:data.has('enabled'),consent:remote&&dns.remember(url),
+   kind,text,name:data.get('label'),url,subscriptionClient:client,enabled:data.has('enabled'),consent:remote&&dns.remember(url),
    minutes:data.get('frequency')==='custom'?data.get('minutes'):data.get('frequency'),
    downloaded:remote?downloaded:undefined
   })
+  if(p?.overrides?.length&&!next.overrides?.length&&!window.confirm('保存将用编辑框中的节点替代原有的本机节点覆盖。继续吗？'))return false
+  const drop=remote&&subscriptionDrop(p,next.nodes.length)
+  if(drop&&!window.confirm(drop+'确认用这些节点替换原订阅吗？'))return false
   if(runtime&&next.enabled&&list(candidate).length)await checkSourceModel(candidate)
   current()
   rememberVersion(model,candidate,p?'编辑订阅之前':'添加订阅之前')
@@ -261,13 +268,17 @@ function studioSubEditor(p,kind){
  const inspect=()=>{
   error.hidden=true
   updateHelp()
-  const result=studioSubDecode(source.value,kind==='blank')
   feedback.textContent=''
+  const result=studioSubDecode(source.value,kind==='blank')
+  const retain=p?.url===loadedURL&&source.value===downloaded&&!p?.sourceEdited
+  const nodes=retain?overridesFor(p,result.outbounds):result.outbounds
+  const warnings=result.warnings.filter(w=>!result.ignored||!w.startsWith('已略过内置出站'))
+  feedback.textContent=[subscriptionSummary(result),subscriptionDrop(p,nodes.length),...warnings].filter(Boolean).join(' ')
+  feedback.scrollIntoView?.({block:'nearest'})
   if(p&&!p.sourceID&&!p.externalPrefix&&!p.externalRelay&&!p.proxyAlias){
-   const pending={...p,enabled:fields.enabled?.checked??p.enabled,nodes:result.outbounds}
+   const pending={...p,enabled:fields.enabled?.checked??p.enabled,nodes}
    checkSourceReferences(model.profiles.map(row=>row===p?pending:row))
   }
-  feedback.textContent=[result.format+' · '+result.outbounds.length+' 个节点',...result.warnings].join(' ')
  }
  const custom=()=>{
   const active=kind==='url'&&fields.frequency.value==='custom'
@@ -288,17 +299,32 @@ function studioSubEditor(p,kind){
   custom()
   updateHelp()
  }
+ // Files, QR images and pasted sub:// wrappers switch to a URL preview.
+ // A downloaded document must never prompt or trigger a nested fetch.
+ const offerSubscription=()=>{
+  if(!/^\s*sub:/i.test(source.value)||kind==='url'&&source.value===downloaded)return false
+  if(p&&!p.url)issue('这是订阅地址，请使用「添加订阅」导入。')
+  const url=subscriptionAddress(source.value)
+  if(kind!=='url')select('url')
+  else source.value=base
+  fields.url.value=url
+  dns.reset(url)
+  feedback.textContent='已识别订阅地址 · '+new URL(url).hostname+'。请核对来源与兼容模式，再点击「读取订阅」。'
+  feedback.scrollIntoView?.({block:'nearest'})
+  return true
+ }
  select(kind)
  for(const choice of form.querySelectorAll('[data-origin]'))choice.onclick=()=>select(choice.dataset.origin)
  fields.frequency.onchange=custom
  fields.url.oninput=()=>{dns.reset(fields.url.value);feedback.textContent=''}
+ fields.subscriptionClient.onchange=()=>{feedback.textContent='请重新读取以预览当前兼容模式的节点。'}
  get('[data-read]').onclick=()=>{
   reading=true
   try{form.requestSubmit(submit)}finally{reading=false}
  }
  get('[data-check]').onclick=()=>{
   feedback.textContent=''
-  try{inspect()}catch(ex){dialogError(form,ex)}
+  try{if(!offerSubscription())inspect()}catch(ex){dialogError(form,ex)}
  }
  fields.file.onchange=async()=>{
   const file=fields.file.files[0]
@@ -310,6 +336,7 @@ function studioSubEditor(p,kind){
    const text=await readFile(file)
    if(!dialog.open||id!==loadVersion)return
    source.value=text
+   if(offerSubscription())return
    if(!fields.label.value.trim())fields.label.value=file.name.replace(/\.[^.]+$/,'').slice(0,64)
    inspect()
   }catch(ex){if(id===loadVersion)dialogError(form,ex)}

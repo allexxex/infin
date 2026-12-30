@@ -34,7 +34,7 @@ function Get-CheckedBuildInput([string]$path,[string]$digest,[string]$uri) {
         throw "Missing or incorrect build input: $path"
     }
 }
-$pinnedCore = if ($EnhancedCore) { 'A30AFE33C1ABD3754DC8E7226BC80058F4EEE5800EC30F8A58B2EDC230486FEF' }
+$pinnedCore = if ($EnhancedCore) { '4477514D4AFC19090EC8A87EB179763F040C4BE31FBD3033895CE3C8D15100F2' }
               else { '3B05BED4DCBFCAF2CEA3DE786486D8BCC0354582B104A31DB67C3A7C27FF9B2C' }
 Get-CheckedBuildInput $CorePath $pinnedCore ''
 # Build only. The user's explicit action inside infin starts the UAC flow.

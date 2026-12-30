@@ -300,10 +300,29 @@ func (d subscriptionResolver) dial(ctx context.Context, network, address, origin
 }
 
 func loadSubscription(ctx context.Context, raw string) (string, error) {
-	return defaultSubscriptionResolver().load(ctx, raw, false)
+	return defaultSubscriptionResolver().load(ctx, raw, false, "")
 }
 
-func (d subscriptionResolver) load(ctx context.Context, raw string, once bool) (string, error) {
+// A server may return different node sets for different clients. Select a
+// fixed header per request, never a caller-supplied header or a global mode.
+func subscriptionUserAgent(client string) (string, error) {
+	switch client {
+	case "infin":
+		return "infin/0.1 sing-box", nil
+	case "", "clash":
+		return "clash.meta/1.19.0", nil
+	case "shadowrocket":
+		return "Shadowrocket", nil
+	default:
+		return "", errors.New("不支持此订阅兼容模式")
+	}
+}
+
+func (d subscriptionResolver) load(ctx context.Context, raw string, once bool, client string) (string, error) {
+	agent, err := subscriptionUserAgent(client)
+	if err != nil {
+		return "", err
+	}
 	if len(raw) > 8192 {
 		return "", errUnsafe
 	}
@@ -331,7 +350,7 @@ func (d subscriptionResolver) load(ctx context.Context, raw string, once bool) (
 	if err != nil {
 		return "", errUnsafe
 	}
-	req.Header.Set("User-Agent", "infin/0.1 sing-box")
+	req.Header.Set("User-Agent", agent)
 	resp, err := c.Do(req)
 	if err != nil {
 		if errors.Is(err, errRedirectDNS) {

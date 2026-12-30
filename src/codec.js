@@ -55,6 +55,30 @@ const InfinCodec=(()=>{
    for(const n of bytes)raw+=String.fromCharCode(n)
    return btoa(raw)
  }
+ // Only the subscription entry point may unwrap an address. parse() stays
+ // offline even when a downloaded list contains another subscription.
+ function subscriptionURL(value){
+   const raw=String(value??'').trim()
+   if(!/^sub:/i.test(raw))return raw
+   try{
+     guard(/^sub:\/\//i.test(raw)&&raw.length<=32768&&!/[\0-\x1f\x7f\\]/.test(raw))
+     // Split before decoding so outer remarks cannot alter a signed query.
+     // A literal '+' belongs to the Base64 alphabet, not a form-encoded space.
+     const payload=decodeURIComponent(raw.slice(6).split(/[?#]/,1)[0])
+     guard(/^[a-zA-Z0-9+/_-]+={0,2}$/.test(payload)&&!(/[+/]/.test(payload)&&/[-_]/.test(payload)))
+     const data=payload.replace(/-/g,'+').replace(/_/g,'/')
+     const decoded=b64(data),padded=encode64(decoded)
+     guard(data===padded||data===padded.replace(/=+$/,''))
+     const target=/^https%3a%2f%2f/i.test(decoded)?decodeURIComponent(decoded):decoded
+     guard(new TextEncoder().encode(target).length<=8192&&/^https:\/\/[^/?#]+/i.test(target))
+     guard(!/[\s\0-\x1f\x7f\\#]|%(?![\da-f]{2})/i.test(target)&&!/[@%]|:$/.test(target.slice(8).split(/[/?]/,1)[0]))
+     const url=new URL(target)
+     guard(url.hostname&&!url.username&&!url.password&&url.port!=='0')
+     return target
+   }catch{
+     throw Object.assign(new Error('sub:// 链接无效。请提供只封装一个 HTTPS 订阅地址的链接。'),{safe:true})
+   }
+ }
  function host(raw){
    let value=str(raw,255).trim()
    if(value.startsWith('[')&&value.endsWith(']'))value=value.slice(1,-1)
@@ -565,7 +589,7 @@ const InfinCodec=(()=>{
      guard(['auto','none','zero','aes-128-gcm','chacha20-poly1305','aes-128-ctr'].includes(n.security))
      n.alter_id=num(o.alter_id??o.alterId??0)
    }
-   if(type==='vless'&&o.flow){guard(o.flow==='xtls-rprx-vision');n.flow=o.flow}
+   if(type==='vless'&&o.flow!=null&&o.flow!==''){guard(o.flow==='xtls-rprx-vision');n.flow=o.flow}
    if(type==='vless'||type==='vmess'){
      const enc=o.packet_encoding||o['packet-encoding']
      if(enc){guard(['xudp','packetaddr'].includes(enc));n.packet_encoding=enc}
@@ -654,10 +678,30 @@ const InfinCodec=(()=>{
    if(detail.plugin||detail.plugin_opts)return label+'请核对插件及其参数'
    return label+'请核对地址、凭据、TLS 和传输参数'
  }
+ function loadYAML(input){
+   const yaml=globalThis.jsyaml
+   guard(yaml)
+   // Keep FAILSAFE scalar spelling for passwords, TLS flags and IDs. Only
+   // plain YAML nulls get a temporary marker, so quoted "null" remains an
+   // unsupported flow. Restore the original spelling even across aliases.
+   const plainNull=new yaml.Type('tag:yaml.org,2002:null',{
+     kind:'scalar',resolve:yaml.types.null.resolve,construct:value=>new String(value)
+   })
+   const schema=yaml.FAILSAFE_SCHEMA.extend({implicit:[plainNull]})
+   return yaml.load(input,{schema,maxDepth:40,maxTotalMergeKeys:0,listener(event,state){
+     if(event!=='close'||!['mapping','sequence'].includes(state.kind))return
+     const entry=state.result
+     for(const key of Object.keys(entry)){
+       if(!(entry[key] instanceof String))continue
+       const flow=key==='flow'&&typeof entry.type==='string'&&entry.type.toLowerCase()==='vless'
+       entry[key]=flow?null:String(entry[key])
+     }
+   }})
+ }
  function parse(text){
    const outbounds=[],warnings=new Set(),names=new Set(),count=new Map()
    const warn=note=>warnings.add(note)
-   let format='未知',failed=0,size=0,nodesOnly=false
+   let format='未知',failed=0,ignored=0,size=0,nodesOnly=false
    const positions=[],notes=[]
    try{
      guard(typeof text==='string'&&text.length<=4*1024*1024)
@@ -669,9 +713,9 @@ const InfinCodec=(()=>{
      // A complete YAML export can start with a document marker, comments
      // or a provider containing URLs. Those URLs are never subscription links.
      const clash=/^[ \t]*['"]?(?:proxies|Proxy|proxy-providers|proxy-groups|rule-providers|rules)['"]?[ \t]*:(?!\/\/)/m.test(input)
-     if(!clash&&/^[ \t]*\[interface\][ \t]*\r?$/im.test(input))return wireguardFile(input)
-     if(!clash&&typeof InfinProxyProfile!=='undefined'&&InfinProxyProfile.recognize(input))return InfinProxyProfile.decode(input,true)
-     if(!clash&&(/^(?:#.*\n\s*)*[\w+-]+:\/\//.test(input)||(!/^[{[]|^[^:\n]+:\s/.test(input)&&input.includes('://')))){
+     if(!clash&&/^[ \t]*\[interface\][ \t]*\r?$/im.test(input))return {ignored:0,...wireguardFile(input)}
+     if(!clash&&typeof InfinProxyProfile!=='undefined'&&InfinProxyProfile.recognize(input))return {ignored:0,...InfinProxyProfile.decode(input,true)}
+     if(!clash&&(/^(?:(?:#|;|\/\/).*\n\s*)*(?:[\w+-]+:\/\/|STATUS=)/.test(input)||(!/^[{[]|^[^:\n]+:\s/.test(input)&&input.includes('://')))){
        if(format!=='Base64')format='分享链接'
        // A physical line limit discards valid entries after comments. Scan
        // the bounded input once and store only the first 5000 candidates.
@@ -681,7 +725,9 @@ const InfinCodec=(()=>{
        while(start<source.length){
          const sep=end.exec(source),item=source.slice(start,sep?sep.index:source.length).trim()
          line++
-         if(item&&!/^(?:#|;|\/\/)/.test(item)){
+         if(!rows.length&&!ignored&&/^STATUS=[^\0-\x1f\x7f]{1,4096}$/.test(item)){
+           ignored++;format='Shadowrocket';nodesOnly=true
+         }else if(item&&!/^(?:#|;|\/\/)/.test(item)){
            if(/[?&](?:remarks|obfsParam|alterId)=/.test(item))format='Shadowrocket'
            if(rows.length<5000){rows.push(item);positions.push(line)}
            else failed++
@@ -693,10 +739,7 @@ const InfinCodec=(()=>{
      }else{
        let obj
        try{obj=JSON.parse(input)}
-       catch{
-         guard(globalThis.jsyaml)
-         obj=globalThis.jsyaml.load(input,{schema:globalThis.jsyaml.FAILSAFE_SCHEMA,maxDepth:40,maxTotalMergeKeys:0})
-       }
+       catch{obj=loadYAML(input)}
        if(object(obj)&&(Array.isArray(obj.outbounds)||Array.isArray(obj.endpoints))){native=true;rows=[...(obj.outbounds||[]),...(obj.endpoints||[])]}
        else if(object(obj)&&(Array.isArray(obj.proxies)||Array.isArray(obj.Proxy)||object(obj['proxy-providers']))){
          const local=obj.proxies||obj.Proxy||[]
@@ -705,8 +748,9 @@ const InfinCodec=(()=>{
          // Only local inline entries. Never follow a URL, file, rule provider
          // or health check from a third-party configuration.
          const providers=obj['proxy-providers']
+         if(Array.isArray(obj['proxy-groups']))ignored+=obj['proxy-groups'].length
          if(object(providers))for(const provider of Object.values(providers)){
-           if(provider?.type!=='inline'||!Array.isArray(provider.payload))continue
+           if(provider?.type!=='inline'||!Array.isArray(provider.payload)){ignored++;continue}
            const count=Math.min(provider.payload.length,Math.max(0,5000-rows.length))
            rows.push(...provider.payload.slice(0,count))
            failed+=provider.payload.length-count
@@ -728,6 +772,7 @@ const InfinCodec=(()=>{
        let detail=raw
        try{
          if(object(raw)&&(native?['selector','urltest','block','direct','dns']:['direct','reject','reject-drop','pass','compatible']).includes(raw.type)){
+           ignored++
            nodesOnly=true
            warn('已略过内置出站和策略组。')
            continue
@@ -759,7 +804,7 @@ const InfinCodec=(()=>{
      warn('已跳过 '+failed+' 项无效、超限或暂不支持的节点。')
    }
    if(!outbounds.length)warn('未找到受支持的独立节点。')
-   return {outbounds,warnings:[...warnings],format,skipped:failed,...(nodesOnly?{nodesOnly}: {})}
+   return {outbounds,warnings:[...warnings],format,skipped:failed,ignored,...(nodesOnly?{nodesOnly}: {})}
  }
 
  function canonical(value){
@@ -824,6 +869,6 @@ const InfinCodec=(()=>{
      return JSON.stringify(canonical(restored))===JSON.stringify(canonical(o))?uri:''
    }catch{return ''}
  }
- return {parse,share,protocolName,rocketOptions}
+ return {parse,share,protocolName,rocketOptions,subscriptionURL,canonical}
 
 })()

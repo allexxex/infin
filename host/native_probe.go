@@ -98,6 +98,7 @@ type probeStages struct {
 type nodeDelay struct {
 	first, warm int
 	timing      *probeStages
+	failure     string
 }
 
 func (d nodeDelay) writeTo(row map[string]any) {
@@ -121,6 +122,12 @@ func (p *pool) checkResponse(ctx context.Context, node string, roots *x509.CertP
 }
 
 func (p *pool) checkProbeTarget(ctx context.Context, node string, roots *x509.CertPool, manual bool, direct probeDial, raw string) (time.Duration, nodeDelay, bool) {
+	return p.checkProbeTargetProgress(ctx, node, roots, manual, direct, raw, nil)
+}
+
+// Report a verified first response before waiting for the optional second
+// HEAD. The same context, connection and deadline cover both requests.
+func (p *pool) checkProbeTargetProgress(ctx context.Context, node string, roots *x509.CertPool, manual bool, direct probeDial, raw string, onFirst func(nodeDelay)) (time.Duration, nodeDelay, bool) {
 	start := time.Now()
 	if !allowedProbeURL(raw) || direct != nil && raw != defaultProbeURL {
 		return 0, nodeDelay{}, false
@@ -189,12 +196,27 @@ func (p *pool) checkProbeTarget(ctx context.Context, node string, roots *x509.Ce
 	resp, err := tr.RoundTrip(initial)
 	first := time.Since(start)
 	if err != nil {
-		return first, nodeDelay{}, false
+		// Expose only the stage. A transport error can contain addresses,
+		// certificate names and private details from the proxy.
+		stage := "connect"
+		var netErr net.Error
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+			stage = "timeout"
+		case tlsDone.Load() != 0:
+			stage = "response"
+		case tlsStart.Load() != 0:
+			stage = "tls"
+		}
+		return first, nodeDelay{failure: stage}, false
 	}
 	resp.Body.Close()
 	ok := resp.StatusCode == http.StatusNoContent
-	if !manual || !ok {
-		return first, nodeDelay{}, ok
+	if !ok {
+		return first, nodeDelay{failure: "status"}, false
+	}
+	if !manual {
+		return first, nodeDelay{}, true
 	}
 	ms := func(d int64) int64 { return max(0, (d+500000)/1000000) }
 	st := &probeStages{Connect: ms(tunnel.Load()), TLS: ms(tlsDone.Load() - tlsStart.Load()), Wait: ms(firstByte.Load() - written.Load()), Direct: direct != nil, Reuse: "closed"}
@@ -204,6 +226,15 @@ func (p *pool) checkProbeTarget(ctx context.Context, node string, roots *x509.Ce
 		st.Connect = ms(tunnel.Load() - (de - ds))
 	}
 	d := nodeDelay{first: max(1, int(first.Milliseconds())), timing: st}
+	if onFirst != nil && ctx.Err() == nil {
+		// A streaming response may still be encoding the first sample when the
+		// second request finishes. Keep the progress snapshot immutable.
+		snapshot := *st
+		if !resp.Close {
+			snapshot.Reuse = "pending"
+		}
+		onFirst(nodeDelay{first: d.first, timing: &snapshot})
+	}
 	if resp.Close || ctx.Err() != nil {
 		return first, d, true
 	}
@@ -215,7 +246,8 @@ func (p *pool) checkProbeTarget(ctx context.Context, node string, roots *x509.Ce
 	switch {
 	case err != nil:
 		st.Reuse = "lost"
-		if ctx.Err() != nil {
+		var netErr net.Error
+		if ctx.Err() != nil || errors.As(err, &netErr) && netErr.Timeout() {
 			st.Reuse = "timeout"
 		}
 	default:
@@ -243,6 +275,10 @@ func (p *pool) measureNodeTLS(ctx context.Context, node string, roots *x509.Cert
 }
 
 func (p *pool) measureGroupNode(ctx context.Context, node string, roots *x509.CertPool, plan GroupPlan) (nodeDelay, error) {
+	return p.measureGroupNodeProgress(ctx, node, roots, plan, nil)
+}
+
+func (p *pool) measureGroupNodeProgress(ctx context.Context, node string, roots *x509.CertPool, plan GroupPlan, onFirst func(nodeDelay)) (nodeDelay, error) {
 	if p.users[node] == "" {
 		return nodeDelay{}, badPlan
 	}
@@ -259,8 +295,11 @@ func (p *pool) measureGroupNode(ctx context.Context, node string, roots *x509.Ce
 		start := time.Now()
 		ok = p.runCheck(active, node)
 		elapsed = time.Since(start)
+		if ok && onFirst != nil && active.Err() == nil {
+			onFirst(nodeDelay{first: max(1, int(elapsed.Milliseconds()))})
+		}
 	} else {
-		elapsed, d, ok = p.checkProbeTarget(active, node, roots, true, nil, target.URL)
+		elapsed, d, ok = p.checkProbeTargetProgress(active, node, roots, true, nil, target.URL, onFirst)
 		if d.warm > 0 {
 			elapsed = time.Duration(d.warm) * time.Millisecond
 		}
@@ -278,7 +317,10 @@ func (p *pool) measureGroupNode(ctx context.Context, node string, roots *x509.Ce
 		}
 	}
 	if !ok {
-		return nodeDelay{}, errProbe
+		if errors.Is(active.Err(), context.DeadlineExceeded) {
+			d.failure = "timeout"
+		}
+		return d, errProbe
 	}
 	if d.first == 0 {
 		d.first = max(1, int(elapsed.Milliseconds()))

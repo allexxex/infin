@@ -12,13 +12,13 @@ const origin='[Proxy]\nEast = socks5,127.0.0.1,10100'
 const changed='[Proxy]\nWest = socks5,127.0.0.1,10200'
 const addURL=(text=origin,hours=1)=>({name:'来源',kind:'url',url,minutes:hours*60,text,downloaded:text,enabled:true})
 function work(){
- const called=[],responses=new Map([[url,origin]])
+ const called=[],clients=[],responses=new Map([[url,origin]])
  const ctx={URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,i:()=>'',location:{search:'?console'},
-  document:{querySelector:()=>null},responses,called,$:()=>null,open:fixtureForm}
+  document:{querySelector:()=>null},responses,called,clients,$:()=>null,open:fixtureForm,jsyaml:require('../assets/js-yaml.min.js')}
  const api=runInNewContext('(()=>{\n'+source+'\n'+[
   'model=blank();token="local";render=save=markChanged=say=()=>{};',
-  'getRemote=async link=>{called.push(link);return responses.get(link)};',
-  'openDialog=open;dohDialog=()=>({reset(){},remember(){return false},read:async url=>({text:await getRemote(url)})});',
+  'getRemote=async (link,once,client)=>{called.push(link);clients.push(client||"");return responses.get(link)};',
+  'openDialog=open;dohDialog=()=>({reset(){},remember(){return false},read:async (url,trigger,client)=>({text:await getRemote(url,false,client)})});',
   'return {get state(){return model},',
   'add(d){const r=studioSubCandidate(null,d);model=r.candidate;return r.next},',
   'edit(p,d){const r=studioSubCandidate(p,d);model=r.candidate;return r.next},',
@@ -27,15 +27,16 @@ function work(){
   'options:studioSubOptions,guard:studioSubGuard,refresh,schedule,scheduled:deskScheduled,plan:selectionPlan}',
   '})()'
  ].join('\n'),ctx)
- return {api,called,responses}
+ return {api,called,responses,clients,ctx}
 }
 function fixtureForm(title,html,send){
- const fields={source:{value:''},url:{value:''},file:{},frequency:{value:'0'},minutes:{closest:()=>({})},label:{value:''}}
+ const selected=html.match(/name="subscriptionClient">.*?<option value="([^"]*)" selected/)
+ const fields={source:{value:''},url:{value:''},subscriptionClient:{value:selected?.[1]||''},file:{},frequency:{value:'0'},minutes:{closest:()=>({})},label:{value:''}}
  const elements={},submit={}
  const dialog={open:true,classList:{add(){}},addEventListener(){}}
  const form={elements:fields,closest:()=>dialog,addEventListener(){},querySelectorAll:()=>[],
   querySelector:s=>s==='footer [type=submit]'?submit:elements[s]??={},
-  save:()=>send(new Map([['url',fields.url.value],['label',fields.label.value],['enabled',true],['frequency',fields.frequency.value]]),form,submit)}
+  save:()=>send(new Map([['url',fields.url.value],['subscriptionClient',fields.subscriptionClient.value],['label',fields.label.value],['enabled',true],['frequency',fields.frequency.value]]),form,submit)}
  return form
 }
 test('local files and empty drafts become editable subscriptions and survive vault restore',()=>{
@@ -160,4 +161,136 @@ test('strategy-owned sources are isolated and subscription commands preserve the
  await assert.rejects(api.action('sub-edit:0'),/策略文件/)
  await api.action('sub-sync')
  assert.deepEqual(called,['https://other.invalid/feed'])
+})
+const wrapped='sub://'+Buffer.from(url).toString('base64url')+'#example'
+const uuid='12345678-1111-2222-3333-444455556666'
+const nodes=Array.from({length:28},(_,index)=>'Line'+index)
+const variants={
+ infin:JSON.stringify({outbounds:[{tag:'Only',type:'vless',uuid,server:'a.example.org',server_port:443},...['selector','direct','block','dns','urltest'].map(type=>({type}))]}),
+ clash:'proxies:\n'+nodes.map((n,j)=>'  - {name: '+n+', type: vless, server: a.example.org, port: 443, uuid: '+uuid+(j===27?', network: ws, ws-opts: {path: /ws}, flow: null':'')+'}').join('\n'),
+ shadowrocket:Buffer.from(['STATUS=demo',...nodes.map(n=>'vless://'+uuid+'@a.example.org:443?type=tcp#'+n)].join('\n')).toString('base64')
+}
+test('one default Clash read accepts JSON, YAML or Base64 without comparing counts or re-fetching on save',async()=>{
+ for(const [format,text] of Object.entries(variants)){
+  const {api,clients,responses}=work()
+  responses.set(url,text)
+  const f=await api.action('sub-new:url')
+  assert.equal(f.elements.subscriptionClient.value,'clash')
+  f.elements.url.value=wrapped
+  assert.equal(await f.save(),false)
+  f.querySelector('[data-check]').onclick()
+  await f.save()
+  api.reload()
+  const p=api.state.profiles[0]
+  assert.equal(p.subscriptionClient,'clash')
+  assert.equal(p.nodes.length,format==='infin'?1:28)
+  assert.equal(p.period,0)
+  assert.deepEqual(clients,['clash'])
+ }
+})
+test('legacy subscriptions with no saved mode keep the same identity, including on scheduled updates',async()=>{
+ const {api,clients}=work()
+ const old=api.add(addURL())
+ delete old.subscriptionClient
+ api.reload()
+ const f=await api.action('sub-edit:0')
+ assert.equal(f.elements.subscriptionClient.value,'infin')
+ assert.deepEqual(clients,[])
+ const p=api.state.profiles[0]
+ await api.refresh(p)
+ p.at=0;api.reload()
+ await api.schedule()
+ assert.deepEqual(clients,['infin','infin'])
+})
+test('sub imports fetch exactly one selected representation and keep it on restore, manual and scheduled refresh',async()=>{
+ for(const [client,text] of Object.entries(variants)){
+  const {api,called,clients,responses}=work()
+  const expected=client==='infin'?1:28
+  responses.set(url,text)
+  const f=await api.action('sub-new:url')
+  f.elements.url.value=wrapped
+  f.elements.subscriptionClient.value=client
+  f.elements.frequency.value='30'
+  assert.equal(await f.save(),false)
+  const feedback=f.querySelector('[data-feedback]').textContent
+  assert.match(feedback,new RegExp(expected+' 个节点'))
+  if(client!=='clash')assert.match(feedback,/忽略 (1|5) 项/)
+  assert.equal(api.state.profiles.length,0)
+  await f.save()
+  api.reload()
+  const p=api.state.profiles[0]
+  assert.equal(p.url,url)
+  assert.equal(p.subscriptionClient||'',client)
+  assert.equal(p.nodes.length,expected)
+  assert.equal((await api.action('sub-edit:0')).elements.subscriptionClient.value,client)
+  await api.refresh(p)
+  p.at=0
+  api.reload()
+  await api.schedule()
+  assert.deepEqual(called,[url,url,url])
+  assert.deepEqual(clients,[client,client,client])
+  assert.equal(api.state.profiles[0].error,undefined)
+  assert.equal(api.state.profiles[0].nodes.length,expected)
+ }
+})
+test('changing the request mode invalidates a preview even at the same URL',async()=>{
+ const {api,clients,responses}=work()
+ const f=await api.action('sub-new:url')
+ f.elements.url.value=url
+ f.elements.subscriptionClient.value='infin'
+ assert.equal(await f.save(),false)
+ f.elements.subscriptionClient.value='clash'
+ responses.set(url,variants.clash)
+ assert.equal(await f.save(),false)
+ assert.equal(api.state.profiles.length,0)
+ await f.save()
+ assert.deepEqual(clients,['infin','clash'])
+ const p=api.state.profiles[0]
+ assert.equal(p.nodes.length,28)
+ assert.throws(()=>api.edit(p,{...addURL(),subscriptionClient:'other'}))
+ assert.throws(()=>api.edit(p,{...addURL(),subscriptionClient:'shadowrocket',downloaded:undefined}),/先读取/)
+ p.subscriptionClient='toString'
+ assert.throws(()=>api.reload())
+})
+test('sub from a local file or pasted text requires a deliberate URL read, and a downloaded sub is never followed',async()=>{
+ for(const mode of ['file','blank']){
+  const {api,called,responses}=work()
+  const f=await api.action('sub-new:'+mode)
+  if(mode==='file'){
+   f.elements.file.files=[{name:'sample.txt',size:wrapped.length,type:'text/plain',text:async()=>wrapped}]
+   await f.elements.file.onchange()
+  }else{
+   f.elements.source.value=wrapped
+   await f.save()
+  }
+  assert.equal(called.length,0)
+  assert.equal(f.elements.url.value,url)
+  responses.set(url,'sub://'+Buffer.from('https://other.invalid/feed').toString('base64url'))
+  await assert.rejects(f.save())
+  await assert.rejects(f.save())
+  assert.deepEqual(called,[url])
+  assert.equal(api.state.profiles.length,0)
+ }
+})
+test('a sudden drop keeps previous nodes across refresh and reopening, until a preview is accepted',async()=>{
+ const {api,responses,ctx}=work()
+ api.add({...addURL(variants.clash),subscriptionClient:'clash'})
+ responses.set(url,variants.infin)
+ for(const automatic of [false,true]){
+  await api.refresh(api.state.profiles[0],automatic)
+  api.reload()
+  assert.equal(api.state.profiles[0].nodes.length,28)
+  assert.match(api.page(),/28 个.*1 个/)
+  assert.doesNotMatch(api.page(),/never-show|secret/)
+ }
+ const f=await api.action('sub-edit:0')
+ f.elements.subscriptionClient.value='infin'
+ assert.equal(await f.save(),false)
+ ctx.window={confirm:()=>false}
+ assert.equal(await f.save(),false)
+ assert.equal(api.state.profiles[0].nodes.length,28)
+ ctx.window.confirm=()=>true
+ await f.save()
+ assert.equal(api.state.profiles[0].nodes.length,1)
+ assert.equal(api.state.profiles[0].error,undefined)
 })

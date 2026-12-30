@@ -683,6 +683,14 @@ body.dark[data-device=tv] #app{background:#10141b}
 .ipol .ip-key{min-width:0;font-weight:500;overflow-wrap:anywhere}
 .ipol .ip-help{font-weight:400;line-height:1.65;font-size:12px;color:var(--muted)}
 .ipol .ip-key .ip-help{margin-top:3px}
+.ipol .ip-dns-summary{background:var(--soft);border-radius:10px;padding:12px 14px;margin-bottom:6px}
+.ipol .ip-dns-path{display:grid;grid-template-columns:3em 1fr;gap:8px;font-size:13px;line-height:1.65;padding:4px 0}
+.ipol .ip-dns-path b{font-weight:600;color:var(--blue)}
+.ipol .ip-dns-summary .ip-help{margin:8px 0 0}
+.ipol .ip-dns-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.ipol .ip-dns-tools button{background:var(--soft);border:1px solid var(--line);border-radius:8px}
+.ipol .ip-dns-tools button:hover{border-color:currentColor}
+.ipol .ip-switch:disabled{opacity:.65;cursor:default}
 .ipol .ip-regex:not([hidden]){padding:0 14px 12px;margin:0 0 10px;border-radius:12px;background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .ipol .ip-regex>.ip-help{overflow-wrap:anywhere;margin:0 0 5px}
 .ipol .ip-regex .ip-input{font-family:Consolas,"Microsoft YaHei UI",monospace}
@@ -840,6 +848,9 @@ body.dark[data-device=tv] #app{background:#10141b}
 .w-split small,.node-pick small{margin-top:4px;color:var(--muted)}
 .w-split .w-bad,.w-error{color:#db414b}
 .w-split.node-row{padding:10px}
+.probe-reading{display:inline-flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.probe-reading>strong{font-size:17px;font-weight:650;line-height:1.2;color:inherit}
+.probe-reading>small{font-size:12px;font-weight:400;line-height:1.25;color:var(--sub)}
 .w-split.node-row.chosen{background:var(--soft);border-radius:6px}
 .node-pick{flex:1;min-width:160px;justify-content:start;text-align:left;gap:11px}
 .node-pick span{min-width:0;overflow-wrap:anywhere}
@@ -1061,6 +1072,10 @@ body.dark[data-device=tv] #app{background:#10141b}
 .w-proof.match{border-color:var(--teal)}
 .w-proof.different{border-color:#d97706}
 #w-conns .w-split{flex-wrap:wrap}#w-conns .w-grow{flex-basis:200px;overflow-wrap:anywhere}
+.w-flow-target{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}
+.w-flow-target b{min-width:0}
+.w-flow-dns{max-width:100%;font-size:12px;font-weight:500;line-height:1.5;padding:1px 7px;border-radius:5px;color:var(--blue);background:var(--soft)}
+.w-flow-dns.quiet{color:var(--muted);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .w-meter-block{margin-top:14px}
 .w-meter-ranges,.w-meter-key,.w-meter-axis{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .w-meter-ranges .work-btn{padding:5px 10px;flex:1;white-space:nowrap}
@@ -1737,7 +1752,8 @@ body.studio{--studio-subs-tone-0:#99520e}body.studio.dark{--studio-subs-tone-0:#
 .studio .ss-dialog .ss-codebar{gap:7px;margin:8px 0;font-size:14px;font-weight:550}
 .studio .ss-dialog .ss-codebar button{margin-left:auto}
 .studio .ss-dialog #ss-code{font:13px/1.7 Consolas,monospace;min-height:100px;height:clamp(138px,28dvh,320px);tab-size:2;cursor:text}
-.studio .ss-dialog .ss-feedback{font-size:13px;color:var(--green);padding:5px 0;overflow-wrap:anywhere}
+.studio .ss-dialog .ss-feedback{font-size:13px;color:var(--green);padding:5px 0;overflow-wrap:anywhere;scroll-margin-block:72px}
+.studio .ss-dialog .ss-pair>small{align-self:center}
 .studio .ss-dialog .ss-feedback:empty{display:none}
 .studio .ss-dialog .ss-foot{justify-content:space-between;flex-wrap:wrap;gap:5px;padding:9px 0}
 .studio .ss-dialog .ss-foot .w-check{margin:0;white-space:nowrap;font-size:13px}
@@ -1764,7 +1780,7 @@ body.studio{--studio-subs-tone-0:#99520e}body.studio.dark{--studio-subs-tone-0:#
  .studio .ss-dialog form{padding:0 14px}
 }
 
-body.studio{--studio-groups-tone-0:#a7610a;--studio-groups-tone-1:#bd4c3e;--studio-groups-tone-2:#fff0e4;--studio-groups-tone-3:#f9f3ee;--studio-groups-tone-4:#d28726}body.studio.dark{--studio-groups-tone-0:#ffbc7c;--studio-groups-tone-1:#fc9f87;--studio-groups-tone-2:#35303a;--studio-groups-tone-3:#302e38;--studio-groups-tone-4:#ffc36f}
+body.studio{--studio-groups-tone-0:#a7610a;--studio-groups-tone-1:#bd4c3e;--studio-groups-tone-2:#fff0e4;--studio-groups-tone-3:#f9f3ee;--studio-groups-tone-4:#d28726;--studio-groups-tone-5:#bb452b}body.studio.dark{--studio-groups-tone-0:#ffbc7c;--studio-groups-tone-1:#fc9f87;--studio-groups-tone-2:#35303a;--studio-groups-tone-3:#302e38;--studio-groups-tone-4:#ffc36f;--studio-groups-tone-5:#ffab89}
 .studio .sg-page{container-type:inline-size;min-width:0;color:var(--text);font-size:14px}
 .studio .sg-page :is(.sg-nav,.sg-tabs,.sg-tools,.sg-test,.sg-search,.sg-view){display:flex;align-items:center;gap:9px}
 .studio .sg-page .sg-nav{padding:15px 0;border-bottom:1px solid var(--line);gap:12px;flex-wrap:wrap}
@@ -1834,6 +1850,9 @@ body.studio{--studio-groups-tone-0:#a7610a;--studio-groups-tone-1:#bd4c3e;--stud
 .studio .sg-page .sg-status{font-size:12px;color:var(--green);white-space:nowrap}
 .studio .sg-page :is(.sg-latency,.sg-wave,.sg-extra,.sg-star){font-size:13px;min-height:36px;border-radius:9px;color:var(--sub);gap:6px}
 .studio .sg-page :is(.sg-latency,.sg-wave){color:var(--sg-tone)}
+.studio .sg-page .sg-latency{padding-inline:0}
+.studio .sg-page .sg-latency.sg-waiting{padding-inline:0;font-size:12px;white-space:nowrap}
+.studio .sg-page .sg-latency.sg-waiting svg{display:none}
 .studio .sg-page :is(.sg-latency,.sg-wave,.sg-extra,.sg-star):hover{background:color-mix(in srgb,currentColor 9%,transparent)}
 .studio .sg-page .sg-star[aria-pressed=true]{color:var(--studio-groups-tone-4)}
 .studio .sg-page .sg-star[aria-pressed=true] svg{fill:currentColor}
@@ -1855,6 +1874,37 @@ body.studio{--studio-groups-tone-0:#a7610a;--studio-groups-tone-1:#bd4c3e;--stud
 .studio .sg-page .sg-record svg{color:var(--sub)}
 .studio .sg-page .sg-pager{justify-content:center}
 .studio .sg-page #w-probe-status:empty{display:none}
+.sg-history{font-size:13px;font-variant-numeric:tabular-nums;container-type:inline-size}
+.sg-history .sg-filters{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.65fr)}
+.sg-history .w-field{margin:3px 0 12px;gap:4px}
+.sg-history .w-field select{font-size:13px;padding-inline:7px;text-overflow:ellipsis}
+.sg-history .sg-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;background:var(--soft);border-radius:12px;padding:12px}
+.sg-history .sg-metrics strong{display:block;font-size:clamp(15px,3.9cqw,20px);font-weight:600;color:var(--ink);line-height:1.4;margin-top:3px}
+.sg-history .sg-counts,.sg-history h3,.sg-history .sg-samples>div:not(.probe-entry){display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px 10px}
+.sg-history .sg-counts{font-size:12px;color:var(--muted);margin:6px 0}
+.sg-history h3{margin:15px 0 7px;font-size:14px;font-weight:600}
+.sg-history h3 small{font-weight:400}
+.sg-history .sg-timeline{height:74px;display:flex;justify-content:space-evenly;align-items:end;gap:2px;border-block:1px solid var(--line);background:linear-gradient(transparent calc(50% - .5px),var(--line) 50%,transparent calc(50% + .5px))}
+.sg-history .sg-timeline span,.sg-history .sg-distribution span{display:flex;align-items:end;justify-content:center;height:100%;flex:1}
+.sg-history .sg-timeline i,.sg-history .sg-distribution i{display:block;width:min(100%,14px);background:var(--blue);border-radius:4px 4px 0 0}
+.sg-history .sg-timeline b{color:var(--studio-groups-tone-5);font-size:18px;line-height:1}
+.sg-history .sg-distribution{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));text-align:center;gap:3px}
+.sg-history .sg-distribution b{font-weight:550}
+.sg-history .sg-distribution span{height:48px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.sg-history .sg-distribution i{width:min(75%,46px);background:var(--teal)}
+.sg-history .sg-samples{margin:15px 0 0;padding-top:9px;border-top:1px solid var(--line)}
+.sg-history .sg-samples summary{cursor:pointer;color:var(--blue);padding:3px 0}
+.sg-history .sg-samples>div{border-bottom:1px solid var(--line);padding:8px 0}
+.sg-history .sg-samples small{width:100%}
+@container(max-width:440px){
+ .sg-history .sg-filters{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:0}
+ .sg-history .w-field:nth-child(3){grid-column:1/-1}
+ .sg-history .sg-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sg-history .sg-distribution small{font-size:11px}
+}
+@container(max-width:265px){
+ .sg-history .sg-distribution{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 @container(max-width:850px){
  .studio .sg-page .sg-nav{gap:6px}
  .studio .sg-page .sg-tabs{padding-left:5px;gap:3px}
@@ -1881,7 +1931,9 @@ body.studio{--studio-groups-tone-0:#a7610a;--studio-groups-tone-1:#bd4c3e;--stud
 @container(max-width:395px){
  .studio .sg-page .sg-nav .work-btn{padding:0 4px}
  .studio .sg-page .sg-tabs button{font-size:12px;flex-basis:35%}
- .studio .sg-page .sg-line{grid-template-columns:minmax(0,1fr) 64px 26px 26px}
+ .studio .sg-page .sg-line{grid-template-columns:minmax(0,1fr) 76px 26px 26px}
+ .studio .sg-page .probe-reading>strong{font-size:15px}
+ .studio .sg-page .probe-reading>small{font-size:10.5px}
  .studio .sg-page .sg-latency svg,.studio .sg-page .sg-test button>svg:first-child:not(:only-child){display:none}
  .studio .sg-page .sg-test button,.studio .sg-page .sg-chip{padding:0 4px;font-size:12px}
  .studio .sg-page .sg-facts strong{font-size:15px}
@@ -1889,6 +1941,121 @@ body.studio{--studio-groups-tone-0:#a7610a;--studio-groups-tone-1:#bd4c3e;--stud
 @media(prefers-reduced-motion:no-preference){
  .studio .sg-page #sg-controls,.studio .sg-page #sg-list{animation:sg-enter .25s cubic-bezier(.2,.7,.25,1)}
  @keyframes sg-enter{from{opacity:.25;transform:translateY(5px)}}
+}
+
+body[data-server]{--sv-sky:radial-gradient(ellipse at 77% 75%,#2b4284 0%,transparent 57%),linear-gradient(111deg,#121d36,#192855);--sv-mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+body[data-server] .sv-login{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:30px 18px;background:radial-gradient(ellipse at 50% 50%,var(--soft),var(--bg) 76%)}
+body[data-server] .sv-panel{width:min(870px,100%);display:grid;grid-template-columns:.95fr 1.05fr;background:var(--p);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 22px 55px #182c5f13,0 3px 10px #182c5f06}
+body[data-server] .sv-cover,body[data-server] .sv-banner{position:relative;isolation:isolate;overflow:hidden;color:white;background:var(--sv-sky)}
+body[data-server] .sv-cover{display:flex;flex-direction:column;justify-content:space-between;padding:32px 35px;gap:28px}
+body[data-server] .sv-cover:before,body[data-server] .sv-banner:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle,#90b3ff35 .9px,transparent 1px) center/19px 19px;mask-image:linear-gradient(to top,black,transparent)}
+body[data-server] .sv-cover .brand svg,body[data-server] .w-brand svg{filter:brightness(1.42)}
+body[data-server] .sv-cover .sv-diagram{width:118%;margin-left:-9%;height:auto}
+body[data-server] .sv-host{display:flex;align-items:center;gap:9px;font-size:13px;color:#d2dffa}
+body[data-server] .sv-host span{margin-left:auto;font:13px var(--sv-mono)}
+body[data-server] .sv-auth{min-width:0;padding:60px 48px}
+body[data-server] .sv-auth h1{font-size:26px;font-weight:650;letter-spacing:-.035em;margin-bottom:13px}
+body[data-server] .sv-auth p{font-size:14px;line-height:1.8;color:var(--text)}
+body[data-server] .sv-auth code{display:flex;gap:9px;align-items:center;padding:12px 14px;background:var(--bg);border-radius:7px;color:var(--text);font:14px/1.55 var(--sv-mono);user-select:all;margin-top:12px;overflow-wrap:anywhere}
+body[data-server] .sv-auth code svg{color:var(--blue)}
+body[data-server] .sv-auth label{display:block;font-weight:550;margin:26px 0 8px}
+body[data-server] .sv-auth input{display:block;padding:10px 14px;width:100%;height:46px;border:1px solid var(--line);border-radius:8px;box-shadow:0 1px 3px #161e330d;font-size:16px}
+body[data-server] .sv-auth input::placeholder{font-size:14px;color:var(--muted)}
+body[data-server] .sv-auth input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--soft)}
+body[data-server] .sv-auth input[aria-invalid]{border-color:#ea5265}
+body[data-server] .sv-auth #sv-error:not(:empty){margin-top:9px;color:#ce3044;font-size:13px}
+body[data-server].dark .sv-auth #sv-error:not(:empty){color:#ff939e}
+body[data-server] .sv-auth button{width:100%;border-radius:8px;min-height:45px;background:#315ef1;color:white;margin-top:18px;gap:10px;font-weight:600;font-size:15px}
+body[data-server] .sv-auth button:hover{background:#214cd9}
+body[data-server] .sv-auth details{margin-top:24px}
+body[data-server] .sv-auth summary{font-size:13px;cursor:pointer;color:var(--text)}
+body[data-server] .sv-auth summary:hover{color:var(--blue)}
+body[data-server] .sv-auth details p{font-size:13px;margin:9px 0}
+body[data-server] .sv-auth details code{font-size:13px}
+body[data-server] .w-root{--radius:12px}
+body[data-server] .w-root .w-side{background:#131e36}
+body[data-server] .w-side .w-nav{border-radius:8px}
+body[data-server] .w-side .w-nav.current{background:#2f58df}
+body[data-server] .w-root .w-brand{gap:7px}
+body[data-server] .w-side .w-brand:after{content:"Server";margin:7px 0 0 1px;font:500 12px Manrope,sans-serif;letter-spacing:.005em;color:#bacbf6}
+body[data-server] .w-root .w-head{border-color:var(--line)}
+body[data-server] #server-warning[hidden]{display:none}
+body[data-server] #server-warning{flex-wrap:wrap}
+body[data-server] .w-head #server-save{display:block;overflow-wrap:anywhere;line-height:1.4;text-align:right}
+body[data-server] .w-head .work-btn{border:0}
+body[data-server] .sv-banner{border-radius:14px;padding:25px 28px}
+body[data-server] .sv-banner:before{mask-image:linear-gradient(to left,black,transparent 65%)}
+body[data-server] .sv-banner .sv-diagram{position:absolute;right:4%;top:50%;transform:translateY(-50%);width:min(37%,350px);pointer-events:none;z-index:-1}
+body[data-server] .sv-status{width:60%;line-height:1.6;font-size:14px;color:#cfddff;overflow-wrap:anywhere}
+body[data-server] .sv-status p{display:flex;align-items:center;gap:9px;font-size:13px}
+body[data-server] .sv-status h2{display:flex;align-items:center;gap:14px;color:white;font-size:26px;line-height:1.4;letter-spacing:-.025em;margin:13px 0 5px}
+body[data-server] .sv-status h2 span{width:10px;height:10px;border-radius:50%;background:currentColor;color:#a8badc;outline:5px solid #a8badc28;margin-left:5px}
+body[data-server] .sv-status h2 .live{color:#50ebc5;outline-color:#50ebc528}
+body[data-server] .sv-status h2 .warning{color:#fdb973;outline-color:#fdb97328}
+body[data-server] .sv-status .w-actions{justify-content:flex-start;gap:10px;margin-top:19px}
+body[data-server] .sv-status .work-btn{color:#e8efff;border-color:#ffffff42;background:#ffffff0a;border-radius:8px;padding:8px 15px;min-height:38px;font-size:14px}
+body[data-server] .sv-status .work-btn:hover{color:white;background:#ffffff20}
+body[data-server] .sv-status .work-btn.primary{color:#162341;background:white;border-color:white;font-weight:600}
+body[data-server] .sv-status .work-btn.primary:hover{background:#e4eeff;border-color:#e4eeff}
+body[data-server] .sv-overview .w-dashboard{grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr)}
+body[data-server] .sv-overview .w-pref{min-height:50px;padding:7px 0}
+body[data-server] .sv-overview .w-pref:last-child{padding-bottom:0}
+body[data-server] .sv-overview .w-pref .work-btn{min-width:0}
+body[data-server] .sv-overview .w-pref .work-btn span{min-width:0}
+body[data-server] .sv-overview .w-counters{padding:8px 0 4px;gap:0}
+body[data-server] .sv-overview .w-counters>*{min-width:0;overflow-wrap:anywhere}
+body[data-server] .sv-overview .w-counters>*+*{border-left:1px solid var(--line);padding-left:4%}
+body[data-server] .sv-overview .w-counters small{font-size:13px;display:flex;gap:4px;align-items:center}
+body[data-server] .sv-overview .w-counters b{font:700 clamp(19px,1.7vw,26px)/1.3 Manrope,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+body[data-server] .sv-overview #w-live .w-counters b{font-size:clamp(15px,1.45vw,23px)}
+body[data-server] .sv-overview .w-idle{padding:38px 0}
+body[data-server] .sv-tip{display:flex;gap:10px;padding:2px 6px;font-size:13px;color:var(--text);line-height:1.8}
+body[data-server] .sv-tip svg{margin-top:4px;color:var(--blue)}
+@media(min-width:1081px){
+ body[data-server] .w-root{--side:207px}
+ body[data-server] .w-root article{padding:24px 28px 42px}
+ body[data-server] .w-head{padding:0 28px;height:64px}
+ body[data-server] .sv-overview .w-block{padding:20px 23px}
+ body[data-server] .sv-overview .w-stack,body[data-server] .sv-overview,body[data-server] .sv-overview .w-dashboard{gap:20px}
+}
+@media(max-width:900px){
+ body[data-server] .sv-auth{padding:42px 32px}
+ body[data-server] .sv-cover{padding:30px 25px}
+}
+@media(max-width:720px){
+ body[data-server] .sv-login{padding:20px 14px}
+ body[data-server] .sv-panel{width:min(100%,450px);grid-template-columns:minmax(0,1fr);border-radius:16px}
+ body[data-server] .sv-cover{padding:22px 25px;gap:15px}
+ body[data-server] .sv-host{font-size:12px;display:grid;grid-template-columns:auto 1fr;gap:4px 8px}
+ body[data-server] .sv-host span{grid-column:1/3;margin:0}
+ body[data-server] .sv-cover .sv-diagram{position:absolute;right:-4%;width:48%;top:50%;transform:translateY(-50%);z-index:-1}
+ body[data-server] .sv-auth{padding:26px 24px}
+ body[data-server] .sv-auth h1{font-size:22px;margin-bottom:8px}
+ body[data-server] .sv-auth label{margin-top:20px}
+ body[data-server] .sv-overview .w-dashboard{grid-template-columns:minmax(0,1fr)}
+ body[data-server] .sv-banner{padding:21px}
+ body[data-server] .sv-banner .sv-diagram{right:0}
+ body[data-server] .sv-status{width:66%;font-size:13px}
+ body[data-server] .sv-status h2{font-size:23px}
+ body[data-server] .sv-status .work-btn{padding:7px 12px}
+ body[data-server] .sv-overview .w-title .work-btn{padding-inline:8px}
+}
+@media(max-width:530px){
+ body[data-server] .sv-status{width:100%}
+ body[data-server] .sv-banner .sv-diagram{width:128px;top:9px;right:-4px;transform:none}
+ body[data-server] .sv-status h2{margin:8px 0 13px}
+ body[data-server] .sv-status p{font-size:12px;max-width:calc(100% - 88px);gap:6px}
+ body[data-server] .sv-status .w-actions{margin-top:14px}
+ body[data-server] .w-head #server-save{font-size:11px;margin-right:1px;max-width:36vw}
+ body[data-server] .sv-overview .w-counters small{font-size:12px;gap:1px}
+}
+@media(max-width:370px){
+ body[data-server] .sv-banner .sv-diagram{display:none}
+ body[data-server] .sv-status p{max-width:none}
+ body[data-server] .sv-overview .w-counters small svg{display:none}
+ body[data-server] .sv-status .work-btn{padding-inline:8px}
+ body[data-server] .sv-overview .w-title{gap:5px}
+ body[data-server] .sv-cover,body[data-server] .sv-auth{padding:20px 18px}
 }
 </style></head>
 <body data-start="tablet"><template id="studio-fuji">
@@ -15116,7 +15283,7 @@ const InfinPolicy = (() => {
   const defaults = () => ({
     port:2080, tun:false, tunIPv6:false, tunDNS:false, tunDomains:true, strictRoute:false, mtu:1500, sniff:false,
     final:'PROXY', ruleSets:[], rules:[{type:'ip_is_private',value:'',target:'DIRECT',enabled:true}],
-    dnsType:'local', dnsAddress:'', dnsSystemSuffixes:'', strategy:'', cache:true, resolveIPs:false
+    smartDNS:false, dnsType:'local', dnsAddress:'', dnsSystemSuffixes:'', strategy:'', cache:true, resolveIPs:false
   })
   function requireValue(ok,message){ if(!ok)throw new Error(message) }
   const owns=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key)
@@ -15536,6 +15703,7 @@ const InfinPolicy = (() => {
     return {rules,real}
   }
   function dnsPlan(s) {
+    requireValue(s.smartDNS===undefined||typeof s.smartDNS==='boolean','智能 DNS 开关无效')
     const dns={servers:[{type:'local',tag:'system'}],final:'system'},rules=[]
     requireValue(strategies.some(([id])=>id===s.strategy),'DNS 地址偏好无效')
     if(s.strategy)dns.strategy=s.strategy
@@ -15581,6 +15749,85 @@ const InfinPolicy = (() => {
     if(rules.length)dns.rules=rules
     return dns
   }
+  // A DNS question does not carry the future connection's port, process
+  // or destination IP. Preserve precedence by postponing such decisions:
+  // issue a lease, then let the ordinary route table decide at connect time.
+  function smartDNSPlan(s,route,outbounds,original){
+    const servers=[{type:'local',tag:'system'},
+      {type:'https',tag:'smart-cn',server:'223.5.5.5',path:'/dns-query'},
+      {type:'fakeip',tag:'virtual',inet4_range:'198.18.0.0/15',inet6_range:'2001:2::/48'}]
+    const rules=(original.rules||[]).filter(r=>r.action==='reject')
+    const dns={servers,rules,final:'smart-cn',reverse_mapping:true}
+    if(s.strategy)dns.strategy=s.strategy
+    if(s.cache===false)dns.disable_cache=true
+    // Pinned hosts and deliberate system exceptions remain local. Imported
+    // providers and manual DNS policies stay stored for the manual mode.
+    const hosts=original.servers.find(item=>item.tag==='static')
+    if(hosts){
+      servers.push(hosts)
+      rules.push({domain:Object.keys(hosts.predefined),query_type:['A','AAAA'],action:'route',server:'static'})
+    }
+    const local=String(s.dnsSystemSuffixes||'').split(/[\s,，]+/).filter(Boolean).map(v=>domain(v,true))
+    rules.push({domain_suffix:[...new Set(['localhost','local','lan','home.arpa','internal','in-addr.arpa','ip6.arpa',...local])],
+      domain_regex:['^[^.]+$'],action:'route',server:'system'})
+    const byTag=new Map(outbounds.map(o=>[o.tag,o]))
+    const paths=new Map([['DIRECT','direct'],['REJECT','reject']])
+    function path(tag){
+      if(paths.has(tag))return paths.get(tag)
+      const ob=byTag.get(tag)
+      paths.set(tag,'defer')
+      if(ob?.type==='direct'||ob?.type==='block'){
+        const kind=ob.type==='direct'?'direct':'reject'
+        paths.set(tag,kind)
+        return kind
+      }
+      const members=ob?.outbounds
+      const kinds=new Set(members?.length?members.map(path):['proxy'])
+      const kind=kinds.size===1?[...kinds][0]:'defer'
+      paths.set(tag,kind)
+      return kind
+    }
+    // A group with a live DIRECT choice must never become the DNS tunnel.
+    // Static IPs avoid resolving either DoH server via itself.
+    const detour=[route.final,'PROXY',...outbounds.map(o=>o.tag)].find(tag=>byTag.has(tag)&&path(tag)==='proxy')
+    if(detour)servers.push({type:'https',tag:'smart-remote',server:'1.1.1.1',path:'/dns-query',detour})
+    const remote=detour?'smart-remote':null
+    const decision=(match,kind)=>{
+      const any=!match
+      const scope=match||{domain_regex:['.+']}
+      if(kind==='reject'){rules.push({...scope,action:'reject'});return}
+      if(kind==='direct'||(!remote&&kind==='defer'&&route.final==='DIRECT'&&outbounds.every(o=>path(o.tag)!=='proxy'))){
+        if(any)dns.final='smart-cn'
+        else rules.push({...scope,action:'route',server:'smart-cn'})
+        return
+      }
+      const typed=query_type=>any?{query_type}:{type:'logical',mode:'and',rules:[match,{query_type}]}
+      rules.push({...typed(['A','AAAA']),action:'route',server:'virtual'})
+      // Suppress alternate addresses in HTTPS/SVCB answers. Internal real
+      // lookups skip FakeIP and continue at the same priority, via the node.
+      rules.push({...typed(['HTTPS','SVCB']),action:'predefined',rcode:'NOERROR'})
+      if(!remote)rules.push({...scope,action:'reject'})
+      else if(any)dns.final=remote
+      else rules.push({...scope,action:'route',server:remote})
+    }
+    let resolving=false,done=false
+    for(const row of route.rules){
+      if(row.action==='resolve'){resolving=true;continue}
+      if(!['route','reject'].includes(row.action))continue
+      const {action,outbound,infin_notice,method,no_drop,...cond}=row
+      const name=dnsNameCondition(cond)
+      if(name){decision(name,action==='reject'?'reject':path(outbound));continue}
+      // An un-resolved IP predicate cannot match a restored domain.
+      if(!resolving&&!cond.invert&&(cond.ip_cidr||cond.ip_is_private||cond.infin_geoip||cond.infin_asn))continue
+      // Retain the necessary domain terms of an AND as a guard, never
+      // promote a partial condition to permission for direct resolution.
+      const names=cond.type==='logical'&&cond.mode==='and'&&!cond.invert?cond.rules.map(dnsNameCondition).filter(Boolean):[]
+      if(names.length){decision(names.length===1?names[0]:{type:'logical',mode:'and',rules:names},'defer');continue}
+      decision(null,'defer');done=true;break
+    }
+    if(!done)decision(null,path(route.final))
+    return dns
+  }
   function inboundPlan(s){
     const mixed={tag:'mixed-in',type:'mixed',listen:'127.0.0.1',listen_port:num(s.port,1,65535,'本机端口')}
     const ins=[mixed]
@@ -15603,6 +15850,7 @@ const InfinPolicy = (() => {
     requireValue(config&&Array.isArray(config.outbounds),'请先生成有效出站')
     requireValue([0,1,2].includes(mode),'出站模式无效')
     const s={...defaults(),...settings}
+    if(s.smartDNS===true){s.tunDNS=true;s.tunDomains=true}
     const tags=new Set(config.outbounds.map(x=>x?.tag))
     const inbounds=inboundPlan(s),dns=dnsPlan(s)
     const bindPorts=condition=>{
@@ -15618,7 +15866,7 @@ const InfinPolicy = (() => {
       route.auto_detect_interface=true
       if(s.tunDNS===true&&s.tunDomains&&mode===0)dns.reverse_mapping=true
     }
-    if(s.fakeIP===true)rules.push({port:[53],action:'hijack-dns'})
+    if(s.fakeIP===true||s.smartDNS===true)rules.push({port:[53],action:'hijack-dns'})
     const sniffTunWeb=()=>{
       const tun=inbounds.find(x=>x.type==='tun')
       if(tun&&s.tunDomains)rules.push({inbound:[tun.tag],action:'sniff',sniffer:['tls','http','quic'],timeout:'300ms'})
@@ -15677,6 +15925,14 @@ const InfinPolicy = (() => {
       if(!named.length)outbounds=[...outbounds,{type:'block',tag:'REJECT'}]
     }
     if(route.final!=='REJECT')requireValue(route.final&&tags.has(route.final),'默认出口已失效，请重新选择')
+    if(s.smartDNS===true){
+      route.infin_smart_dns=true
+      // Proxy hostnames bootstrap independently. A lookup through the very
+      // proxy being established would cause a circular dependency.
+      route.default_domain_resolver='smart-cn'
+      delete route.infin_dns_rules
+      return {...config,outbounds,inbounds,dns:smartDNSPlan(s,route,outbounds,dns),route}
+    }
     return {...config,outbounds,inbounds,dns,route}
   }
   function describeRule(item,withType=true){
@@ -15693,7 +15949,7 @@ const InfinPolicy = (() => {
   return {defaults,apply,view,match,profileDNS,dnsPlan,compileSet,canPreMatch,routeOrder,flatConditions,publicURL,ruleIdentity,describeRule}
 
   // All dynamic strings, including labels supplied by subscriptions, are text nodes.
-  function view(settings,tab,names,onSave,liveSwitches=false,regexContext){
+  function view(settings,tab,names,onSave,liveSwitches=false,regexContext,serverMode=false){
     const current={...defaults(),...settings}
     const options=[...defaultTargets]
     for(const name of new Set(names||[])){
@@ -15765,8 +16021,9 @@ const InfinPolicy = (() => {
       const port=input(current.port,'2080',true),mtu=input(current.mtu,'1500',true)
       const [tunRow,tun]=check('启用 TUN','tun','启动时创建虚拟网卡并接管系统路由，通常需要管理员权限。')
       const [ipv6Row,ipv6]=check('接管 IPv6','tunIPv6','增加 IPv6 虚拟地址和路由。')
-      const [dnsRow,dns]=check('接管系统 DNS','tunDNS','使用内核 DNS，启用系统 DNS 设置与 53 端口接管。')
+      const [dnsRow,dns]=check('接管系统 DNS','tunDNS',current.smartDNS?'由智能 DNS 分流启用。关闭智能分流后恢复手动选择。':'使用内核 DNS，启用系统 DNS 设置与 53 端口接管。')
       const [domainsRow,domains]=check('TUN 域名分流','tunDomains','识别网页域名并匹配规则。走代理时，增强内核将 80 和 443 端口识别到的网站域名交给节点解析。直连保留原地址。')
+      if(current.smartDNS)for(const field of [dns,domains]){field.checked=true;field.disabled=true}
       const [strictRow,strict]=check('严格路由','strictRoute',(liveSwitches?'启用后仍需以管理员身份运行 infin。':'')+'可能影响局域网访问与其他 VPN。')
       if(liveSwitches)strict.id='st-strict-route'
       const [sniffRow,sniff]=check('识别连接域名','sniff','根据协议中的主机名匹配域名规则，部分加密流量无法识别。')
@@ -15778,18 +16035,21 @@ const InfinPolicy = (() => {
       const lab=button('HTTP 调试',()=>{});lab.dataset.act='lab'
       const mesh=button('跨网互联',()=>{});mesh.dataset.act='mesh'
       const tls=button('HTTPS 调试',()=>{});tls.dataset.act='https-debug'
-      root.append(panel(head('本机代理',gateway,mesh),field('混合端口',port,'HTTP 和 SOCKS 共用，仅监听 127.0.0.1。'),sniffRow),
+      root.append(panel(serverMode?head('服务器代理'):head('本机代理',gateway,mesh),field('混合端口',port,'HTTP 和 SOCKS 共用，仅监听 127.0.0.1。'),sniffRow),
+        ...(serverMode?[help('服务只为 Linux 主机上的应用提供代理。不会改动系统路由、SSH 或浏览器所在设备的网络设置。')]:[
         panel(head('调试工具',lab,tls),help('仅在授权测试时开启。HTTPS 调试需单独配置测试客户端，结束时销毁临时证书私钥。')),
-        panel(head('虚拟网卡'),liveSwitches?help('从概览或托盘开启 TUN 模式，通过虚拟网卡接管系统路由。'):tunRow,section),
+        panel(head('虚拟网卡'),liveSwitches?help('从概览或托盘开启 TUN 模式，通过虚拟网卡接管系统路由。'):tunRow,section)]),
         warn,el('div','ip-actions',help('此处只保存配置。下一次启动内核时应用。'),saveButton(()=>{
           const next={...current,port:num(port.value.trim(),1,65535,'本机端口'),tun:tun.checked,mtu:tun.checked||liveSwitches?num(mtu.value,1280,9000,'MTU'):current.mtu,
-            sniff:sniff.checked,strictRoute:strict.checked,tunDNS:dns.checked,tunDomains:domains.checked,tunIPv6:ipv6.checked}
+            sniff:sniff.checked,strictRoute:strict.checked,tunDNS:current.smartDNS?current.tunDNS:dns.checked,tunDomains:current.smartDNS?current.tunDomains:domains.checked,tunIPv6:ipv6.checked}
           inboundPlan(next)
           return next
         })))
       return root
     }
     if(tab==='dns'){
+      const [smartRow,smart]=check('智能 DNS 分流','smartDNS','跟随当前模式和路由规则。使用 TUN 时自动接管系统 DNS 和经过内核的 53 端口查询。')
+      smart.setAttribute('aria-label','智能 DNS 分流')
       const type=pick(dnsTypes,current.dnsType)
       const addr=input(current.dnsAddress)
       const local=el('textarea','ip-input')
@@ -15848,12 +16108,28 @@ const InfinPolicy = (() => {
         button('移除覆盖',()=>{imported.value='';syncLookup();imported.focus()},'ip-danger'))
       const diagnose=button('解析诊断',()=>{})
       diagnose.dataset.act='dns-check'
-      root.append(panel(head('业务 DNS',diagnose),help('这里影响交给内核解析的域名。订阅地址使用单独的解析设置，可在「订阅管理」中逐项授权。'),field('默认解析',type),panelDNS,field('地址偏好',strategy),cacheRow,resolveRow,lookupRow,pane),
-        panel(head('域名和虚拟地址'),field('本地地址映射',hosts,'每行填写域名，再用空格分隔 IPv4 或 IPv6 地址。优先级最高。'),
-          field('始终使用系统解析',local,'按域名后缀匹配，用逗号或换行分隔。这些域名也不会分配虚拟地址。'),fakeRow),
-        panel(head('按网络或域名解析',addRule),help('从上到下匹配。接口名、网关和无线通配符需增强内核。系统不提供无线名称时不会猜测。虚拟地址还原后的本机查询仍使用实际解析器。'),list),
+      const leak=button('DNS 泄露检测',()=>{})
+      leak.dataset.act='dns-leak'
+      const flow=(name,text)=>el('div','ip-dns-path',el('b','',name),el('span','',text))
+      const summary=el('div','ip-dns-summary',
+        flow('直连','阿里公共 DNS · 加密查询'),
+        flow('代理','分配虚拟地址，连接时交给节点解析'),
+        flow('拒绝','命中拒绝域名时在本机拦截'),
+        help('若需真实 IP 判断地区或地址族，通过代理向 Cloudflare 加密查询。局域网名称和指定的系统例外仍用系统解析。'),
+        help('仅开启系统代理时，应用自行发起的 DNS 查询可能绕过内核。手动解析器、导入的 DNS 覆盖和自定义解析规则已保留，关闭智能分流后恢复。'))
+      const manual=el('div','ip-nested',field('默认解析',type),panelDNS)
+      const custom=panel(head('按网络或域名解析',addRule),help('从上到下匹配。接口名、网关和无线通配符需增强内核。系统不提供无线名称时不会猜测。虚拟地址还原后的本机查询仍使用实际解析器。'),list)
+      const diagnostics=panel(head('检测与诊断'),help('检测系统查询是否到达当前内核，或输入域名查看实际解析结果。订阅下载使用独立设置。'),el('div','ip-dns-tools',leak,diagnose))
+      const syncSmart=()=>{
+        summary.hidden=!smart.checked
+        for(const item of [manual,lookupRow,pane,fakeRow,custom])item.hidden=smart.checked
+      }
+      smart.addEventListener('change',syncSmart);syncSmart()
+      root.append(panel(head('业务 DNS'),smartRow,summary,manual,field('地址偏好',strategy),cacheRow,resolveRow,lookupRow,pane),
+        diagnostics,panel(head('域名和地址'),field('本地地址映射',hosts,'每行填写域名，再用空格分隔 IPv4 或 IPv6 地址。优先级最高。'),
+          field('始终使用系统解析',local,'按域名后缀匹配，用逗号或换行分隔。即使走代理，这些域名也会交给系统解析。'),fakeRow),custom,
         warn,el('div','ip-actions',help('远端代理自行解析、应用内置的加密 DNS 可使用独立路径。'),saveButton(()=>{
-          const next={...current,dnsType:type.value,dnsAddress:addr.value.trim(),dnsSystemSuffixes:local.value.trim(),
+          const next={...current,smartDNS:smart.checked,dnsType:type.value,dnsAddress:addr.value.trim(),dnsSystemSuffixes:local.value.trim(),
             strategy:strategy.value,cache:cache.checked,lookupByRule:manualLookup,resolveIPs:resolve.checked,fakeIP:fake.checked,dnsProfile:imported.value.trim(),dnsHosts:hosts.value,dnsPolicies:items.map(e=>e.read())}
           dnsPlan(next)
           return next
@@ -16262,6 +16538,30 @@ const InfinCodec=(()=>{
    let raw=''
    for(const n of bytes)raw+=String.fromCharCode(n)
    return btoa(raw)
+ }
+ // Only the subscription entry point may unwrap an address. parse() stays
+ // offline even when a downloaded list contains another subscription.
+ function subscriptionURL(value){
+   const raw=String(value??'').trim()
+   if(!/^sub:/i.test(raw))return raw
+   try{
+     guard(/^sub:\/\//i.test(raw)&&raw.length<=32768&&!/[\0-\x1f\x7f\\]/.test(raw))
+     // Split before decoding so outer remarks cannot alter a signed query.
+     // A literal '+' belongs to the Base64 alphabet, not a form-encoded space.
+     const payload=decodeURIComponent(raw.slice(6).split(/[?#]/,1)[0])
+     guard(/^[a-zA-Z0-9+/_-]+={0,2}$/.test(payload)&&!(/[+/]/.test(payload)&&/[-_]/.test(payload)))
+     const data=payload.replace(/-/g,'+').replace(/_/g,'/')
+     const decoded=b64(data),padded=encode64(decoded)
+     guard(data===padded||data===padded.replace(/=+$/,''))
+     const target=/^https%3a%2f%2f/i.test(decoded)?decodeURIComponent(decoded):decoded
+     guard(new TextEncoder().encode(target).length<=8192&&/^https:\/\/[^/?#]+/i.test(target))
+     guard(!/[\s\0-\x1f\x7f\\#]|%(?![\da-f]{2})/i.test(target)&&!/[@%]|:$/.test(target.slice(8).split(/[/?]/,1)[0]))
+     const url=new URL(target)
+     guard(url.hostname&&!url.username&&!url.password&&url.port!=='0')
+     return target
+   }catch{
+     throw Object.assign(new Error('sub:// 链接无效。请提供只封装一个 HTTPS 订阅地址的链接。'),{safe:true})
+   }
  }
  function host(raw){
    let value=str(raw,255).trim()
@@ -16773,7 +17073,7 @@ const InfinCodec=(()=>{
      guard(['auto','none','zero','aes-128-gcm','chacha20-poly1305','aes-128-ctr'].includes(n.security))
      n.alter_id=num(o.alter_id??o.alterId??0)
    }
-   if(type==='vless'&&o.flow){guard(o.flow==='xtls-rprx-vision');n.flow=o.flow}
+   if(type==='vless'&&o.flow!=null&&o.flow!==''){guard(o.flow==='xtls-rprx-vision');n.flow=o.flow}
    if(type==='vless'||type==='vmess'){
      const enc=o.packet_encoding||o['packet-encoding']
      if(enc){guard(['xudp','packetaddr'].includes(enc));n.packet_encoding=enc}
@@ -16862,10 +17162,30 @@ const InfinCodec=(()=>{
    if(detail.plugin||detail.plugin_opts)return label+'请核对插件及其参数'
    return label+'请核对地址、凭据、TLS 和传输参数'
  }
+ function loadYAML(input){
+   const yaml=globalThis.jsyaml
+   guard(yaml)
+   // Keep FAILSAFE scalar spelling for passwords, TLS flags and IDs. Only
+   // plain YAML nulls get a temporary marker, so quoted "null" remains an
+   // unsupported flow. Restore the original spelling even across aliases.
+   const plainNull=new yaml.Type('tag:yaml.org,2002:null',{
+     kind:'scalar',resolve:yaml.types.null.resolve,construct:value=>new String(value)
+   })
+   const schema=yaml.FAILSAFE_SCHEMA.extend({implicit:[plainNull]})
+   return yaml.load(input,{schema,maxDepth:40,maxTotalMergeKeys:0,listener(event,state){
+     if(event!=='close'||!['mapping','sequence'].includes(state.kind))return
+     const entry=state.result
+     for(const key of Object.keys(entry)){
+       if(!(entry[key] instanceof String))continue
+       const flow=key==='flow'&&typeof entry.type==='string'&&entry.type.toLowerCase()==='vless'
+       entry[key]=flow?null:String(entry[key])
+     }
+   }})
+ }
  function parse(text){
    const outbounds=[],warnings=new Set(),names=new Set(),count=new Map()
    const warn=note=>warnings.add(note)
-   let format='未知',failed=0,size=0,nodesOnly=false
+   let format='未知',failed=0,ignored=0,size=0,nodesOnly=false
    const positions=[],notes=[]
    try{
      guard(typeof text==='string'&&text.length<=4*1024*1024)
@@ -16877,9 +17197,9 @@ const InfinCodec=(()=>{
      // A complete YAML export can start with a document marker, comments
      // or a provider containing URLs. Those URLs are never subscription links.
      const clash=/^[ \t]*['"]?(?:proxies|Proxy|proxy-providers|proxy-groups|rule-providers|rules)['"]?[ \t]*:(?!\/\/)/m.test(input)
-     if(!clash&&/^[ \t]*\[interface\][ \t]*\r?$/im.test(input))return wireguardFile(input)
-     if(!clash&&typeof InfinProxyProfile!=='undefined'&&InfinProxyProfile.recognize(input))return InfinProxyProfile.decode(input,true)
-     if(!clash&&(/^(?:#.*\n\s*)*[\w+-]+:\/\//.test(input)||(!/^[{[]|^[^:\n]+:\s/.test(input)&&input.includes('://')))){
+     if(!clash&&/^[ \t]*\[interface\][ \t]*\r?$/im.test(input))return {ignored:0,...wireguardFile(input)}
+     if(!clash&&typeof InfinProxyProfile!=='undefined'&&InfinProxyProfile.recognize(input))return {ignored:0,...InfinProxyProfile.decode(input,true)}
+     if(!clash&&(/^(?:(?:#|;|\/\/).*\n\s*)*(?:[\w+-]+:\/\/|STATUS=)/.test(input)||(!/^[{[]|^[^:\n]+:\s/.test(input)&&input.includes('://')))){
        if(format!=='Base64')format='分享链接'
        // A physical line limit discards valid entries after comments. Scan
        // the bounded input once and store only the first 5000 candidates.
@@ -16889,7 +17209,9 @@ const InfinCodec=(()=>{
        while(start<source.length){
          const sep=end.exec(source),item=source.slice(start,sep?sep.index:source.length).trim()
          line++
-         if(item&&!/^(?:#|;|\/\/)/.test(item)){
+         if(!rows.length&&!ignored&&/^STATUS=[^\0-\x1f\x7f]{1,4096}$/.test(item)){
+           ignored++;format='Shadowrocket';nodesOnly=true
+         }else if(item&&!/^(?:#|;|\/\/)/.test(item)){
            if(/[?&](?:remarks|obfsParam|alterId)=/.test(item))format='Shadowrocket'
            if(rows.length<5000){rows.push(item);positions.push(line)}
            else failed++
@@ -16901,10 +17223,7 @@ const InfinCodec=(()=>{
      }else{
        let obj
        try{obj=JSON.parse(input)}
-       catch{
-         guard(globalThis.jsyaml)
-         obj=globalThis.jsyaml.load(input,{schema:globalThis.jsyaml.FAILSAFE_SCHEMA,maxDepth:40,maxTotalMergeKeys:0})
-       }
+       catch{obj=loadYAML(input)}
        if(object(obj)&&(Array.isArray(obj.outbounds)||Array.isArray(obj.endpoints))){native=true;rows=[...(obj.outbounds||[]),...(obj.endpoints||[])]}
        else if(object(obj)&&(Array.isArray(obj.proxies)||Array.isArray(obj.Proxy)||object(obj['proxy-providers']))){
          const local=obj.proxies||obj.Proxy||[]
@@ -16913,8 +17232,9 @@ const InfinCodec=(()=>{
          // Only local inline entries. Never follow a URL, file, rule provider
          // or health check from a third-party configuration.
          const providers=obj['proxy-providers']
+         if(Array.isArray(obj['proxy-groups']))ignored+=obj['proxy-groups'].length
          if(object(providers))for(const provider of Object.values(providers)){
-           if(provider?.type!=='inline'||!Array.isArray(provider.payload))continue
+           if(provider?.type!=='inline'||!Array.isArray(provider.payload)){ignored++;continue}
            const count=Math.min(provider.payload.length,Math.max(0,5000-rows.length))
            rows.push(...provider.payload.slice(0,count))
            failed+=provider.payload.length-count
@@ -16936,6 +17256,7 @@ const InfinCodec=(()=>{
        let detail=raw
        try{
          if(object(raw)&&(native?['selector','urltest','block','direct','dns']:['direct','reject','reject-drop','pass','compatible']).includes(raw.type)){
+           ignored++
            nodesOnly=true
            warn('已略过内置出站和策略组。')
            continue
@@ -16967,7 +17288,7 @@ const InfinCodec=(()=>{
      warn('已跳过 '+failed+' 项无效、超限或暂不支持的节点。')
    }
    if(!outbounds.length)warn('未找到受支持的独立节点。')
-   return {outbounds,warnings:[...warnings],format,skipped:failed,...(nodesOnly?{nodesOnly}: {})}
+   return {outbounds,warnings:[...warnings],format,skipped:failed,ignored,...(nodesOnly?{nodesOnly}: {})}
  }
 
  function canonical(value){
@@ -17032,7 +17353,7 @@ const InfinCodec=(()=>{
      return JSON.stringify(canonical(restored))===JSON.stringify(canonical(o))?uri:''
    }catch{return ''}
  }
- return {parse,share,protocolName,rocketOptions}
+ return {parse,share,protocolName,rocketOptions,subscriptionURL,canonical}
 
 })()
 
@@ -19404,8 +19725,8 @@ function deskQueueWindows(generation,write){
  return current
 }
 function deskWindowsRecord(state=model){
- // The native selector reuses a validated runtime. Only route varies by mode,
- // except that a profile without nodes is valid solely in direct mode.
+ // The native selector reuses a validated runtime. Smart DNS follows the
+ // selected route even when the WebView is closed during a tray switch.
  const record={model:state,mode:state.mode,system:state.system,runtime:null}
  record.routes=[0,1,2].map(mode=>{
   let config
@@ -19417,7 +19738,7 @@ function deskWindowsRecord(state=model){
     else record.directRuntime=item
    }catch{} // Keep the editable model when a group has an invalid target.
   }
-  return config.route
+  return state.policy?.smartDNS===true?{...config.route,infin_mode_dns:config.dns}:config.route
  })
  return record
 }
@@ -19612,6 +19933,9 @@ async function deskAction(code){
   say('请先保存或取消当前编辑。')
   return
  }
+ // The probe scheduler keeps the pane alive. A slow second HEAD must not
+ // hold the navigation lock while the user checks another group's results.
+ if(/^(?:sg-ping:\d+|sg-batch|test:\d+)$/.test(code))return dispatch(code).catch(e=>say(problem(e)))
  pane.pending++
  try{await dispatch(code)}catch(e){say(problem(e))}
  finally{pane.pending--}
@@ -19878,7 +20202,7 @@ function deskOverview(){
  const all=list(),has=all.length>0
  const modes=`<div class="desk-modes">${['规则','全局','直连'].map((v,k)=>`<button data-act="mode:${k}" aria-pressed="${model.mode===k}">${v}</button>`).join('')}</div>`
  const settings=deskSwitch('system','系统代理','globe',model.system)+deskSwitch('tun','TUN 模式','network',model.policy.tun)+
-  deskLink('goto:7','混合端口','ethernet-port',String(model.policy.port))+deskLink('goto:6','DNS','server',model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase())
+  deskLink('goto:7','混合端口','ethernet-port',String(model.policy.port))+deskLink('goto:6','DNS','server',model.policy.smartDNS?'智能分流':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase())
  const routes=modes+policyRows()+deskLink('goto:5','分流规则','route',model.policy.rules.filter(x=>x.enabled).length+' 条')
  const activity=`<div class="desk-chunk"><div class="desk-heading"><h2>实时流量</h2><button data-act="goto:4">连接详情 ${i('chevron-right',15)}</button></div><div id="w-live">${deskTraffic()}</div></div>`
  const first=`<div class="desk-first"><div class="desk-tile">${i('layers',23)}</div><div><b>${model.profiles.length?'订阅分组尚未启用':'添加你的第一个订阅'}</b><small>${model.profiles.length?'在订阅管理中编辑并启用分组':'支持订阅地址、节点链接和配置文件'}</small></div><div class="w-actions">${model.profiles.length?mini('goto:2','订阅管理','layers','primary'):mini('import','导入订阅','plus','primary')}${mini('add','手动添加')}</div></div><div class="desk-migrate"><span>从旧版迁移</span><button data-act="restore">${i('upload',15)}恢复加密备份</button></div>`
@@ -19916,6 +20240,7 @@ function deskShell(){
 // Compiling an overlay only touches the effective policy. The editors and
 // subscription refresh continue to work on the original, reversible data.
 function modulePlatform(){
+ if(typeof serverMode!=='undefined'&&serverMode)return 'linux'
  if(nativeWindows)return 'windows'
  if(token==='android')return 'android'
  if(typeof navigator==='undefined')return ''
@@ -19942,7 +20267,7 @@ function moduleList(){
   }
   return '<div class="im-entry"><div><strong>'+esc((j+1)+' · '+item.name)+'</strong>'+note(parts.join(' · '))+
    (item.meta.desc?note(item.meta.desc):'')+'</div><div class="w-actions">'+
-   (item.hasLab?mini('mod-lab:'+j,'调试副本'):'')+mini('mod-toggle:'+j,rec.enabled?'停用':'启用')+mini('mod-edit:'+j,'编辑')+
+   (item.hasLab&&!(typeof serverMode!=='undefined'&&serverMode)?mini('mod-lab:'+j,'调试副本'):'')+mini('mod-toggle:'+j,rec.enabled?'停用':'启用')+mini('mod-edit:'+j,'编辑')+
    (rec.url?mini('mod-refresh:'+j,'检查更新'):'')+(j?mini('mod-up:'+j,'上移'):'')+
    (j+1<model.modules.length?mini('mod-down:'+j,'下移'):'')+mini('mod-remove:'+j,'移除','','danger')+'</div></div>'
  }).join('')
@@ -19985,8 +20310,8 @@ function previewModules(records,snapshot,reason){
  let previousDNS
  try{previousDNS=layeredPolicy(model).dnsProfile||''}catch{previousDNS=null}
  const changed=dns!==previousDNS
- const body=text+scheduled.map(rec=>note('定时更新 · '+InfinModules.scan(rec.text).name+' · '+new URL(rec.url).host+' · 每 '+rec.period+' 分钟'+(rec.live?' · 允许热更新':''))).join('')+(mixed?note(mixed+' 个模块含有 HTTP 调试段。保存不会执行改写，请在模块右侧点「调试副本」单独检查。'):'')+(changed?
-  note('变更后的 DNS 和域名映射')+'<pre class="w-source im-preview">'+esc(dns||'移除模块覆盖，恢复本机解析设置')+'</pre>'+
+ const body=text+scheduled.map(rec=>note('定时更新 · '+InfinModules.scan(rec.text).name+' · '+new URL(rec.url).host+' · 每 '+rec.period+' 分钟'+(rec.live?' · 允许热更新':''))).join('')+(mixed?note(typeof serverMode!=='undefined'&&serverMode?'服务器将忽略模块中的 HTTP 调试段。':mixed+' 个模块含有 HTTP 调试段。保存不会执行改写，请在模块右侧点「调试副本」单独检查。'):'')+(changed?
+  note(model.policy.smartDNS?'智能 DNS 分流已开启，模块规则会参与分流。以下 DNS 覆盖和主机映射在关闭智能分流后生效。':'变更后的 DNS 和域名映射')+'<pre class="w-source im-preview">'+esc(dns||'移除模块覆盖，恢复本机解析设置')+'</pre>'+
   checked('domain','已核对 DNS 和主机映射变化'):'')+
   (keep?'':note('此次配置超出版本快照上限，建议先导出加密备份。'))+
   (snapshot.pid?note('支持热更新时仅替换路由。若涉及 DNS、网络接入等变更，内核可能重启并中断现有连接。')+
@@ -20001,6 +20326,7 @@ function previewModules(records,snapshot,reason){
 function configureModule(candidate,j,snapshot){
  snapshot.check()
  const info=moduleTry(()=>InfinModules.scan(candidate.text))
+ if(typeof serverMode!=='undefined'&&serverMode&&!info.hasPolicy)issue('服务器模式不支持仅包含 HTTP 调试的模块。')
  const filled=info.params.map(({key,value},n)=>input('param'+n,key,candidate.args?.[key]??value,'required maxlength="300" autocomplete="off"')).join('')
  const desc=info.meta.desc?note(info.meta.desc):''
  const previous=model.modules?.[j]
@@ -20014,7 +20340,7 @@ function configureModule(candidate,j,snapshot){
  const oldText=previous&&previous.text!==candidate.text?'<details><summary>查看更新前的原文</summary><pre class="w-source im-preview">'+esc(previous.text)+'</pre></details>':''
  const form=oldText+'<details open><summary>查看模块原文</summary><pre class="w-source im-preview">'+esc(candidate.text)+'</pre></details>'
  const controls=openDialog(info.name,desc+form+(info.meta['arguments-desc']?note(info.meta['arguments-desc']):'')+filled+automatic+
-  (info.hasPolicy?checked('enabled','启用此模块',candidate.enabled):'')+(info.hasLab?note(info.hasPolicy?'HTTP 段不会随模块启用。保存后可单独打开调试副本。':'此文件仅含 HTTP 调试。下一步将生成独立草稿，原配置不变。'):'')+note('仅使用数据配置。不会运行脚本、修改系统证书或跟随文件内的下载地址。'),data=>{
+  (info.hasPolicy?checked('enabled','启用此模块',candidate.enabled):'')+(info.hasLab?note(typeof serverMode!=='undefined'&&serverMode?'服务器只启用策略部分，跳过 HTTP 调试段。':info.hasPolicy?'HTTP 段不会随模块启用。保存后可单独打开调试副本。':'此文件仅含 HTTP 调试。下一步将生成独立草稿，原配置不变。'):'')+note('仅使用数据配置。不会运行脚本、修改系统证书或跟随文件内的下载地址。'),data=>{
    const args=Object.fromEntries(info.params.map(({key},n)=>[key,String(data.get('param'+n)||'').trim()]))
    if(!info.hasPolicy){snapshot.check();return labDialog(moduleTry(()=>InfinModules.httpDraft({...candidate,args},modulePlatform())))}
    const enabled=data.has('enabled')
@@ -20051,7 +20377,7 @@ function editModule(j,snapshot,example=false){
   let url='',text=raw
   if(/^https:\/\//i.test(raw)&&!/\s/.test(raw)){
    url=moduleTry(()=>InfinPolicy.publicURL(raw))
-   text=await getRemote(url)
+   text=await getRemote(url,false,'infin')
   }
   const candidate={text,args:record?.args||{},enabled:record?.enabled??true}
   if(url)Object.assign(candidate,{url,checked:Date.now()})
@@ -20079,7 +20405,7 @@ async function moduleAction(action,j){
  if(action==='mod-lab')return labDialog(moduleTry(()=>InfinModules.httpDraft(rec,modulePlatform())))
  if(action==='mod-edit')return editModule(j,snapshot)
  if(action==='mod-refresh'&&rec.url){
-  const content=await getRemote(rec.url)
+  const content=await getRemote(rec.url,false,'infin')
   snapshot.check()
   if(content.trim()===rec.text.trim()){
    rec.checked=Date.now()
@@ -20144,7 +20470,10 @@ async function downloadSources(requests,loader=getRemote){
   while(at<requests.length){
    const ref=requests[at++]
    let text
-   try{text=await loader(ref.url)}
+   try{
+    const client=ref.kind==='policy-path'?savedFeedClient(model.profiles.find(p=>p.sourceID&&p.url===ref.url)):'infin'
+    text=await loader(ref.url,false,client)
+   }
    catch{issue('第 '+ref.n+' 行 · 无法读取 '+ref.host+'。请检查授权和网络。当前配置未更改。')}
    total+=new TextEncoder().encode(text).length
    if(total>6291456)issue('全部外部资源合计超过 6 MiB，请拆分配置。')
@@ -20266,7 +20595,10 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
    const decoded=InfinProxyProfile.decode(text)
    const nodes=overridesFor(replacement,scopedNodes(decoded,occupied,notes,false),notes)
    const origin=subscription?{...(replacement||subscription)}:{name:'Surge 配置节点',period:0,url:'',importedLocal:true}
-   if(subscription)setDoh(origin,dohAllowed(origin)||dohAllowed(subscription))
+   if(subscription){
+    setDoh(origin,dohAllowed(origin)||dohAllowed(subscription))
+    setFeedClient(origin,subscription.subscriptionClient)
+   }
    const fresh=resourcesChangedAt({...origin,enabled:true,...(replacement?.overrides?{overrides:replacement.overrides}:{}),nodes,format:decoded.format},replacement,now,nodes)
    let id=replacement?.proxyScope||'proxy-'+(profiles.length+1)
    while(profiles.some(p=>p.proxyScope===id))id+='x'
@@ -20300,6 +20632,7 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
     while(sourceIds.has(id))id+='x'
     sourceIds.add(id)
     const fresh=resourcesChangedAt({name:'策略来源 · '+ref.host,sourceID:id,...transforms,...(old?.overrides?{overrides:old.overrides}:{}),format:result.format,enabled:true,nodes,url:ref.url,period:Math.ceil(ref.seconds/60),seconds:ref.seconds},old,now,nodes)
+    setFeedClient(fresh,savedFeedClient(old))
     profiles.push(fresh);updates.push(fresh)
     sources.set(ref.url,{id,tags:nodes.map(n=>n.tag),...transforms})
    }
@@ -20381,6 +20714,7 @@ function diffHTML(previous,next){
   changes.push('配置模块将恢复到 '+(next.modules||[]).length+' 个，其中 '+count+' 个启用')
  }
  if((previous.policy.dnsProfile||'')!==(next.policy.dnsProfile||''))changes.push(next.policy.dnsProfile?'将使用所选版本的 DNS 覆盖':'移除配置的 DNS 覆盖')
+ if(!!previous.policy.smartDNS!==!!next.policy.smartDNS)changes.push(next.policy.smartDNS?'开启智能 DNS 分流':'关闭智能 DNS 分流')
  if(JSON.stringify(previous.policy.rules.map(r=>r.notice||null))!==JSON.stringify(next.policy.rules.map(r=>r.notice||null))&&
     [...previous.policy.rules,...next.policy.rules].some(r=>r.notice))changes.push('规则的提醒内容、间隔或位置有变化')
  if(JSON.stringify(previous.policy.finalNotice)!==JSON.stringify(next.policy.finalNotice))changes.push('默认出口的命中提醒有变化')
@@ -20431,7 +20765,7 @@ function diffHTML(previous,next){
 function versionScope(state){
  const {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe}=state
  const {rules,ruleSets,final,finalNotice,dnsFailed}=state.policy
- return {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe,rules,ruleSets,final,...(finalNotice?{finalNotice}:{}),...(dnsFailed!==undefined?{dnsFailed}:{}),...(state.modules?{modules:state.modules}:{}),dnsProfile:state.policy.dnsProfile??null}
+ return {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe,rules,ruleSets,final,...(finalNotice?{finalNotice}:{}),...(dnsFailed!==undefined?{dnsFailed}:{}),...(state.modules?{modules:state.modules}:{}),smartDNS:state.policy.smartDNS,dnsProfile:state.policy.dnsProfile??null}
 }
 function rememberVersion(state,next,reason){
  const text=JSON.stringify(versionScope(state))
@@ -20462,6 +20796,7 @@ function restoredVersion(state,index){
  if(old.modules||state.modules)next.modules=old.modules||[]
  if(old.smartProbe===undefined)delete next.smartProbe
  else next.smartProbe=old.smartProbe
+ if(typeof old.smartDNS==='boolean')next.policy.smartDNS=old.smartDNS
  if(old.dnsProfile===null)delete next.policy.dnsProfile
  else if(typeof old.dnsProfile==='string')next.policy.dnsProfile=old.dnsProfile
  for(const k of ['profiles','groups','picked','auto','dynamic','evaluateBeforeUse','priority','mode'])if(Object.hasOwn(old,k))next[k]=old[k]
@@ -20488,7 +20823,7 @@ function showVersions(){
     const restoreDNS=(next.modules?.length?layeredPolicy(next):next.policy).dnsProfile||''
     let currentDNS
     try{currentDNS=(model.modules?.length?layeredPolicy(model):model.policy).dnsProfile||''}catch{currentDNS=null}
-    const dnsChange=restoreDNS!==currentDNS
+    const dnsChange=restoreDNS!==currentDNS||!!next.policy.smartDNS!==!!model.policy.smartDNS
     const probeChange=JSON.stringify(next.smartProbe)!==JSON.stringify(model.smartProbe)
     const restoreProbe=probeChange?smartProbeDetails(next.smartProbe)+checked('probe','同意恢复以上 Smart 测速设置'):''
     openDialog('恢复此版本',info+restoreProbe+(next.modules?.length?moduleSummary(next).text:'')+(dnsChange?'<pre class="w-source">'+esc(restoreDNS||'恢复本机 DNS 设置')+'</pre>'+checked('dns','同意恢复上方 DNS 服务器与域名映射'):''),async data=>{
@@ -20715,13 +21050,13 @@ function resourceSummary(item){
  return detail
 }
 function sourceFailureDetail(p){
- return typeof p.error==='string'&&p.error.startsWith('缺少节点')?p.error:''
+ return typeof p.error==='string'&&/^(?:缺少节点|节点从 \d+ 个减少至 \d+ 个。)/.test(p.error)?p.error:''
 }
 async function commitRuleUpdate(p,label,next,plan){
   // Only an explicitly imported, safe rules-only delta can go live from a
   // timer. The host enforces the same PID and *forbids* restart on this path.
   const hot=token&&!readIssues.status&&stat.running&&stat.enhanced&&stat.pid&&!dirty&&model.mode===0&&
-   !plan.allowTun&&!plan.allowSystemProxy&&!busy&&!switchingGroup&&p.live===true
+   !next.policy?.smartDNS&&!plan.allowTun&&!plan.allowSystemProxy&&!busy&&!switchingGroup&&p.live===true
   if(hot){
    const pid=stat.pid
    busy=true
@@ -20729,7 +21064,7 @@ async function commitRuleUpdate(p,label,next,plan){
     const nativeStore=nativeWindows&&!lockKey&&!vaultBlob
     const result=nativeStore?
      await api('desktop/apply',{record:deskWindowsRecord(next),expectedPID:pid,hotOnly:true}):
-     await api('start',{...plan,expectedPID:pid,hotOnly:true})
+     await api('start',{...plan,expectedPID:pid,hotOnly:true,...(serverMode?{model:next}:{})})
     if(!result?.running||result.pid!==pid)issue('运行状态已变化。')
     model=next;stat=result;dirty=false
     if(nativeStore){rev++;deskWriteError=false}else await save()
@@ -20752,7 +21087,7 @@ async function refreshModule(p){
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'
  try{
-  const text=await getRemote(p.url)
+  const text=await getRemote(p.url,false,'infin')
   if(stale())return
   const now=Date.now()
   if(text.trim()===p.text.trim()){
@@ -20789,7 +21124,7 @@ async function refreshRuleSet(p,automatic=false){
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'
  try{
-  const raw=await getRemote(p.url)
+  const raw=await getRemote(p.url,false,'infin')
   if(stale())return
   stage='内容无效'
   const entries=InfinSurgeRules.readSet(raw,p.format==='domains')
@@ -20861,6 +21196,57 @@ async function showResourceStatus(){
  }
  try{await load()}catch(e){dialogError(view,e)}
 }
+function dnsResolverLabel(tag){
+ const labels={system:'系统解析',internal:'当前内核',cloudflare:'Cloudflare 加密 DNS',custom:'自定义解析',static:'本机地址映射',virtual:'虚拟地址','smart-cn':'国内 DNS','smart-remote':'代理加密 DNS'}
+ return Object.hasOwn(labels,tag)?labels[tag]:String(tag||'未报告').replace(/^scope-(\d+)$/,'解析规则 $1')
+}
+function dnsLeakDialog(){
+ if(!token)issue('需要连接本机服务才能检测 DNS 泄露。')
+ const body='<label class="w-field"><span>测试域名 · 请选择走代理的后缀</span><select name="suffix"><option>example.org</option><option>google.com</option><option>github.com</option></select></label>'+
+  note('用随机子域名对照系统 DNS 记录和内核虚拟地址。外部解析器可能看到测试域名。')+
+  '<div data-report role="status"></div>'+note('通过 IPv4 也能查询 AAAA 记录。结果匹配不代表节点支持 IPv6。')+
+  note('仅检测本次系统查询，不涵盖浏览器自带的加密 DNS、并行外发或节点端解析。')
+ const form=openDialog('DNS 泄露检测',body,async (data,form,button)=>{
+  const report=form.querySelector('[data-report]')
+  report.textContent='正在对照系统 A 和 AAAA 记录…'
+  let answer
+  try{answer=await api('dns-check',{kind:'leak',name:data.get('suffix')})}
+  finally{report.textContent=''}
+  const checks=answer.checks
+  const mismatch=checks.some(c=>c.state==='mismatch')
+  const unprotected=checks.some(c=>c.state==='not-virtual'&&c.resolver==='system')
+  const matched=checks.find(c=>c.state==='match')
+  const pending=checks.find(c=>c.state==='inconclusive')
+  const verified=['A','AAAA'].every(type=>checks.some(c=>c.type===type&&c.state==='match'))
+  const title=mismatch?'有绕过风险，系统与内核结果不一致':
+   !answer.tun?'TUN 未开启，系统查询未受本机 TUN 保护':
+   unprotected?'测试域名使用系统解析，存在泄露风险':
+   verified?'本次系统 A 和 AAAA 查询均命中内核虚拟地址':
+   matched&&pending?matched.type+' 记录已匹配，'+pending.type+' 记录未能验证':
+   '未能完整验证系统 DNS 接管'
+  const info=checks.map(c=>{
+   const message={
+    match:'系统返回相同地址，内核已确认可还原域名',
+    mismatch:c.system==='missing'?'系统未找到域名，可能绕过内核':'系统返回不同地址，可能绕过内核',
+    'not-virtual':'未获得虚拟地址，已跳过系统对照',
+    'not-restored':'虚拟地址未确认还原，未发起系统查询',
+    blocked:'内核拒绝查询，已跳过系统查询',
+    inconclusive:c.system==='empty'?'系统未返回此类记录，请重试':'系统查询失败，请重试',
+    'core-error':'内核查询失败，请检查网络或规则'
+   }[c.state]||'无法判断'
+   return '<div class="w-split"><div class="w-grow"><b>'+esc(c.type)+' · '+esc(dnsResolverLabel(c.resolver))+'</b>'+
+    (c.lease?'<small>'+esc(c.lease)+'</small>':'')+'<small'+(c.state==='mismatch'?' class="w-bad"':'')+'>'+esc(message)+'</small></div></div>'
+  }).join('')
+  const hint=!answer.tun?'请开启 TUN 和智能 DNS 分流，应用更改后重测。':
+   mismatch?'请检查系统 DNS 接管及其他 VPN。':
+   checks.some(c=>c.state==='not-virtual'||c.state==='blocked')?'请确认智能 DNS 分流已应用，并选择走代理的测试后缀。':''
+  report.innerHTML='<div class="w-import-sub">'+esc(title)+'</div>'+info+note(answer.name+' · '+Number(answer.ms)+' ms')+(hint?note(hint):'')
+  if(button)button.textContent='重新检测'
+  dialogBottom(form)
+  return false
+ },'开始检测')
+ form.elements.suffix.onchange=()=>{form.querySelector('[data-report]').textContent=''}
+}
 function dnsCheckDialog(p=null){
  if(!token)issue('需要连接本机服务才能进行解析诊断。')
  const pinned=p?.url?new URL(p.url).hostname:''
@@ -20876,7 +21262,7 @@ function dnsCheckDialog(p=null){
   report.textContent=''
   if(!/^[a-zA-Z0-9.-]{1,253}$/.test(name))issue('只需输入域名，不要粘贴网址、路径或密钥。')
   const answer=await api('dns-check',{name,kind,...(kind==='business'?{type:data.get('rtype')}:{subscriptionDoH:data.has('doh')})})
-  const via=({system:'系统解析',internal:'当前内核',cloudflare:'Cloudflare 加密 DNS',custom:'自定义解析',static:'本机地址映射',virtual:'虚拟地址'}[answer.resolver]||String(answer.resolver||'未报告')).replace(/^scope-(\d+)$/,'解析规则 $1')
+  const via=dnsResolverLabel(answer.resolver)
   const status=answer.blocked?'已拒绝连接模拟地址，没有访问订阅。':answer.restored?'已核对虚拟地址，内核可还原到本次查询的域名。':answer.virtual?(kind==='subscription'?'系统返回模拟地址，本次已改用加密解析。':'收到虚拟地址，未确认还原。'):answer.status?'解析返回状态码 '+answer.status:answer.answers?.length?'取得地址。':'没有可用的地址记录。'
   report.innerHTML='<div class="w-import-sub">'+esc(via)+' · '+Number(answer.ms)+' ms</div><pre class="w-source">'+esc(answer.answers?.join('\n')||'无地址')+'</pre>'+note(status+(answer.network?' 网络 '+answer.network:''))
   return false
@@ -22092,7 +22478,8 @@ async function useStrategyChoice(index,name){
  switchingGroup=true
  try{
   if(live){
-   await api('select',{group:target,name},'PUT')
+   if(serverMode)await serverSelect(target,name,next)
+   else await api('select',{group:target,name},'PUT')
    if(model!==previous||stat.pid!==pid||!stat.running||dirty||(!root&&source!==model.groups[index])){
     dirty=true
     issue('运行状态已变化，请重新核对并应用策略。')
@@ -22263,7 +22650,7 @@ function importModel(batch,choice='',keep=false,localFirst=false,skipSchedule=fa
  const {added,merged,route}=batch
  if(choice&&!added.some(g=>g.tag===choice))issue('请选择有效的策略组。')
  const next={...base,groups:merged,...(batch.profiles?{profiles:batch.profiles}:{}),policy:{...base.policy,...(batch.sets?{ruleSets:batch.sets}:{})}}
- if(withDNS&&batch.dnsProfile?.text)next.policy.dnsProfile=batch.dnsProfile.text
+ if(withDNS&&batch.dnsProfile?.text){next.policy.smartDNS=false;next.policy.dnsProfile=batch.dnsProfile.text}
  if(withSmartProbe&&batch.smartProbe){
   next.smartProbe={...batch.smartProbe}
   if(batch.smartProbe.nodes)next.smartProbe.source=batch.updates.find(p=>p.proxyScope)?.proxyScope
@@ -22334,7 +22721,7 @@ async function applyPrepared(next,data,expectedPID,batch,description){
     if(!record.runtime)issue('无法生成运行方案，请检查配置。')
     await deskWriteTail
     result=await api('desktop/apply',{record,expectedPID,allowTun,allowSystemProxy})
-   }else result=await api('start',{...runtimePlan,expectedPID})
+   }else result=await api('start',{...runtimePlan,expectedPID,...(serverMode?{model:next}:{})})
    if(!result?.running||!result.pid)issue('没有收到新内核的运行确认，请刷新状态。')
   }else if(token&&status.available&&!allowTun&&!allowSystemProxy){
    // A stopped core stays stopped. Check without granting desktop permissions.
@@ -22381,7 +22768,7 @@ function importPreview(batch){
  if(batch.route?.rules?.some(r=>InfinPolicy.flatConditions(r).some(c=>c.extended)))lines.push(note('指定规则还会匹配 TLS SNI 或 HTTP Host。需要增强内核，仅识别首包里的可见信息。'))
  if(batch.dnsProfile?.text){
   lines.push('<div class="w-import-sub">业务 DNS · '+batch.dnsProfile.count+' 条域名映射与例外 · '+batch.dnsProfile.networks+' 个网络</div><pre class="w-source">'+esc(batch.dnsProfile.text)+'</pre>')
-  lines.push(note('选中后业务域名会交给这些解析器。[Host] 和 [SSID Setting] 也会影响代理服务器的地址。多服务器会并行查询。订阅下载的 DNS 设置不受影响。'+(batch.dnsProfile.extra?'此配置需要增强内核。':'')))
+  lines.push(note('选中后会关闭智能 DNS 分流，由这些解析器处理业务域名。[Host] 和 [SSID Setting] 也会影响代理服务器的地址。多服务器会并行查询。订阅下载的 DNS 设置不受影响。'+(batch.dnsProfile.extra?'此配置需要增强内核。':'')))
   lines.push(checked('withDNS','信任并使用上述 DNS 覆盖',false))
  }
  if(batch.newSets?.some(s=>s.url))lines.push(checked('liveSources','刷新后自动应用兼容的规则更新。不会启动或重启内核，不修改系统代理或 TUN。',true))
@@ -23001,6 +23388,56 @@ function verifiedExit(r){
  if(!d||d.multiple||!d.winner||!r.timeline||!r.chains?.includes(d.group))return ''
  return connectionLabel(d.winner)
 }
+// Only describe the saved observation. Re-resolving here would expose the
+// hostname and could replace a historical route with today's DNS settings.
+const flowResolvers=new Map([
+ ['smart-cn','阿里 DNS'],['smart-remote','Cloudflare DNS · 经代理'],
+ ['system','系统 DNS'],['static','DNS · 本地映射'],['custom','自定义 DNS']
+])
+function flowDNSAddress(provider){
+ return provider==='smart-cn'?'223.5.5.5 · DoH':provider==='smart-remote'?'1.1.1.1 · DoH':''
+}
+function flowDNS(row){
+ const path=row.timeline?.dnsPath||{},d=row.decision
+ let mode=path.mode,provider=path.resolver,resolver=flowResolvers.get(provider),exit=false
+ if((mode==='relay'||mode==='node')&&typeof d?.group==='string'&&d.group&&Array.isArray(row.chains)&&row.chains.includes(d.group)){
+  if(d.multiple)return {label:'DNS · 多目标',quiet:true,facts:[['目标 DNS','此会话包含多个目标，无法归入单一解析路径。']]}
+  if(['node','ip','exit'].includes(d.dnsMode)){
+   mode=d.dnsMode
+   exit=mode==='exit'
+   provider=d.dnsResolver
+   resolver=flowResolvers.get(provider)
+  }
+ }
+ const mapped=flowResolvers.get(path.mapped),rule=flowResolvers.get(path.ruleResolver)
+ let label='DNS · 未观测',detail='未观测到目标域名的解析路径。',quiet=false
+ if(mode==='node'&&row.timeline?.failed&&!d?.dnsMode){
+  label='DNS · 交接未确认'
+  detail='已选择向代理传递域名，连接建立失败，无法确认节点收到域名。'
+  quiet=true
+ }else if(mode==='node'){
+  label='DNS · 交给节点'
+  detail='域名交给节点解析，节点使用的 DNS 服务器不可见。'
+ }else if(exit){
+  label=resolver||'DNS · 出口校验'
+  detail=(resolver?resolver+'。':'')+'为校验出口解析域名，再将 IP 交给节点。'
+ }else if(mode==='lookup'){
+  label=resolver||'DNS · 内核解析'
+  detail=resolver||'内核解析了目标域名，未记录具体解析器。'
+ }else{
+  quiet=true
+  if(mode==='ip'){
+   label=mapped?mapped+' · 缓存关联':'DNS · 已有 IP'
+   detail='连接使用已有 IP，无法确定应用如何取得该地址。'
+  }else if(mode==='relay')detail='策略组尚未报告最终解析路径。'
+ }
+ const facts=[['目标 DNS',detail]]
+ if((mode==='lookup'||exit)&&flowDNSAddress(provider))facts.push(['解析服务',flowDNSAddress(provider)])
+ if(path.virtual===true)facts.push(['虚拟地址','内核已从虚拟地址还原目标域名。'])
+ if(rule)facts.push(['分流查询',[rule,flowDNSAddress(path.ruleResolver)].filter(Boolean).join(' · ')+'，用于匹配 IP 规则。'])
+ if(mapped)facts.push(['缓存关联','内核缓存中有来自'+[mapped,flowDNSAddress(path.mapped)].filter(Boolean).join(' · ')+' 的同域名、同 IP 记录，无法确认本次连接使用了这条记录。'])
+ return {label,quiet,facts}
+}
 function routeCompare(result,row){
  const chain=flowChain(row),winner=verifiedExit(row),t=row.timeline
  const actual=chain.concat(winner?[winner]:[]).join(' → ')||'未报告'
@@ -23049,6 +23486,7 @@ function flowFacts(row){
   ['协议 / 进程',[connectionLabel(md.network)?.toUpperCase(),flowProcess(row)].filter(Boolean).join(' · ')],
   ['开始时间',when(row.start)],['结束时间',row.closedAt?when(row.closedAt):'连接中'],
   ['内核规则',connectionLabel(row.rule)],['实际路径',compare.actual],
+  ...flowDNS(row).facts,
   ['当前配置推演',predicted?[predicted.why,predicted.path.map(connectionLabel).join(' → ')].filter(Boolean).join(' · '):'无法推演']]
  const block=(title,pairs)=>'<h3>'+esc(title)+'</h3><dl class="w-facts">'+pairs.map(([key,v])=>'<dt>'+esc(key)+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl>'
  let html=block('本次连接',fields)+note(compare.hint)
@@ -23073,7 +23511,7 @@ function inspectConnection(id){
 function resetFlows(){endedRows=null;flowRequest++}
 function connectionToolbar(){
  const past=endedRows!==null
- return '<div class="w-tools"><input id="conn-filter" aria-label="筛选连接" placeholder="域名、进程、节点或规则" value="'+esc(connectionFilter)+'">'+
+ return '<div class="w-tools"><input id="conn-filter" aria-label="筛选连接" placeholder="域名、DNS、进程、节点或规则" value="'+esc(connectionFilter)+'">'+
  (stat.enhanced&&stat.running?(past?mini('flow-live','返回实时')+mini('flow-history','刷新记录')+mini('flow-clear','清除记录','','danger'):mini('flow-history','最近结束')):'')+
  mini('flow-stats','流量统计')+mini('playback','视频诊断')+'</div>'+
  (past?note('本次运行最近结束的 1000 条连接，结束进程即清空。列表是打开或刷新时的快照。'):'')+
@@ -23344,7 +23782,7 @@ function studioShareButton(quick=false){
  return quick?mini('st-share',text,'radio-tower'):'<button data-act="st-share">'+i('radio-tower',15)+text+'</button>'
 }
 function studioOverview(){
- return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button>'+studioShareButton()+'<button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
+ return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button>'+studioShareButton()+'<button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.smartDNS?'智能分流':model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
 }
 function studioSettings(){
  return '<div class="st-settings" aria-label="设置分类">'+studioSections.map(n=>'<button data-act="goto:'+n+'" aria-pressed="'+(n===tab)+'">'+i(symbols[n],16)+studioLabel(n)+'</button>').join('')+'</div>'
@@ -23509,7 +23947,7 @@ function studioAction(action){
  if(action==='st-share'&&inlineWindows)return studioShareDialog()
  if(action!=='st-dns'||tab!==6)return
  if(deskDraft())return say('请先保存当前 DNS 设置。')
- const template={dnsType:'local',dnsAddress:'',dnsSystemSuffixes:'',strategy:'',cache:true,lookupByRule:false,resolveIPs:false,fakeIP:false,dnsProfile:'',dnsHosts:'',dnsPolicies:[]}
+ const template={smartDNS:false,dnsType:'local',dnsAddress:'',dnsSystemSuffixes:'',strategy:'',cache:true,lookupByRule:false,resolveIPs:false,fakeIP:false,dnsProfile:'',dnsHosts:'',dnsPolicies:[]}
  const data=Object.fromEntries(Object.entries(template).map(([key,fallback])=>[key,model.policy[key]??fallback]))
  const form=openDialog('DNS 高级设置',note('编辑 infin 的 DNS 设置。保存前会校验服务器、解析规则和域名映射。')+
   '<textarea name="json" aria-label="DNS JSON" class="st-json" rows="16" spellcheck="false">'+esc(JSON.stringify(data,null,2))+'</textarea><button class="work-btn" type="button" data-pretty>格式化</button>',input=>{
@@ -24432,7 +24870,7 @@ async function studioProfilesAction(action,arg){
   if(action==='sp-load'){
    const url=validateURL(d.url)
    spMessage('正在读取…')
-   const raw=await getRemote(url)
+   const raw=await getRemote(url,false,'infin')
    if(d===spEdit)spFill(d,raw,d.name||new URL(url).hostname+'.conf')
    return
   }
@@ -24510,9 +24948,7 @@ function studioSubDecode(text,allowBlank=false){
   })
   return parsed
  }
- const result=parse(text)
- if(!result.outbounds.length||result.skipped)issue(result.warnings.find(w=>/^(?:第 \d+ (行|项)|此 Clash 配置)/.test(w))||'未能完整解析节点，请检查协议和节点参数。')
- return result
+ return requireSubscriptionNodes(parse(text))
 }
 function studioSubFrequency(p,raw){
  const j=model.profiles.indexOf(p)
@@ -24552,7 +24988,8 @@ function studioSubsPage(){
   const mode=p.url?'url':p.sourceKind==='file'?'file':'blank'
   const label=p.url?new URL(p.url).hostname:mode==='file'?'本地文件':p.manual||p.sourceKind==='blank'?'手动编写':'本地导入'
   const flags=[p.enabled?'':'已停用',p.sourceEdited?'本地已修改，暂停自动更新':'',p.overrides?.length?'本机覆盖 '+p.overrides.length+' 个':'',p.error?sourceFailureDetail(p)||'更新失败，保留原节点':''].filter(Boolean)
-  const details=[p.format===label?'':p.format,label,p.at?when(p.at):''].filter(Boolean)
+  const modeLabel=p.url?feedClients[savedFeedClient(p)]:''
+  const details=[p.format===label||modeLabel.startsWith(p.format+' ')?'':p.format,modeLabel,p.name===label?'':label,p.at?when(p.at):''].filter(Boolean)
   const source='<span class="ss-icon">'+i(studioSubModes[mode][0],20)+'</span><div><h3>'+esc(p.name)+'</h3><small>'+p.nodes.length+' 个节点 · '+esc(details.join(' · '))+'</small>'+
    (flags.length?'<small class="ss-warning">'+esc(flags.join(' · '))+'</small>':'')+'</div>'
   const timing=p.url?'<label class="ss-period"><small>更新频率</small><select data-sub-frequency="'+j+'" aria-label="'+esc(p.name)+' 更新频率">'+studioSubOptions(p)+'</select></label>':'<div class="ss-period"><small>更新方式</small><span>手动编辑</span></div>'
@@ -24599,11 +25036,11 @@ async function studioSubsAction(code){
 // Work against a candidate so bad input can never replace a working feed.
 // A timer only owns remote nodes. A user-edited document owns its entire set
 // until explicitly restored, including deletions, additions and renames.
-function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downloaded}){
+function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downloaded,subscriptionClient=savedFeedClient(p)}){
  if(p&&!model.profiles.includes(p))issue('订阅已变化，请重新打开。')
  const remote=kind==='url'
- const address=remote?validateURL(url):''
- if(address&&address!==p?.url&&downloaded===undefined)issue('请先读取此地址并核对来源。')
+ const address=remote?subscriptionAddress(url):'',client=remote?feedClient(subscriptionClient):''
+ if(address&&downloaded===undefined&&(address!==p?.url||client!==savedFeedClient(p)))issue('请先读取此地址并核对来源和兼容模式。')
  const same=!!p&&downloaded===undefined&&text===studioSubText(p)
  const localEdit=remote&&!same&&text!==downloaded
  const label=String(name||'').trim()||(address?new URL(address).hostname:'订阅 '+(model.profiles.length+1))
@@ -24612,7 +25049,8 @@ function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downlo
  if(!same){
   const parsed=studioSubDecode(text,!remote&&kind==='blank')
   if(remote&&downloaded!==undefined&&p){
-   next=refreshedProfile(p,parsed,true,text).profiles[model.profiles.indexOf(p)]
+   const reset=address!==p.url||localEdit||!!p.sourceEdited
+   next=refreshedProfile(p,parsed,reset,text).profiles[model.profiles.indexOf(p)]
   }else{
    next.nodes=parsed.outbounds
    next.format=parsed.format
@@ -24623,6 +25061,7 @@ function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downlo
   next.sourceEdited=localEdit
  }
  Object.assign(next,{name:label,url:address,sourceKind:kind,enabled})
+ setFeedClient(next,client)
  studioSubPeriod(next,remote?minutes:0)
  setDoh(next,!!consent&&remote)
  const runtime=!p||p.enabled!==enabled||JSON.stringify(p.nodes)!==JSON.stringify(next.nodes)
@@ -24638,17 +25077,18 @@ function studioSubEditor(p,kind){
   '<div class="ss-pair">'+input('label','订阅名称',p?.name||'','maxlength="64" placeholder="输入名称" autocomplete="off"')+
   '<div data-remote><label class="w-field">自动更新频率<select name="frequency">'+studioSubOptions(period)+'</select></label>'+
   input('minutes','更新间隔（分钟）',period.period,'type="number" min="0" max="43200" step="1" placeholder="0 关闭自动更新"')+'</div></div>'+
-  '<div data-remote><div class="ss-read">'+input('url','来源 URL','','type="password" autocomplete="off" spellcheck="false" placeholder="https://…"')+
+  '<div data-remote><div class="ss-read">'+input('url','来源 URL','','type="password" autocomplete="off" spellcheck="false" placeholder="https://… 或 sub://…"')+
   '<button type="button" data-read class="work-btn">'+i('cloud-download',15)+'读取订阅</button></div>'+
+  '<div class="ss-pair">'+feedClientField(p)+'<small>每次只用所选标识读取一次，自动识别格式。若服务商限制激活次数，请避免反复读取或更换标识。</small></div>'+
   dohPanel(p?.url?new URL(p.url).hostname:'',p?dohAllowed(p):false,!!p?.url)+'</div>'+
   '<div class="ss-file" data-file>'+input('file','选择本地文件或二维码图片','','type="file" accept=".txt,.yaml,.yml,.json,.conf,.ini,.list,.png,.webp,.jpg,.jpeg,text/plain"')+'</div>'+
+  '<div class="ss-feedback" role="status" data-feedback></div>'+
   '<div class="ss-codebar">'+i('file-text',16)+'<label for="ss-code">源文件</label>'+
   '<button data-check type="button" class="work-btn">'+i('check',15)+'检查</button></div>'+
   '<textarea name="source" id="ss-code" spellcheck="false" autocapitalize="off" autocomplete="off" rows="8" placeholder="粘贴 Clash YAML、Shadowrocket 订阅、节点分享链接或 sing-box JSON。只导入节点，忽略策略组和规则。"></textarea>'+
-  '<div class="ss-feedback" role="status" data-feedback></div>'+
   '<div class="ss-foot">'+checked('enabled','启用此订阅',p?.enabled??true)+
   '<small data-help></small></div>'
- let downloaded,loadedURL='',loading=false,reading=false,hasChanges=false,loadVersion=0
+ let downloaded,loadedURL='',loadedClient='',loading=false,reading=false,hasChanges=false,loadVersion=0
  const current=()=>{
   if(owner!==model||rev!==version||p&&(!model.profiles.includes(p)||JSON.stringify(p)!==original))
    issue('工作区已变化，请重新打开订阅。')
@@ -24656,17 +25096,21 @@ function studioSubEditor(p,kind){
  const form=openDialog(p?'编辑源文件':'添加订阅',body,async(data,_,trigger)=>{
   if(loading)issue('正在读取本地文件，请稍候。')
   current()
-  const remote=kind==='url',url=remote?validateURL(String(data.get('url')||'').trim()):''
+  if(offerSubscription())return false
+  const remote=kind==='url',url=remote?subscriptionAddress(data.get('url')):''
+  const client=remote?feedClient(data.get('subscriptionClient')??savedFeedClient(p)):''
   const retry=trigger&&trigger!==submit
-  if(remote&&(reading||retry||loadedURL!==url&&p?.url!==url)){
+  const matching=downloaded!==undefined?loadedURL===url&&loadedClient===client:p?.url===url&&savedFeedClient(p)===client
+  if(remote&&(reading||retry||!matching)){
    if(!retry&&(source.value!==base||p?.sourceEdited||p?.overrides?.length)&&
     source.value!==downloaded&&!window.confirm('重新读取将替换编辑框中的内容。保存前不会改动订阅，继续读取吗？'))return false
-   const answer=await dns.read(url,trigger)
+   const answer=await dns.read(url,trigger,client)
    if(!answer)return false
    current()
    if(typeof answer.text!=='string'||encoder.encode(answer.text).length>4194304)issue('来源过大，请使用 4 MiB 以内的文件。')
    if(!answer.text.trim())issue('来源为空，已保留当前内容。')
-   loadedURL=url
+   loadedURL=url;loadedClient=client
+   dns.reset(url)
    source.value=answer.text
    downloaded=source.value
    hasChanges=true
@@ -24674,15 +25118,16 @@ function studioSubEditor(p,kind){
    inspect()
    return false
   }
-  if(remote&&downloaded!==undefined&&loadedURL!==url)issue('地址已变化，请重新读取该订阅。')
   const text=source.value
-  if(p?.overrides?.length&&(text!==base||downloaded!==undefined)&&!window.confirm('保存将用编辑框中的节点替代原有的本机节点覆盖。继续吗？'))return false
   if(p?.nodes.length&&!text.trim()&&!window.confirm('这会清空此订阅中的节点，仍要保存吗？'))return false
   const {candidate,runtime,next}=studioSubCandidate(p,{
-   kind,text,name:data.get('label'),url,enabled:data.has('enabled'),consent:remote&&dns.remember(url),
+   kind,text,name:data.get('label'),url,subscriptionClient:client,enabled:data.has('enabled'),consent:remote&&dns.remember(url),
    minutes:data.get('frequency')==='custom'?data.get('minutes'):data.get('frequency'),
    downloaded:remote?downloaded:undefined
   })
+  if(p?.overrides?.length&&!next.overrides?.length&&!window.confirm('保存将用编辑框中的节点替代原有的本机节点覆盖。继续吗？'))return false
+  const drop=remote&&subscriptionDrop(p,next.nodes.length)
+  if(drop&&!window.confirm(drop+'确认用这些节点替换原订阅吗？'))return false
   if(runtime&&next.enabled&&list(candidate).length)await checkSourceModel(candidate)
   current()
   rememberVersion(model,candidate,p?'编辑订阅之前':'添加订阅之前')
@@ -24713,13 +25158,17 @@ function studioSubEditor(p,kind){
  const inspect=()=>{
   error.hidden=true
   updateHelp()
-  const result=studioSubDecode(source.value,kind==='blank')
   feedback.textContent=''
+  const result=studioSubDecode(source.value,kind==='blank')
+  const retain=p?.url===loadedURL&&source.value===downloaded&&!p?.sourceEdited
+  const nodes=retain?overridesFor(p,result.outbounds):result.outbounds
+  const warnings=result.warnings.filter(w=>!result.ignored||!w.startsWith('已略过内置出站'))
+  feedback.textContent=[subscriptionSummary(result),subscriptionDrop(p,nodes.length),...warnings].filter(Boolean).join(' ')
+  feedback.scrollIntoView?.({block:'nearest'})
   if(p&&!p.sourceID&&!p.externalPrefix&&!p.externalRelay&&!p.proxyAlias){
-   const pending={...p,enabled:fields.enabled?.checked??p.enabled,nodes:result.outbounds}
+   const pending={...p,enabled:fields.enabled?.checked??p.enabled,nodes}
    checkSourceReferences(model.profiles.map(row=>row===p?pending:row))
   }
-  feedback.textContent=[result.format+' · '+result.outbounds.length+' 个节点',...result.warnings].join(' ')
  }
  const custom=()=>{
   const active=kind==='url'&&fields.frequency.value==='custom'
@@ -24740,17 +25189,32 @@ function studioSubEditor(p,kind){
   custom()
   updateHelp()
  }
+ // Files, QR images and pasted sub:// wrappers switch to a URL preview.
+ // A downloaded document must never prompt or trigger a nested fetch.
+ const offerSubscription=()=>{
+  if(!/^\s*sub:/i.test(source.value)||kind==='url'&&source.value===downloaded)return false
+  if(p&&!p.url)issue('这是订阅地址，请使用「添加订阅」导入。')
+  const url=subscriptionAddress(source.value)
+  if(kind!=='url')select('url')
+  else source.value=base
+  fields.url.value=url
+  dns.reset(url)
+  feedback.textContent='已识别订阅地址 · '+new URL(url).hostname+'。请核对来源与兼容模式，再点击「读取订阅」。'
+  feedback.scrollIntoView?.({block:'nearest'})
+  return true
+ }
  select(kind)
  for(const choice of form.querySelectorAll('[data-origin]'))choice.onclick=()=>select(choice.dataset.origin)
  fields.frequency.onchange=custom
  fields.url.oninput=()=>{dns.reset(fields.url.value);feedback.textContent=''}
+ fields.subscriptionClient.onchange=()=>{feedback.textContent='请重新读取以预览当前兼容模式的节点。'}
  get('[data-read]').onclick=()=>{
   reading=true
   try{form.requestSubmit(submit)}finally{reading=false}
  }
  get('[data-check]').onclick=()=>{
   feedback.textContent=''
-  try{inspect()}catch(ex){dialogError(form,ex)}
+  try{if(!offerSubscription())inspect()}catch(ex){dialogError(form,ex)}
  }
  fields.file.onchange=async()=>{
   const file=fields.file.files[0]
@@ -24762,6 +25226,7 @@ function studioSubEditor(p,kind){
    const text=await readFile(file)
    if(!dialog.open||id!==loadVersion)return
    source.value=text
+   if(offerSubscription())return
    if(!fields.label.value.trim())fields.label.value=file.name.replace(/\.[^.]+$/,'').slice(0,64)
    inspect()
   }catch(ex){if(id===loadVersion)dialogError(form,ex)}
@@ -24862,7 +25327,7 @@ function webImportEntry(source,raw){
 }
 function webImportOptions(next,batch,withDNS){
  if(!withDNS||!batch.dnsProfile?.text)return next
- const candidate={...next,policy:{...next.policy,dnsProfile:batch.dnsProfile.text}}
+ const candidate={...next,policy:{...next.policy,smartDNS:false,dnsProfile:batch.dnsProfile.text}}
  currentModel(candidate);spSize(candidate)
  return candidate
 }
@@ -24903,8 +25368,8 @@ function webPreviewInfo(source,next,batch,file,label){
   note('另存为新策略并启用。原策略文件及独立订阅会保留。'+(model.mode===0?'':'当前模式不变，切回规则模式后使用分流规则。'))+
   (batch.ignored?.length?note('未支持的配置段仅保留原文。'):'')+
   (batch.smartProbe?note('保留当前测速设置。'):'')+
-  (dns?'<div><pre class="w-source">'+esc(dns)+'</pre>'+checked('dns','同时使用上面的 DNS 和域名映射',true)+
-    note('此设置会影响整个工作区，切换策略后仍然生效。取消勾选可保留当前 DNS。')+'</div>':note('未指定 DNS，保留当前解析设置。'))+
+  (dns?'<div><pre class="w-source">'+esc(dns)+'</pre>'+checked('dns','同时使用上面的 DNS 和域名映射',!model.policy.smartDNS)+
+    note('选中会关闭智能 DNS 分流并影响整个工作区，切换策略后仍然生效。不勾选可保留当前 DNS。')+'</div>':note('未指定 DNS，保留当前解析设置。'))+
   (stat.running?note('应用会重启内核并中断现有连接。')+(allowTun?checked('tun','确认继续使用 TUN'):'')+
    (allowSystemProxy?checked('sys','确认继续使用系统代理'):''):'')+'</div>'
  return {next,batch,info,file}
@@ -24926,7 +25391,7 @@ function studioWebOpen(input){
   note('仅从信任的来源读取。读取后可预览节点、规则和 DNS，外部订阅和规则集会单独征求确认。')
  openDialog('导入到 infin',intro,async()=>{
   guard()
-  const raw=existing?null:await getRemote(source.url)
+  const raw=existing?null:await getRemote(source.url,false,source.draft?defaultFeedClient:'infin')
   guard()
   let preview
   if(source.draft)preview=webDraftPreview(source,raw)
@@ -24982,7 +25447,8 @@ function studioWebSettings(){
 
 ;
 // Desktop Studio. The view projects real workspaces, sing-box selectors, and
-// host-managed strategy snapshots. No measurements or samples are persisted.
+// host-managed strategy snapshots. Live health and saved latency history are
+// independent. Rendering a snapshot must never create a persistent sample.
 const sgNames={selector:'手动选择',smart:'Smart 选路',urltest:'自动测速',fallback:'故障转移','load-balance':'负载均衡',chain:'链式代理',subnet:'按网络选择'}
 const sgMethods={delay:'延迟测速',udp:'UDP 检测',bandwidth:'下载测速',upload:'上传测速'}
 const sgOwners=new WeakMap()
@@ -25106,7 +25572,7 @@ function sgHeader(graph,g,eye,home=false){
   else detail=sgNames[child.type]||detail
  }
  const ms=delays.get(snap.selected)
- if(Number.isFinite(ms))detail+=' · '+ms+' ms'
+ if(Number.isFinite(ms))detail+=' · 首响 '+ms+' ms'
  // The overview has its own status line. Keep Smart stable until it has a real selection.
  if(home&&!title&&g.type==='smart'){title=sgNames.smart;detail='按站点与协议选择'}
  if(snap.pending&&(!home||stat.running))detail+=' · '+snap.pending
@@ -25134,7 +25600,46 @@ function sgDefault(){
  return Object.hasOwn(sgMethods,model.probeDefault)?model.probeDefault:'delay'
 }
 function studioGroupSettings(){
- return mini('sg-default','默认测速 · '+sgMethods[sgDefault()],'gauge')+mini('probe-settings','测速参数','sliders-horizontal')
+ return mini('sg-default','默认测速 · '+sgMethods[sgDefault()],'gauge')+mini('sg-delay-settings','延迟设置','sliders-horizontal')+mini('probe-settings','传输设置','sliders-horizontal')
+}
+function sgTestTarget(target){
+ return target.url+' · '+target.timeoutMS+' ms 超时'
+}
+function sgDelaySettings(){
+ const initial=model,options=delayOptions()
+ const targets=smartProbeURLs.map(url=>'<option value="'+esc(url)+'"'+(url===options.url?' selected':'')+'>'+esc(url)+'</option>').join('')
+ const field=(key,label,min,max)=>input(key,label,options[key],'type="number" min="'+min+'" max="'+max+'" required')
+ const form=openDialog('延迟设置','<label class="w-field"><span>检测目标 · HTTPS 204</span><select name="url">'+targets+'</select></label>'+
+  '<div class="probe-grid">'+field('timeoutMS','超时（100–10000 毫秒）',100,10000)+field('count','每个节点测试次数（1–5）',1,5)+
+  field('parallel','同时测速节点数（1–4）',1,4)+field('interval','失败复测（0 关闭，15–300 秒）',0,300)+'</div>'+
+  note('连续点测和一键测速共用并发设置。每测完一个节点，就开始下一个。1 秒未收到首响时先提示，达到超时时间才算超时。首响先显示，复用耗时随后补充。')+
+  note('只把首次请求返回 204 计为成功。整组测试优先使用 Smart 组的专用目标和超时。')+
+  note('启用后，本次会话内失败的节点最多自动复测两轮，第二轮等待时间翻倍。直连和旧版接口不自动复测。')+
+  '<div class="w-actions"><button type="button" class="work-btn danger" data-clear-all>清空所有延迟历史</button></div>',data=>{
+   if(model!==initial)issue('工作区已变化，请重新打开。')
+   if(activeProbe)issue('请等当前测试结束。')
+   const url=data.get('url')
+   if(!smartProbeURLs.includes(url))issue('请选择列表中的检测目标。')
+   const read=key=>Number(data.get(key))
+   const timeoutMS=read('timeoutMS'),count=read('count'),parallel=read('parallel'),interval=read('interval')
+   if(![timeoutMS,count,parallel,interval].every(Number.isInteger)||timeoutMS<100||timeoutMS>10000||count<1||count>5||parallel<1||parallel>4)
+    issue('请按标注的范围填写整数。')
+   if(interval!==0&&(interval<15||interval>300))issue('复测间隔为 15 至 300 秒，填 0 关闭。')
+   model.delayOptions={url,timeoutMS,count,parallel,interval}
+   clearMeasurements();save();render();say('延迟设置已更新')
+  })
+ form.querySelector('[data-clear-all]').onclick=()=>sgClearHistory(form,initial)
+}
+function sgClearHistory(form,initial,item){
+ const scope=item?'「'+item.tag+'」在所有网络和目标上的':'所有节点的'
+ confirmAction('清空延迟历史','将清空'+scope+'延迟记录。此操作无法撤销。',async()=>{
+  if(initial!==model)issue('工作区已变化，请重新打开。')
+  await clearDelayHistory(item)
+  if(initial!==model)return
+  if(item){sgState().history.delete(item.tag);form.closest('dialog').close()}
+  else studioClearTrends()
+  refreshNodes();say('延迟历史已清空')
+ },'确认清空')
 }
 function sgPreset(){
  const options=Object.entries(sgMethods).map(([k,v])=>'<option value="'+k+'" '+(k===sgDefault()?'selected':'')+'>'+v+'</option>').join('')
@@ -25374,7 +25879,7 @@ function sgFavoriteSet(){
  return new Set(Array.isArray(model.studioFavorites)?model.studioFavorites.filter(v=>typeof v==='string'):[])
 }
 function sgRows(graph,g,snap){
- const state=sgState(),stars=sgFavoriteSet(),term=state.search.trim().toLowerCase()
+ const state=sgState(),stars=sgFavoriteSet(),term=state.search.trim().toLowerCase(),now=Date.now()
  if(state.epoch!==probeRevision){state.history.clear();state.epoch=probeRevision}
  const rows=g.members.map((name,index)=>{
   const item=graph.sources.get(name),group=graph.byTag.get(name),star=stars.has(name)
@@ -25382,29 +25887,36 @@ function sgRows(graph,g,snap){
   const data=measured.get(name),ping=delays.get(name)
   const detail=group?sgNames[group.type]+' · '+group.members.length+' 项':item?
    [item.source,InfinCodec.protocolName(item.node),item.node.detour?'经 '+item.node.detour:''].filter(Boolean).join(' · '):'本地出口'
-  const samples=state.history.get(name)||[]
-  function append(at,value){
-   if(Number.isFinite(at)&&at>0&&at>=(state.historySince||0)&&Number.isFinite(value)&&value>=0&&at>(samples.at(-1)?.at||0)){
-    samples.push({at,value})
-    if(samples.length>22)samples.shift()
-    state.history.set(name,samples)
-   }
+  // The miniature trend only reflects manual measurements in this session.
+  // A Smart score or core snapshot may be reused across many polls.
+  const samples=state.history.get(name)||[],at=data?.delay?.measuredAt
+  if(at>=(state.historySince||0)&&at>(samples.at(-1)?.at||0)&&Number.isFinite(ping)){
+   samples.push({at,value:ping})
+   if(samples.length>22)samples.shift()
+   state.history.set(name,samples)
   }
+  let automatic
   if(stat.running&&!dirty&&!readIssues.proxies&&!readIssues.status&&item){
    const history=runtime[name]?.history
-   if(Array.isArray(history))for(const row of history.slice(-22)){
-    if(row?.delay>0)append(Date.parse(row.time),row.delay)
+   if(Array.isArray(history)&&history.length){
+    const row=history.at(-1)
+    if(row?.delay>0)automatic={at:Date.parse(row.time),ms:row.delay,source:'内核'}
    }
   }
-  if(stats?.available)append(stats.testedAt,stats.testMs)
-  if(data?.delay)append(data.delay.measuredAt,ping)
-  const latest=samples.at(-1),explicit=typeof ping==='string'&&(!data?.delay||!(latest?.at>data.delay.measuredAt))
-  const ms=explicit?null:latest?.value??(Number.isFinite(ping)?ping:undefined)
-  const label=explicit?ping:Number.isFinite(ms)?ms+' ms':'测延迟'
-  let memo=stats?.testedAt&&!stats.available?'检测未通过':''
-  if(stats?.tcp?.good)memo='TCP '+stats.tcp.ms+' ms'
-  const extras=[udpChecks.get(name),rates.has(name)?'↓ '+rates.get(name):'',uploads.has(name)?'↑ '+uploads.get(name):''].filter(Boolean)
-  if(extras.length)memo=extras.join(' · ')
+  if(stats?.testedAt&&stats.testedAt>=(automatic?.at||0))automatic={at:stats.testedAt,ms:stats.available?stats.testMs:null,source:g.type==='smart'?'Smart':'组内'}
+  const fresh=automatic&&automatic.at>now-delayTTL&&automatic.at>=(state.historySince||0)
+  const recovered=fresh&&Number.isFinite(automatic.ms)&&automatic.at>at&&typeof ping==='string'
+  const current=fresh&&(ping===undefined||recovered)?automatic.ms??'未通过':ping
+  const ms=Number.isFinite(current)?current:null
+  const expired=delayExpired(name)||automatic&&!fresh
+  const label=typeof current==='string'?current:ms!==null?ms+' ms':expired?'已过期':'未测'
+  const memo=[
+   !recovered&&typeof ping==='string'&&data?.delay?'204 检测未通过'+(data.delay.failure?' · '+delayFailures[data.delay.failure]:''):'',
+   fresh&&(automatic.at>=at||!at)?automatic.source+(Number.isFinite(automatic.ms)?' 检测 '+automatic.ms+' ms':' 检测未通过'):'',
+   stats?.tcp?.good?'TCP '+stats.tcp.ms+' ms':'',
+   delayRetries.has(name)?'等待复测':'',
+   udpChecks.get(name),rates.has(name)?'↓ '+rates.get(name):'',uploads.has(name)?'↑ '+uploads.get(name):''
+  ].filter(Boolean).join(' · ')
   return {name,index,item,group,detail,memo,ms,label,samples,star}
  })
  const result=rows.filter(r=>(!state.favorites||r.star)&&(!term||[r.name,r.detail,r.item?.node.server].join(' ').toLowerCase().includes(term)))
@@ -25445,16 +25957,18 @@ function sgMonitor(g,snap){
 }
 function sgToolbar(g){
  const state=sgState(),stars=sgFavoriteSet(),count=g.members.filter(name=>stars.has(name)).length
+ const options=delayOptions()
  return '<div class="sg-tools sg-actions">'+sgBtn('all','全部 <small>'+g.members.length+'</small>','sg-chip',sgPressed(!state.favorites))+
   sgBtn('fav','收藏 <small id="sg-stars">'+count+'</small>','sg-chip',sgPressed(state.favorites))+
   '<span class="sg-space"></span><label class="sg-search">'+i('search',15)+'<input id="sg-query" type="search" value="'+esc(state.search)+'" maxlength="100" autocomplete="off" aria-label="搜索组内线路" placeholder="搜索组内线路"></label>'+
+  sgBtn('delay-settings',i('sliders-horizontal',15)+'延迟设置','sg-chip','title="'+esc(sgTestTarget(options)+' · 每节点 '+options.count+' 次')+'"')+
   '<div class="sg-test">'+sgBtn('batch',i('gauge',16)+'一键测速','','title="按当前筛选测试 · '+sgMethods[sgDefault()]+'"')+
   sgIcon('batch-menu','ellipsis','更多测速方式')+'</div></div>'
 }
 function sgTrend(row){
  const history=row.samples
  const bars=history.map(s=>'<i style="height:'+Math.round(3+16*s.value/(s.value+80))+'px"></i>').join('')
- const hint=history.length?'最近 '+history.length+' 次延迟 · '+history.map(s=>s.value).join(' / ')+' ms':'暂无延迟样本'
+ const hint='查看延迟历史与分布'+(history.length?' · 本次会话最近 '+history.length+' 次首响 · '+history.map(s=>s.value).join(' / ')+' ms':'')
  return sgBtn('detail:'+row.index,'<span>'+bars+'</span>','sg-wave','aria-label="'+esc(row.name+' '+hint)+'" title="'+esc(hint)+'"')
 }
 function sgLine(g,snap,row){
@@ -25465,8 +25979,10 @@ function sgLine(g,snap,row){
  const glyph=group?i('waypoints',17):item?i('globe',17):i('ethernet-port',17)
  const title='<span class="sg-mark">'+mark+'</span><span class="sg-glyph">'+glyph+'</span><span class="sg-text"><b>'+esc(sgCaption(name))+'</b><small>'+esc(detail)+'</small>'+(memo?'<small>'+esc(memo)+'</small>':'')+'</span>'
  const line=sgBtn('member:'+k,title+(live?'<span class="sg-status">'+live+'</span>':''),'sg-pick',manual?sgPressed(selected):'aria-haspopup="dialog"')
- const strength=!Number.isFinite(ms)?'':ms<90?' good':ms<160?' fair':' slow'
- const delay=item?sgBtn('ping:'+k,i('signal',15)+esc(label),'sg-latency','title="单测延迟 · '+esc(name)+'"'):'<span></span>'
+ const reading=listDelay(name),value=reading?.value??ms
+ const strength=!Number.isFinite(value)?'':value<90?' good':value<160?' fair':' slow'
+ const hint=item?esc(['单测延迟',name,reading?.title,sgTestTarget(delayTarget(item))].filter(Boolean).join(' · ')):''
+ const delay=item?sgBtn('ping:'+k,reading?.html??(i('signal',15)+esc(label)),'sg-latency'+(label==='1s 内无返回'?' sg-waiting':''),'title="'+hint+'"'+(reading?' aria-label="'+hint+'"':'')):'<span></span>'
  const favorite=item?sgBtn('star:'+k,i('star',17),'sg-star',sgPressed(star)+' aria-label="'+esc((star?'取消收藏 ':'收藏 ')+name)+'"'):'<span></span>'
  const more=item?sgIcon('menu:'+k,'ellipsis','更多操作 · '+name,'sg-extra'):group&&model.mode===0?sgIcon('open:'+k,'chevron-right','进入 '+name,'sg-extra'):'<span></span>'
  return '<div class="sg-line'+strength+(selected?' sg-chosen':'')+'" '+(item?'data-sg-item="'+k+'"':'')+'>'+line+(item?sgTrend(row):'<span></span>')+delay+favorite+more+'</div>'
@@ -25480,7 +25996,7 @@ function sgContents(graph,g){
  if(g.type==='subnet'&&snap.network)pre+='<div class="sg-tools">按网络选择<span class="sg-space"></span>'+mini('subnet-choose:'+g.index,'临时选择')+(snap.network.rule===-1?mini('subnet-auto:'+g.index,'恢复自动'):'')+'</div>'
  const rows=sgRows(graph,g,snap)
  const order=['arrow-up-down','arrow-up','arrow-down'][state.sort]
- const heading='<div class="sg-line sg-head"><span>组内线路</span><span>延迟趋势</span>'+sgBtn('sort','延迟'+i(order,14))+'</div>'
+ const heading='<div class="sg-line sg-head"><span>组内线路</span><span>延迟历史</span>'+sgBtn('sort','延迟'+i(order,14),'','title="按首响延迟排序"')+'</div>'
  const span=60,max=Math.ceil(rows.length/span)
  state.page=Math.max(0,Math.min(state.page,max-1))
  const pager=max<=1?'':'<div class="sg-tools sg-pager">'+(state.page?mini('sg-prev','上一页'):'')+(state.page+1)+' / '+max+(state.page+1<max?mini('sg-next','下一页'):'')+'</div>'
@@ -25595,15 +26111,18 @@ function sgDispatch(code){
 function sgMore(g,rows,item){
  const items=item?[item]:rows.filter(r=>r.item).map(r=>r.item)
  if(!items.length)issue('没有可测的线路。')
+ const group=item?'':sgProbeGroup(g,items)
+ const target=group&&model.smartProbe?'整组测试会在确认时列出 Smart 目标和超时。':'延迟目标 · '+sgTestTarget(delayTarget(items[0],group))
  const commands=Object.entries(sgMethods).map(([kind,text])=>'<button type="button" class="work-btn" data-kind="'+kind+'">'+esc(text)+'</button>').join('')
  const actions=item&&Number.isInteger(item.index)?'<div class="w-actions">'+mini('edit:'+item.index,'编辑线路','pencil')+mini('share:'+item.index,'分享','square-arrow-out-up-right')+mini('delete:'+item.index,'删除','trash-2','danger')+'</div>':''
+ const tools=item?mini('sg-detail:'+rows.find(r=>r.item===item).index,'延迟历史','history')+mini('sg-delay-settings','延迟设置','sliders-horizontal'):studioGroupSettings()+mini('add','手动添加线路','plus')
  const form=openDialog(item?item.tag:'测速方式 · '+items.length+' 条线路','<div class="w-actions">'+commands+mini('direct-test','直连对照','globe')+'</div>'+
-  (item?probeSummary(item.tag)+actions:'<div class="w-actions">'+studioGroupSettings()+mini('add','手动添加线路','plus')+'</div>'))
+  note(target)+'<div class="w-actions">'+tools+'</div>'+(item?probeSummary(item.tag)+actions:''))
  for(const b of form.querySelectorAll('[data-kind],[data-act]'))b.onclick=()=>{
   form.closest('dialog').close()
   if(b.dataset.act)return sgDispatch(b.dataset.act)
   try{
-   Promise.resolve(requestProbe(b.dataset.kind,items,!item,sgProbeGroup(g,items))).catch(e=>say(problem(e)))
+   Promise.resolve(requestProbe(b.dataset.kind,items,!item,group)).catch(e=>say(problem(e)))
   }catch(e){say(problem(e))}
  }
 }
@@ -25631,14 +26150,70 @@ function sgInspect(g,snap,k){
   form.querySelector('[data-temp]').onclick=()=>{dialog.close();smartControl(snap.stats,member)}
  }
 }
-function sgHistory(row){
- const times=row.samples.slice().reverse().map(({at,value})=>'<div class="w-split"><span>'+esc(when(at))+'</span><b>'+esc(value)+' ms</b></div>').join('')
- openDialog(row.name,probeSummary(row.name)+(times?'<h3>延迟记录</h3>'+times:note('暂无延迟记录。单击延迟按钮可测试当前线路。')))
+function sgHistorySummary(samples,{hours=24,network,url,now=Date.now()}){
+ const rows=samples.filter(s=>s.at>=now-hours*3600000&&s.at<=now&&
+  (network===undefined||(s.network||'')===network)&&(!url||s.url===url)).sort((a,b)=>a.at-b.at)
+ if(!rows.length)return note(samples.length?'此范围暂无延迟记录。请尝试切换网络、目标或时间范围。':'暂无延迟记录。单击线路的延迟按钮可开始测试。')
+ const ok=s=>!s.error&&Number.isFinite(s.ms)&&s.ms>=0
+ const passed=rows.filter(ok),values=passed.map(s=>s.ms).sort((a,b)=>a-b)
+ const n=values.length,timeouts=rows.filter(s=>s.error==='timeout').length
+ const median=n?(values[Math.floor((n-1)/2)]+values[Math.floor(n/2)])/2:null
+ const p95=values[Math.ceil(.95*n)-1]
+ const ms=value=>Number.isFinite(value)?value+' ms':'—'
+ const metric=(label,value)=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>'
+ const rate=Math.round(10000*n/rows.length)/100+'%'
+ const metrics='<div class="sg-metrics">'+metric('尝试',rows.length+' 次')+metric('成功率',rate)+metric('中位数',ms(median))+metric('P95',ms(p95))+'</div>'+
+  '<div class="sg-counts"><span>通过 '+n+' · 超时 '+timeouts+' · 失败 '+(rows.length-n-timeouts)+'</span><span>最近成功 '+(n?esc(when(passed.at(-1).at)):'—')+'</span></div>'
+ const status=s=>ok(s)?ms(s.ms):delayFailures[s.error]||delayFailures.failed
+ const recent=rows.slice(-40),peak=Math.max(1,...recent.filter(ok).map(s=>s.ms))
+ const bars=recent.map(s=>{
+  const text=esc(when(s.at)+' · '+status(s))
+  return '<span title="'+text+'" aria-label="'+text+'">'+(ok(s)?'<i style="height:'+Math.max(3,Math.round(100*s.ms/peak))+'%"></i>':'<b>×</b>')+'</span>'
+ }).join('')
+ const trend='<h3>延迟趋势 <small>最近 '+recent.length+' 次 · 按测试顺序</small></h3><div class="sg-timeline">'+bars+'</div>'+
+  '<div class="sg-counts"><span>'+esc(when(recent[0].at))+'</span><span>'+(recent.length>1?esc(when(recent.at(-1).at)):'')+'</span></div>'
+ const bounds=[50,100,200,400,800,Infinity],bins=bounds.map(()=>0)
+ for(const value of values)bins[bounds.findIndex(limit=>value<limit)]++
+ const labels=['&lt;50','50–99','100–199','200–399','400–799','≥800']
+ const histogram='<h3>延迟分布 <small>成功首响 · 毫秒</small></h3>'+(n?
+  '<div class="sg-distribution">'+bins.map((count,k)=>'<div><b>'+count+'</b><span><i style="height:'+100*count/Math.max(...bins)+'%"></i></span><small>'+labels[k]+'</small></div>').join('')+'</div>':
+  note('暂无成功样本。'))
+ const records=rows.slice(-50).reverse().map(s=>{
+  const extra=[s.network?'网络 '+s.network.slice(0,6):'网络未识别',s.url?.split('/')[2],s.timeoutMS?'超时 '+s.timeoutMS+' ms':''].filter(Boolean)
+  const warm=ok(s)&&Number.isFinite(s.warmMS)?' · 复用 '+ms(s.warmMS):''
+  return '<div><span>'+esc(when(s.at))+'</span><b>'+esc(status(s)+warm)+'</b><small>'+esc(extra.join(' · '))+'</small></div>'
+ }).join('')
+ return metrics+trend+histogram+'<details class="sg-samples"><summary>测试明细'+(rows.length>50?' · 最近 50 次':'')+'</summary>'+records+'</details>'
+}
+async function sgHistory(row){
+ const initial=model,item=row.item||row,version=probeRevision,samples=await delayHistory(item)
+ if(model!==initial||version!==probeRevision)return
+ const networks=[...new Set(samples.map(s=>s.network||''))],urls=[...new Set(samples.map(s=>s.url))]
+ const network=networks.includes(stat.network)?stat.network:networks.at(-1)
+ const latest=samples.filter(s=>(s.network||'')===network).at(-1)
+ const filters={hours:24,network,url:latest?.url}
+ const field=(label,key,options)=>'<label class="w-field"><span>'+label+'</span><select name="'+key+'">'+
+  options.map(([value,text])=>'<option value="'+esc(value)+'"'+(value===filters[key]?' selected':'')+'>'+esc(text)+'</option>').join('')+'</select></label>'
+ const duration=field('时间范围','hours',[[1,'近 1 小时'],[24,'近 24 小时'],[168,'近 7 天']])
+ const source=networks.length?field('网络','network',networks.map(key=>[key,key?(key===stat.network?'当前 · ':'')+key.slice(0,6):'网络未识别'])):''
+ const target=urls.length?field('检测目标','url',urls.map(url=>[url,url.split('/')[2]])):''
+ const current=probeSummary(item.tag)
+ const form=openDialog('延迟历史 · '+item.tag,'<section class="sg-history"><div class="sg-filters">'+duration+source+target+'</div>'+
+  '<div data-chart aria-live="polite">'+sgHistorySummary(samples,filters)+'</div>'+
+  (current?'<details class="sg-samples"><summary>当前测速详情</summary>'+current+'</details>':'')+
+  note('仅统计手动延迟测试和失败复测。复用耗时单独列出。保留近 7 天记录，全部节点合计最多 8192 条。')+
+  (samples.length?'<div class="w-actions"><button type="button" class="work-btn danger" data-clear>清空此节点历史</button></div>':'')+'</section>')
+ form.onchange=()=>{
+  const data=new FormData(form)
+  form.querySelector('[data-chart]').innerHTML=sgHistorySummary(samples,{hours:Number(data.get('hours')),network:data.get('network')??undefined,url:data.get('url')})
+ }
+ if(samples.length)form.querySelector('[data-clear]').onclick=()=>sgClearHistory(form,initial,item)
 }
 async function studioGroupAction(code){
  const [action,arg]=code.slice(3).split(':'),k=Number(arg)
  if(action==='default')return sgPreset()
  sgCanEdit()
+ if(action==='delay-settings')return sgDelaySettings()
  const state=sgState(),graph=sgGraph(),g=sgGroup(graph),snap=sgSnapshot(g)
  if(action==='exit')return sgEditExit(g)
  if(action==='recheck'){
@@ -25871,9 +26446,304 @@ async function studioAppUpdateAction(action){
 }
 
 ;
+// Both the sign-in page and the overview use this self-contained illustration.
+function serverDiagram(){
+ const unit=y=>`<g transform="translate(0 ${y})" stroke-linejoin="round">
+  <path d="M119 81 215 35 311 81 215 127Z" fill="url(#sv-lid)" stroke="#7c9bff"/>
+  <path d="M119 81 215 127V157L119 111Z" fill="url(#sv-front)" stroke="#889bff"/>
+  <path d="M215 127 311 81V111L215 157Z" fill="url(#sv-side)" stroke="#8399fa"/>
+  <g transform="matrix(1 .48 0 1 131 102)">
+   <rect y="-6" width="44" height="11" rx="3" fill="#0c1d5b"/>
+   <path d="M5 0h20" stroke="#8bafff" stroke-width="2"/>
+   <circle cx="60" r="2.6" fill="#92edff"/><circle cx="69" r="2.6" fill="#bcacff"/>
+  </g>
+  <path transform="matrix(1 -.48 0 1 229 130)" d="M0 0v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12" stroke="#0a195a" stroke-width="2"/>
+ </g>`
+ return `<svg class="sv-diagram" aria-hidden="true" viewBox="0 0 430 290" fill="none">
+  <defs>
+   <linearGradient id="sv-lid" x2="1" y2=".45"><stop stop-color="#3ad1fb"/><stop offset="1" stop-color="#7164ff"/></linearGradient>
+   <linearGradient id="sv-front"><stop stop-color="#315cbf"/><stop offset="1" stop-color="#29398a"/></linearGradient>
+   <linearGradient id="sv-side"><stop stop-color="#192e73"/><stop offset="1" stop-color="#453ea9"/></linearGradient>
+   <linearGradient id="sv-link"><stop stop-color="#42cafc"/><stop offset="1" stop-color="#aa95ff"/></linearGradient>
+  </defs>
+  <g stroke="url(#sv-link)" stroke-width="1.4">
+   <path opacity=".5" d="m98 189 117-56 117 56-117 56zM61 189l154-74 154 74-154 74Z"/>
+   <path d="m15 106 69 33v25l76 37m128-25 77-37v-26l49-24M338 204l43 21h34M92 204l-53 26M147 78l-51-25H57m229 19 42-20h38" stroke-dasharray="4 5"/>
+  </g>
+  <g fill="#91e7ff"><circle cx="39" cy="230" r="3"/><circle cx="84" cy="139" r="4"/><circle cx="57" cy="53" r="3"/></g>
+  <g fill="#beafff"><circle cx="365" cy="113" r="3"/><circle cx="381" cy="225" r="4"/><circle cx="366" cy="52" r="3"/></g>
+  ${unit(72)}${unit(36)}${unit(0)}
+  <path d="M215 81c-23-28-56-8-36 4 19 11 38-6 48-11 14-7 37-2 32 9-5 11-29 13-44-2Z" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+ </svg>`
+}
+
+function serverLogin(submit,message=''){
+ document.title='登录服务器 · infin'
+ const app=$('#app')
+ app.className=''
+ app.innerHTML=`<main class="sv-login">
+  <div class="sv-panel">
+   <div class="sv-cover">
+    <div class="brand">${brandMark('svLogin')}infin</div>
+    ${serverDiagram()}
+    <div class="sv-host">${i('server',16)}Linux 服务器<span>${esc(location.host)}</span></div>
+   </div>
+   <form class="sv-auth" autocomplete="off" method="post">
+    <h1>登录控制台</h1>
+    <p>在服务器的安装目录运行以下命令，复制输出的管理令牌。</p>
+    <code>${i('terminal',16)}./infin-server token</code>
+    <label for="sv-token">管理令牌</label>
+    <input id="sv-token" name="token" type="password" required placeholder="粘贴 64 位令牌" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="sv-error">
+    <div id="sv-error" role="alert">${esc(message)}</div>
+    <button type="submit">登录${i('arrow-right',17)}</button>
+    <details><summary>如何通过 SSH 隧道连接</summary>
+     <p>在这台电脑上运行下面的命令，将 user@host 换成服务器账号和地址。访问期间保持 SSH 窗口打开。</p>
+     <code>ssh -N -L 127.0.0.1:${esc(location.port||'18652')}:127.0.0.1:${esc(location.port||'18652')} user@host</code>
+    </details>
+   </form>
+  </div>
+ </main>`
+ const form=app.querySelector('form'),field=form.elements.token,button=form.querySelector('button'),error=form.querySelector('[role=alert]')
+ const reject=msg=>{
+  error.textContent=msg
+  field.setAttribute('aria-invalid','true')
+  field.focus()
+  field.select()
+ }
+ field.oninput=()=>{error.textContent='';field.removeAttribute('aria-invalid')}
+ form.onsubmit=async event=>{
+  event.preventDefault()
+  if(button.disabled)return
+  const value=field.value.trim()
+  if(!/^[0-9a-f]{64}$/i.test(value))return reject('请粘贴完整的 64 位十六进制令牌。')
+  button.disabled=field.readOnly=true
+  error.textContent=''
+  try{
+   if(await submit(value.toLowerCase())===false)reject('令牌不正确，请重新复制。')
+  }catch(e){
+   reject(e?.safe?e.message:'无法登录，请检查管理令牌和 SSH 连接。')
+  }finally{
+   button.disabled=field.readOnly=false
+  }
+ }
+}
+
+function serverSession(){
+ const online=connected&&!readIssues.status
+ const running=online&&stat.running
+ const missing=model.mode!==2&&!model.profiles.some(p=>p.enabled&&p.nodes.length)
+ const failed=online&&!running&&stat.serverRestoreFailed
+ const title=!online?'控制台连接中断':running?'代理运行中':failed?'代理恢复失败':!stat.available?'未找到内核':'代理已停止'
+ const meta=['Linux 服务器']
+ if(online&&stat.version)meta.push('sing-box '+stat.version)
+ if(running)meta.push('PID '+stat.pid)
+ let hint,actions=''
+ if(!online){
+  hint='暂时无法确认代理状态。请检查 SSH 隧道，页面会自动重试。'
+  actions=mini('help','连接说明','circle-help')
+ }else{
+  if(!stat.available)actions=mini('goto:11','检查内核','cpu','primary')
+  else if(missing)actions=model.profiles.length?mini('goto:2','管理订阅','layers','primary'):mini('import','导入订阅','plus','primary')
+  else actions=mini('start',running?(dirty?'应用更改':'重新启动'):failed?'重新应用':'启动代理',running?'refresh-cw':'play','primary')
+  if(running||stat.serverResume)actions+=mini('stop',running?'停止代理':'取消自动恢复','power')
+  else if(missing&&stat.available)actions+=mini('mode:2','切到直连')
+  if(running){
+   const endpoint=stat.port?'127.0.0.1:'+stat.port:'服务器本机'
+   hint=endpoint+' · 已运行 '+studioClock()+(dirty?' · 有配置尚未应用':'')
+  }else if(failed)hint='上次的运行方案未能启动。请检查运行日志，调整配置后重新应用。'
+  else if(!stat.available)hint='请在服务器上检查 sing-box 文件及执行权限。'
+  else if(stat.serverResume)hint='代理已退出。服务重启时仍会尝试恢复上次运行方案。'
+  else if(missing)hint='先添加或启用节点。也可以切到直连模式测试端口。'
+  else hint='启动后，服务器上的应用可通过 127.0.0.1:'+model.policy.port+' 使用代理。'
+ }
+ return `<div class="sv-status">
+  <p>${i('server',16)}${esc(meta.join('　·　'))}</p>
+  <h2><span class="${running?'live':!online||failed?'warning':''}"></span>${title}</h2>
+  <div>${esc(hint)}</div>
+  <div class="w-actions">${actions}</div>
+ </div>`
+}
+
+function serverOverview(){
+ const all=list(),count=model.profiles.length
+ const metrics=[[2,'订阅与分组',count],[1,'启用节点',all.length],[3,'策略组',model.groups.length]]
+ const inventory=`<div class="w-counters">${metrics.map(([n,label,value])=>`<button data-act="goto:${n}"><small>${label}${i('chevron-right',13)}</small><b>${value}</b></button>`).join('')}</div>`
+ const dns=model.policy.smartDNS?'智能分流':model.policy.dnsProfile?'已导入覆盖':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase()
+ const routing=`<div class="w-pref"><span>出站模式</span><div class="w-modes">${['规则','全局','直连'].map((v,k)=>mini('mode:'+k,v,'',model.mode===k?'selected':'')).join('')}</div></div>
+  ${policyRows()}
+  <div class="w-pref"><span>混合端口</span>${mini('goto:7','127.0.0.1:'+Number(model.policy.port),'ethernet-port')}</div>
+  <div class="w-pref"><span>DNS</span>${mini('goto:6',dns,'server')}</div>
+  <div class="w-pref"><span>分流规则</span>${mini('goto:5',model.policy.rules.filter(x=>x.enabled).length+' 条','route')}</div>`
+ return `<div class="w-stack sv-overview">
+  <section class="sv-banner">${serverDiagram()}<div id="w-session">${serverSession()}</div></section>
+  <div class="w-dashboard">
+   <div class="w-stack">
+    ${snippet('订阅与节点',inventory,mini('add','手动添加')+mini('import','导入订阅','plus'))}
+    ${snippet('实时流量','<div id="w-live">'+runtimeBody()+'</div>',mini('goto:4','查看连接','activity'))}
+   </div>
+   <div class="w-stack">
+    ${snippet('代理配置',routing,mini('check','校验配置','check'))}
+    <div class="sv-tip">${i('info',16)}<p>关闭网页不影响代理运行。服务重启时会恢复上次成功应用的方案，手动停止代理可取消恢复。</p></div>
+   </div>
+  </div>
+ </div>`
+}
+
+;
+// Server credentials live only in this tab's JS context. A new connection
+// through the same local SSH port may lead to a different machine.
+let serverRevision=0,serverStored='',serverTail=Promise.resolve(),serverWriting=0
+let serverError='',serverConflict=false,serverDiscard=false
+const serverBlocked=()=>!!(serverWriting||serverError||serverConflict)
+const serverUnsaved=()=>!serverDiscard&&(serverWriting>0||!!serverError||busy)
+function serverAuthenticate(){
+ history.replaceState(null,'',location.pathname)
+ return new Promise(resolve=>serverLogin(async value=>{
+  token=value
+  try{
+   const {model:record,...state}=await api('server/state')
+   if(!Number.isSafeInteger(state.revision)||typeof state.running!=='boolean')issue('服务器版本不匹配，请重新连接。')
+   try{model=record===null?blank():validateProfile(record)}
+   catch{issue('服务器上的配置无法读取。已停止登录以保护原存档，请检查 workspace.json 或从备份恢复。')}
+   serverRevision=state.revision
+   serverStored=JSON.stringify(model)
+   connected=true;stat=state
+   dirty=state.running&&state.serverPending
+   if(state.running)runKey=String(state.pid)
+   resolve()
+  }catch(e){token='';throw e}
+ }))
+}
+function serverIndicator(){
+ const el=$('#server-save')
+ if(!el)return
+ el.textContent=serverConflict?'配置已变更':serverWriting?'正在保存…':serverError?'保存失败':'已保存到服务器'
+ const warn=$('#server-warning')
+ if(!warn)return
+ warn.hidden=!serverConflict&&!serverError
+ warn.innerHTML=warn.hidden?'':'<span role="alert">'+esc(serverConflict?'另一页面已更新配置。请先导出需要保留的编辑内容，再重新登录。':serverError)+'</span>'+
+   '<div class="w-actions">'+mini('backup','导出备份')+(serverConflict?mini('server-logout','重新登录'):mini('server-retry','重试保存'))+'</div>'
+}
+function serverHeader(){
+ document.title=names[tab]+' · infin Server'
+ $('.w-head .w-label').outerHTML='<span class="w-label" id="server-save" role="status"></span>'+mini('server-logout','退出')
+ $('.w-main article').insertAdjacentHTML('afterbegin','<div id="server-warning" class="w-dirty" hidden></div>')
+ serverIndicator()
+}
+function serverObserve(next){
+ if(!serverWriting&&next.revision>serverRevision){
+  serverConflict=true
+  if(next.running)dirty=true
+  serverIndicator()
+ }
+}
+function serverChange(endpoint,data){
+ const payload=JSON.stringify(data.model||model)
+ const isSave=endpoint==='server/state'
+ const fields={...data}
+ delete fields.model
+ serverWriting++
+ serverIndicator()
+ const task=serverTail.then(async()=>{
+  if(serverConflict)issue('其他页面已保存更改，请重新登录后再操作。','server_conflict')
+  if(isSave&&payload===serverStored&&!serverError)return true
+  if(endpoint!=='stop')fields.model=JSON.parse(payload)
+  fields.revision=serverRevision
+  const result=await requestAPI(endpoint,fields,'POST',endpoint==='start'?100000:35000)
+  if(!Number.isSafeInteger(result.revision)||result.revision!==serverRevision+1)issue('配置版本无法确认，请重新登录。','server_conflict')
+  serverRevision=result.revision
+  if(endpoint!=='stop'){serverStored=payload;serverError=''}
+  return result
+ }).catch(e=>{
+  if(e.code==='server_conflict')serverConflict=true
+  if(isSave){
+   serverError=problem(e)
+   return false
+  }
+  throw e
+ }).finally(()=>{serverWriting--;serverIndicator()})
+ serverTail=task.catch(()=>{})
+ return task
+}
+function serverSave(){
+ rev++
+ return serverChange('server/state',stat.running&&!dirty&&stat.pid===Number(runKey)?{unchangedPID:stat.pid}:{})
+}
+async function serverRetry(){
+ if(await save())say('已保存到服务器')
+}
+function serverSelect(group,name,next){
+ studioProfilesSync(next)
+ return serverChange('server/selection',{group,name,model:next,expectedPID:stat.pid})
+}
+function serverLogout(){
+ if(serverWriting||busy)issue('操作尚未完成，请稍后退出。')
+ const exit=()=>{serverDiscard=true;token='';location.reload()}
+ if(serverError)return confirmAction('退出服务器','未保存的编辑内容会丢失，服务器仍会继续运行。',exit,'放弃编辑并退出')
+ exit()
+}
+function serverBackup(){
+ return '<div class="w-stack">'+snippet('服务器存档',note('订阅地址、节点凭据和策略保存在服务器的私有目录，文件为明文，仅限服务账号读取。管理令牌只在当前页面使用，退出或刷新后需重新登录。')+
+  note('关闭网页后代理继续运行。订阅和远程配置的定时刷新需要保持管理页打开。'))+
+  snippet('加密备份',note('下载到当前浏览器，用密码加密。恢复备份会覆盖服务器上的编辑内容，请在应用前检查端口和策略。')+
+  '<div class="w-actions">'+mini('backup','导出备份','download')+mini('restore','恢复备份','upload')+'</div>')+'</div>'
+}
+function serverKernel(){
+ const version=stat.versions?.app||'—'
+ return '<div class="w-stack">'+snippet('infin Server '+version,
+  '<p>'+esc(connected?(stat.available?'sing-box '+stat.version+(stat.enhanced?' · 增强内核':''):'未检测到内核'):'服务器未连接')+'</p>'+
+  note('控制台与增强内核使用同一份 Linux Server 发布包，更新时一同校验和切换。'),
+  mini('goto:10','备份管理','lock-keyhole'))+
+  '<div id="server-updates">'+serverUpdatePanel()+'</div>'+
+  snippet('管理连接',note('管理页和代理端口只监听服务器的回环地址。浏览器通过 SSH 隧道连接。'),mini('help','连接说明','circle-help'))+'</div>'
+}
+function serverUpdatePanel(){
+ const u=stat.serverUpdate
+ if(!u)return snippet('GitHub 更新',note('请使用安装目录里的 ./infin-server run 启动服务，以启用自动更新。'))
+ const stage={checking:'正在检查 GitHub 发布…',downloading:'正在下载新版本…',verifying:'正在校验安装包和现有方案…',restarting:'正在切换版本，请稍后重新登录。'}[u.stage]
+ const status=stage||u.message||(u.latest?'可更新至 '+u.latest:'')
+ const button=(action,label,icon,style)=>mini('server-update:'+action,label,icon,style)
+ const tools=stage||!connected?'':button('check','检查更新','refresh-cw')+(u.latest?button('install','立即更新','download','primary'):'')+
+  (u.previous?button('rollback','回退到'+(u.previous==='base'?'初始版本':' '+u.previous)):'')
+ return snippet('自动更新'+(u.enabled?'已开启':'已关闭'),
+  note('每天从 allexxex/infin 检查 Linux Server 正式版。自动更新会短暂中断连接，然后恢复上次运行方案。关闭管理页后仍会执行。')+
+  note(u.checked?'上次检查 · '+when(u.checked):'尚未检查')+
+  (status?'<p role="status">'+esc(status)+'</p>':'')+'<div class="w-actions">'+tools+'</div>',
+  stage||!connected?'':button(u.enabled?'disable':'enable',u.enabled?'关闭自动更新':'开启自动更新'))
+}
+function serverRefreshUpdate(){
+ const root=$('#server-updates')
+ if(!root)return
+ const html=serverUpdatePanel()
+ if(root.rendered!==html){root.innerHTML=html;root.rendered=html}
+}
+function serverUpdateAction(action){
+ const send=async()=>{
+  if(serverBlocked()||busy||!connected)issue('请等保存完成并确认服务连接正常。')
+  const result=await api('server/update',{action})
+  stat.serverUpdate=result.serverUpdate
+  serverRefreshUpdate()
+ }
+ if(action==='install'||action==='rollback')return confirmAction(action==='rollback'?'回退并关闭自动更新':'更新服务器和内核',
+  '切换时当前连接会短暂中断。已保存的配置和管理令牌保留，完成后请刷新页面重新登录。',send,'确认切换')
+ return send()
+}
+function serverHelp(){
+ const port=Number(stat.running?stat.port:model.policy.port)
+ const addr=esc(location.port)
+ openDialog('连接 Linux 服务器',note('在电脑终端建立 SSH 隧道。将 user@host 换成服务器账户和地址，保持窗口打开。')+
+  '<pre class="w-source">ssh -N -L 127.0.0.1:'+addr+':127.0.0.1:'+addr+' user@host</pre>'+
+  note('浏览器打开 '+location.origin+'。登录令牌可在服务器安装目录运行 ./infin-server token 查看。')+
+  note('启动代理后，在服务器上为需要代理的应用指定 HTTP 或 SOCKS5 代理。以下命令仅影响当前终端及它启动的程序。')+
+  '<pre class="w-source">export http_proxy=http://127.0.0.1:'+port+'\nexport https_proxy=$http_proxy\nexport no_proxy=localhost,127.0.0.1</pre>'+
+  note('退出网页和关闭 SSH 隧道不会停止后台服务。手工前台运行时，请保持运行服务的终端打开。'))
+}
+
+;
 // Enclosed in InfinConsole at build time. The preview has a separate data model.
 const query=new URLSearchParams(location.search)
-const hosted=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&(
+const serverMode=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&globalThis.document?.body?.dataset?.server!==undefined
+const hosted=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&(serverMode||
  /^#token=[\da-f]{64}$/i.test(location.hash)||(()=>{try{return !!sessionStorage.getItem('infin-session')}catch{return false}})())
 const active=hosted||query.has('console')||(document.body.dataset.start==='auto'&&!query.has('demo')&&!query.has('logo')&&!family(location.hash.slice(1)))
 const desktop=hosted&&query.get('desktop')==='1'
@@ -25885,7 +26755,7 @@ const studioDesktop=inlineWindows||portableDesktop
 const backgroundRefresh=inlineWindows&&window.infinInitialTab===-1
 let token=''
 const vaultKey='infin.workspace.v1',uiKey=desktop?'infin.desktop.appearance':'infin.appearance'
-const names=['概览','代理节点','订阅管理','策略组','连接','路由规则','DNS','网络设置','运行日志','配置文件','安全与备份',inlineWindows?'应用更新':'内核管理']
+const names=['概览','代理节点','订阅管理','策略组','连接','路由规则','DNS','网络设置','运行日志','配置文件','安全与备份',serverMode?'版本与更新':inlineWindows?'应用更新':'内核管理']
 const symbols=['layout-dashboard','globe','layers','waypoints','activity','route','server','network','scroll-text','file-text','lock-keyhole',inlineWindows?'download':'cpu']
 const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 const mini=(act,label,icon='',cls='')=>`<button type="button" data-act="${esc(act)}" class="work-btn ${cls}">${icon?i(icon,16):''}${esc(label)}</button>`
@@ -25895,14 +26765,23 @@ const snippet=(label,body,tools='')=>`<section class="w-block"><div class="w-tit
 const note=text=>`<p class="w-note">${esc(text)}</p>`
 const when=v=>v?new Date(v).toLocaleString('zh-CN',{hour12:false}):'从未更新'
 const parse=txt=>InfinCodec.parse(txt)
-const blank=()=>({schema:1,profiles:[],groups:[],policy:InfinPolicy.defaults(),picked:'',auto:false,dynamic:'',priority:'',evaluateBeforeUse:false,probe:false,interval:180,tolerance:50,mode:0,system:false})
+const blank=()=>({schema:1,profiles:[],groups:[],policy:{...InfinPolicy.defaults(),smartDNS:inlineWindows},picked:'',auto:false,dynamic:'',priority:'',evaluateBeforeUse:false,probe:false,interval:180,tolerance:50,mode:0,system:false})
 const dynamicLabels={smart:'Smart 智能选路',fallback:'按序故障转移','load-balance':'轮询负载均衡'}
 const rates=new Map(),warmDelays=new Map()
 const probeTimingHelp='首响包含建连、TLS 握手和首次响应。复用是沿用同一 TLS 连接再发一次 HEAD 请求的耗时。'
 function delayLabel(tag){
  const first=delays.get(tag),warm=warmDelays.get(tag)
- if(typeof first!=='number')return first
+ if(typeof first!=='number')return first??(delayExpired(tag)?'已过期':undefined)
  return warm===undefined?first+' ms':'首响 '+first+' ms / 复用 '+warm+' ms'
+}
+function listDelay(tag){
+ const first=delays.get(tag)
+ if(!Number.isFinite(first))return null
+ const warm=warmDelays.get(tag),ready=Number.isFinite(warm)&&warm>=0
+ const value=ready?warm:first
+ const caption=ready?'首响 '+first+' ms':pendingReuse.has(tag)?'首响 · 复用中':'首响'
+ const title=ready?'复用 '+warm+' ms · '+caption:'首响 '+first+' ms'+(pendingReuse.has(tag)?' · 复用测速中':'')
+ return {value,title,html:'<span class="probe-reading"><strong>'+value+' ms</strong><small>'+caption+'</small></span>'}
 }
 let strategyStats=[],shownStats=[],smartRevision=0
 // The process and its optional telemetry have independent lifetimes. Never
@@ -25912,7 +26791,8 @@ const strategyUnavailable=()=>!!(readIssues.status||readIssues.strategies)
 function logReport(){
  return readIssues.status||readIssues.logs?'本机服务日志暂时无法读取，将自动重试。':logs.join('\n')||'尚无服务记录'
 }
-let activeProbe=null,probeRevision=0
+let activeProbe=null,probeRevision=0,probeSequence=0
+const pendingReuse=new Set()
 function selectionPlan(m=model){
  const tags=list(m).map(x=>x.tag)
  const entries=InfinGroups.plan(m.groups,tags).map(({default:ignored,...plan})=>plan)
@@ -26019,7 +26899,7 @@ function smartMembers(group,j,live,key,state,avoided,period){
   const flag=pin||skip?(pin?'临时固定':'暂时避开')+' · '+(until?'至 '+when(until):'至重启'):''
   const more=[smartMetrics(n),n.recentCount>0?period+' '+n.recentCount+' 次':''].filter(Boolean).join(' · ')
   const stats=live?['TCP　'+smartStat(n.tcp),'UDP　'+smartStat(n.udp),more,flag].filter(Boolean):[]
-  const delay=delayLabel(tag),rate=rates.get(tag)
+  const delay=delayLabel(tag),reading=listDelay(tag),rate=rates.get(tag)
   const manual=[delay?'手测延迟 '+delay:'',rate?'手测下载 '+rate:''].filter(Boolean).join(' · ')
   const title=[tag,...stats,manual,live?'点击调整固定或避开。避开及取消避开会同步到含该节点的自动组':'启动并应用此组后可调整'].filter(Boolean).join('\n')
   const info=['TCP '+latency(n.tcp),'UDP '+latency(n.udp)]
@@ -26030,7 +26910,8 @@ function smartMembers(group,j,live,key,state,avoided,period){
    '<span class="w-sm-line"><span class="w-sm-dot"></span><b dir="auto">'+esc(tag)+'</b>'+
     (badges.length?'<span class="w-sm-badges">'+badges.map(b=>'<em>'+b+'</em>').join('')+'</span>':'')+'</span>'+
     (live?'<small class="w-sm-latency">'+esc(info.join(' · '))+'</small><span class="w-sm-metrics">'+stats.map(s=>'<small>'+esc(s)+'</small>').join('')+'</span>':'')+
-    (manual?'<small class="w-sm-measured">'+esc(manual)+'</small>':'')+'</button>'
+    (reading?'<span class="w-sm-measured">'+reading.html+(rate?'<small>手测下载 '+esc(rate)+'</small>':'')+'</span>':
+     manual?'<small class="w-sm-measured">'+esc(manual)+'</small>':'')+'</button>'
  }).join('')
  const prefix='smart-page:'+key+':'
  const arrow=(op,label,disabled)=>'<button type="button" data-act="'+prefix+op+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
@@ -26372,10 +27253,144 @@ function probeSmartGroup(tag,options=false){
 }
 const uploads=new Map(),udpChecks=new Map(),measured=new Map()
 const probeNames={delay:'延迟',bandwidth:'下载',upload:'上传',udp:'UDP 应答'}
+const delayTTL=5*60*1000,delayRetention=7*86400000,delayLimit=8192
+const expiredDelays=new Set(),delayRetries=new Map()
+const delayFailures={timeout:'超时',connect:'连接未建立',tls:'TLS 握手未通过',response:'未取得有效响应',status:'目标站未返回 204',failed:'检测未通过'}
+const delayExpired=tag=>expiredDelays.has(tag)
+function removeDelay(tag){
+ delays.delete(tag);warmDelays.delete(tag);expiredDelays.delete(tag);pendingReuse.delete(tag)
+ const rec=measured.get(tag)
+ if(rec){delete rec.delay;if(!Object.keys(rec).length)measured.delete(tag)}
+}
+function expireDelays(now=Date.now()){
+ let changed=false
+ for(const [tag,rec] of measured)if(rec.delay&&now-rec.delay.measuredAt>=delayTTL){
+  removeDelay(tag);expiredDelays.add(tag);changed=true
+ }
+ return changed
+}
+function delayOptions(state=model){
+ const o=state.delayOptions||{}
+ const num=(v,min,max,def)=>Number.isInteger(v)&&v>=min&&v<=max?v:def
+ return {url:smartProbeURLs.includes(o.url)?o.url:smartProbeURLs[0],timeoutMS:num(o.timeoutMS,100,10000,6000),
+  count:num(o.count,1,5,1),parallel:num(o.parallel,1,4,4),interval:num(o.interval,15,300,0)}
+}
+function delayTarget(item,group='',options=delayOptions(),smart){
+ if(stat.network===undefined||item?.chainSelector||item?.tag==='DIRECT')return {url:smartProbeURLs[0],timeoutMS:6000}
+ if(smart===undefined&&group&&stat.running&&model.smartProbe)smart=selectionPlan().find(p=>p.tag===group)?.smartProbe
+ if(!smart)return {url:options.url,timeoutMS:options.timeoutMS}
+ const override=smart.nodes?.[item.tag]
+ return {url:override?.url||smart.url||smartProbeURLs[0],timeoutMS:override?.timeoutMS||smart.timeoutMS||6000}
+}
+// Only the opaque key, short network ID, time, approved target index, timeout
+// and result are saved. Never serialize a node, feed address or transport error.
+// Give even identical copies of a subscription their own workspace-local ID.
+async function delayKey(item,create=false,cache=new Map()){
+ if(!globalThis.crypto?.subtle||!item?.node)return ''
+ let source=item
+ if(item.j===undefined||item.node.detour){
+  if(!cache.has('graph')){
+   const rows=list(),tags=rows.map(r=>r.tag),nodes=new Map(rows.map(r=>[r.tag,r]))
+   const origins=InfinGroups.originTags(model.groups,tags)
+   for(const node of InfinGroups.build(model.groups,tags,rows.map(r=>r.node))){
+    nodes.set(node.tag,{...nodes.get(origins.get(node.tag)),node,tag:node.tag})
+   }
+   cache.set('graph',nodes)
+  }
+  source=cache.get('graph').get(item.tag)||item
+ }
+ const profile=model.profiles[source.j]
+ if(!profile)return ''
+ if(!profile.delayID){
+  if(!create)return ''
+  profile.delayID=crypto.randomUUID()
+ }
+ const path=node=>JSON.stringify(InfinCodec.canonical({...node,tag:undefined}))
+ if(!cache.has(profile)){
+  const counts=new Map()
+  cache.set(profile,profile.nodes.map(n=>{
+   const value=path(n),rank=counts.get(value)||0
+   counts.set(value,rank+1)
+   return rank
+  }))
+ }
+ const parts=[profile.delayID,profile.url||'',cache.get(profile)[source.k],path(item.node)]
+ const seen=new Set()
+ let hop=item.node.detour
+ while(hop&&!seen.has(hop)){
+  seen.add(hop)
+  const node=cache.get('graph')?.get(hop)?.node
+  if(!node)break
+  parts.push(path(node));hop=node.detour
+ }
+ const data=encoder.encode(JSON.stringify(parts))
+ const hash=await crypto.subtle.digest('SHA-256',data)
+ return Array.from(new Uint8Array(hash,0,16),n=>n.toString(16).padStart(2,'0')).join('')
+}
+function pruneDelays(state,restore=false){
+ const log=state.delayLog
+ if(!Array.isArray(log)){delete state.delayLog;return}
+ const now=Date.now(),ms=n=>Number.isSafeInteger(n)&&n>=0&&n<=60000
+ state.delayLog=log.slice(-delayLimit).filter(row=>{
+  if(!Array.isArray(row)||!Number.isSafeInteger(row[1])||row[1]<now-delayRetention||row[1]>now+60000)return false
+  if(!restore)return true
+  const [key,,network,index,timeout,value,warm]=row
+  return typeof key==='string'&&/^[0-9a-f]{32}$/.test(key)&&typeof network==='string'&&/^[\w-]{0,32}$/.test(network)&&
+   Number.isInteger(index)&&!!smartProbeURLs[index]&&Number.isInteger(timeout)&&timeout>=100&&timeout<=10000&&
+   (row.length===6&&(ms(value)||typeof value==='string'&&Object.hasOwn(delayFailures,value))||row.length===7&&ms(value)&&ms(warm))
+ })
+}
+async function delayHistory(item){
+ const owner=model,key=await delayKey(item)
+ if(!key||owner!==model)return []
+ const rows=[]
+ for(const [id,at,network,index,timeoutMS,result,warmMS] of model.delayLog||[]){
+  if(key!==id||at<Date.now()-delayRetention)continue
+  rows.push({at,network,url:smartProbeURLs[index],kind:'delay',timeoutMS,
+   ...(typeof result==='number'?{ms:result,...(warmMS!==undefined?{warmMS}:{})}:{error:result})})
+ }
+ return rows
+}
+async function clearDelayHistory(item){
+ const owner=model,version=probeRevision,key=item?await delayKey(item):''
+ if(owner!==model||version!==probeRevision||activeProbe)issue('正在测速或工作区已变化，请稍后重试。')
+ if(item){
+  model.delayLog=(model.delayLog||[]).filter(row=>row[0]!==key)
+  removeDelay(item.tag);delayRetries.delete(item.tag)
+ }else{
+  delete model.delayLog
+  for(const tag of delays.keys())removeDelay(tag)
+  expiredDelays.clear();delayRetries.clear()
+ }
+ if(await save()===false)issue('已清空当前会话的历史，本机保存失败。')
+ return true
+}
+// Retry only a failed user-initiated node check, on the same applied path.
+// A poll drives one bounded batch. Nothing in the saved history starts traffic.
+function retryDelays(now=Date.now()){
+ if(!delayRetries.size||busy||activeProbe||readIssues.status||!token||document.querySelector('dialog[open]'))return
+ let first
+ const items=[]
+ for(const [tag,row] of delayRetries){
+  const job=row.job
+  if(job.owner!==model||job.version!==probeRevision||job.network!==stat.network||job.running!==stat.running||job.running&&(dirty||job.pid!==stat.pid)){
+   delayRetries.delete(tag);continue
+  }
+  if(now<row.at)continue
+  first??=row
+  if(job!==first.job)continue
+  delayRetries.delete(tag);items.push(row.item)
+  if(items.length>=job.delay.parallel)break
+ }
+ if(first){
+  const job={...first.job,items,done:0,aborted:false,cancelled:false,id:'',retry:first.job.retry+1}
+  return runProbe(job).catch(e=>say(problem(e)))
+ }
+}
 function clearMeasurements(){
  if(typeof studioClearTrends==='function')studioClearTrends()
  probeRevision++
- for(const map of [rates,warmDelays,delays,uploads,udpChecks,measured])map.clear()
+ for(const map of [rates,warmDelays,delays,uploads,udpChecks,measured,expiredDelays,delayRetries,pendingReuse])map.clear()
  if(activeProbe)abortProbe()
 }
 function transferOptions(){
@@ -26386,7 +27401,7 @@ function transferOptions(){
 function setupProbes(){
  const options=transferOptions()
  const field=(key,label,max)=>input(key,label,options[key],'type="number" min="1" max="'+max+'" required')
- openDialog('测速设置','<div class="probe-grid">'+field('down','每个节点下载量（MiB）',64)+field('up','每个节点上传量（MiB）',64)+
+ openDialog('传输设置','<div class="probe-grid">'+field('down','每个节点下载量（MiB）',64)+field('up','每个节点上传量（MiB）',64)+
   field('streams','并发连接数（1–8）',8)+field('seconds','每项时限（秒）',23)+'</div>'+field('budget','单次批量总预算（MiB）',4096)+
   note('并发连接共享传输量。预算按有效数据计算，套餐另计协议开销。上传只发送临时生成的随机数据。直连对照会单独确认。'),data=>{
     if(activeProbe)issue('请等当前测试结束。')
@@ -26402,7 +27417,8 @@ function probeSummary(tag){
    const label=probeNames[kind],st=row.stages
    const tm=when(row.measuredAt)+' · '+(row.network?'网络 '+row.network.slice(0,6):'网络未识别')
    let lines=[]
-   if(row.error)lines.push(row.error)
+   if(kind==='delay'&&row.url)lines.push(row.url+' · 超时 '+row.timeoutMS+' ms')
+   if(row.error)lines.push(kind==='delay'?delayFailures[row.failure]||delayFailures.failed:row.error)
    else if(kind==='udp')lines.push(udpLabel(row)+'。只验证经此出口向 1.1.1.1 发送 UDP 查询并收到匹配应答的能力。')
    else if(kind==='delay'){
     lines.push(delayLabel(tag))
@@ -26427,15 +27443,18 @@ function transferMenu(item,items=null,group=''){
  if(!scope.length)issue('当前列表没有节点。')
  const title=item?item.tag:(group||'筛选结果')+' · '+scope.length+' 个节点'
  const choose=(kind,label)=>'<button type="button" class="work-btn" data-kind="'+kind+'">'+esc(label)+'</button>'
- const form=openDialog(title,'<div class="w-actions">'+choose('delay','测延迟')+choose('udp','测 UDP')+choose('bandwidth','下载测速')+choose('upload','上传测速')+'</div>'+
+ const target=delayTarget(scope[0],group)
+ const form=openDialog(title,'<div class="w-actions">'+choose('delay','测延迟')+choose('udp','测 UDP')+choose('bandwidth','下载测速')+choose('upload','上传测速')+
+  (item?choose('history','延迟历史'):'')+'</div>'+note('延迟目标 · '+target.url+' · 超时 '+target.timeoutMS+' ms')+
   note('下载和上传会先显示预计流量。UDP 测试只查询 example.com。')+(item?probeSummary(item.tag):''))
  for(const button of form.querySelectorAll('[data-kind]'))button.onclick=()=>{
     form.closest('dialog').close()
+    if(button.dataset.kind==='history')return sgHistory(item)
     try{Promise.resolve(requestProbe(button.dataset.kind,scope,!item,group)).catch(e=>say(problem(e)))}catch(e){say(problem(e))}
  }
 }
 function directMenu(){
- const form=openDialog('直连对照',note('只测试本机直接发往测速站的路径，不使用 infin 所选节点。操作系统的 VPN 和 TUN 仍可能接管流量。测速站可看到该出口地址。')+
+ const form=openDialog('直连对照',note('直连延迟固定使用 www.gstatic.com，超时 6 秒。只测试本机直接发往测速站的路径，不使用 infin 所选节点。操作系统的 VPN 和 TUN 仍可能接管流量。测速站可看到该出口地址。')+
  '<div class="w-actions">'+['delay','bandwidth','upload'].map(k=>'<button type="button" data-direct="'+k+'" class="work-btn">'+probeNames[k]+'</button>').join('')+'</div>'+probeSummary('DIRECT'))
  for(const b of form.querySelectorAll('[data-direct]'))b.onclick=()=>{
     form.closest('dialog').close()
@@ -26445,8 +27464,9 @@ function directMenu(){
 function requestProbe(kind,items,batch=false,group='',direct=false){
  if(!token)return showHelp()
  if(readIssues.status)issue('暂时无法确认运行状态，请稍后重试。')
- if(activeProbe)issue('正在测试节点，请稍后重试。')
  if(!items.length||!items[0])issue('当前列表没有可测节点。')
+ const point=kind==='delay'&&!batch&&!direct&&!group&&items.length===1&&!items[0].chainSelector
+ if(activeProbe&&(!point||!activeProbe.points||activeProbe.batch||activeProbe.cancelled||!probeCurrent(activeProbe)))issue('正在测试节点，请稍后重试。')
  if(!stat.running&&items.some(r=>r.node?.detour))issue('包含前置代理的节点需要在内核运行时测速。请先启动并应用配置。')
  if(!direct&&stat.running&&dirty)issue('已启用的节点与当前运行配置可能不同，请先应用更改。')
  const transfer=kind==='bandwidth'||kind==='upload',options=transferOptions()
@@ -26455,25 +27475,115 @@ function requestProbe(kind,items,batch=false,group='',direct=false){
  const job={kind,items,group,direct,transfer,options,size,owner:model,version:probeRevision,running:stat.running,pid:stat.pid,network:stat.network,done:0,cancelled:false}
  if(kind==='delay'&&group&&!direct&&stat.running&&job.network!==undefined&&model.smartProbe)
   job.smartProbe=selectionPlan().find(p=>p.tag===group)?.smartProbe
+ if(kind==='delay'){
+  job.delay=delayOptions()
+  job.retry=0
+  if(direct||job.network===undefined||items.some(r=>r.chainSelector))Object.assign(job.delay,{url:smartProbeURLs[0],timeoutMS:6000,count:1,interval:0})
+ }
+ if(point)return runPointProbe(job)
  if(!batch&&!transfer&&!direct&&kind!=='udp')return runProbe(job)
  const title=transfer?'测试'+probeNames[kind]+'速度':batch?'批量测试'+probeNames[kind]:'测试'+probeNames[kind]
  const scope=direct?'直接使用系统网络访问测试站。':group?'将测试「'+group+'」内全部 '+items.length+' 个节点，不更改固定或避开设置。':'将测试当前列表中的 '+items.length+' 个节点。'
  const detail=transfer?(kind==='upload'?'向 speed.cloudflare.com 各上传 ':'依次从 speed.cloudflare.com 各下载 ')+size+' MiB，合计约 '+(items.length*size)+' MiB，'+options.streams+' 路并发共享传输量，另计协议开销。'+(kind==='upload'?'只上传随机测试数据。':''):
   kind==='udp'?'通过节点向 1.1.1.1:53 发送 example.com 查询，只认匹配的 UDP 应答。':
-  (direct?'访问 gstatic。':job.smartProbe?'通过节点访问本组的测速地址，每批最多同时测试 4 个节点。\n'+smartProbeSummary(job.smartProbe)+'\n':'通过节点访问 gstatic，每批最多同时测试 4 个节点。')
+  (direct?'访问 www.gstatic.com，超时 6 秒。':'每个节点测 '+job.delay.count+' 次，最多同时测试 '+job.delay.parallel+' 个节点。'+
+   (job.smartProbe?'\n'+smartProbeSummary(job.smartProbe)+'\n':'目标 '+job.delay.url+' · 超时 '+job.delay.timeoutMS+' ms。')+
+   (job.delay.interval?'失败时最多复测两轮。':''))
  const mode=direct?'不会自动回退到节点。':job.running?(['delay','bandwidth'].includes(kind)?'有效样本会反馈给测速设置匹配的 Smart 组。':''):'独立测试不会启动主代理、更改系统网络设置或计入 Smart 评分。'
  confirmAction(title,scope+detail+mode,()=>{
    runProbe(job).catch(e=>say(problem(e)))
  },'开始测试')
 }
-function abortProbe(){
- const job=activeProbe
- if(!job)return
- job.cancelled=job.aborted=true
- if(job.id)api('probe/cancel',{id:job.id}).catch(()=>{})
+function probeCurrent(job){
+ return !readIssues.status&&job.owner===model&&job.version===probeRevision&&stat.running===job.running&&job.network===stat.network&&
+  (!job.running||stat.pid===job.pid&&(job.direct||!dirty))
+}
+// Point clicks share progress and a bounded queue, but own separate requests.
+// A queued row acquires its timer and request ID only when a slot opens.
+async function runPointProbe(job){
+ const tag=job.items[0].tag
+ const pool=activeProbe??={kind:'delay',owner:job.owner,version:job.version,running:job.running,pid:job.pid,network:job.network,
+  points:new Map(),waiting:[],start:Date.now(),parallel:job.delay.parallel,total:0,done:0}
+ if(pool.points.has(tag))return
+ const queued=pool.points.size>=pool.parallel
+ pool.points.set(tag,job)
+ pool.total+=job.delay.count
+ delayRetries.delete(tag)
+ try{
+  if(queued){
+   removeDelay(tag);delays.set(tag,'排队中')
+   const slot=new Promise(resolve=>pool.waiting.push(resolve))
+   refreshNodes()
+   await slot
+  }
+  if(pool.cancelled||!probeCurrent(job)){
+   if(delays.get(tag)==='排队中')removeDelay(tag)
+   return
+  }
+  await runProbe(job,pool)
+ }finally{
+  pool.points.delete(tag)
+  if(!pool.points.size&&activeProbe===pool)activeProbe=null
+  pool.waiting.shift()?.()
+  refreshNodes()
+ }
+}
+// Each worker owns a single host request. Reuse the slot after the checked
+// final response, not an early HEAD preview. Repeats rejoin the queue at the
+// tail so a slow node never blocks the next pass over other nodes.
+async function runDelayBatch(job){
+ const rounds=job.retry?1:job.delay.count
+ const queue=job.items.map(item=>({item,left:rounds}))
+ const pool={...job,batch:job,points:new Map(),identities:new Map(),parallel:job.delay.parallel,
+  start:Date.now(),total:queue.length*rounds,done:0,passed:0,unsaved:false}
+ pool.lastSave=pool.start
+ activeProbe=pool
+ let next=0,error
+ async function worker(){
+  while(!pool.cancelled&&probeCurrent(pool)&&next<queue.length){
+   const task=queue[next++],item=task.item
+   const child={...job,items:[item],delay:{...job.delay,count:1},lastAttempt:task.left===1}
+   pool.points.set(item.tag,child)
+   try{
+    await runProbe(child,pool)
+    if(--task.left>0)queue.push(task)
+   }catch(e){
+    if(!error){error=e;stopProbes(true)}
+   }finally{
+    pool.points.delete(item.tag)
+   }
+   if(next>=queue.length||pool.cancelled)refreshNodes()
+  }
+ }
+ try{
+  await Promise.all(Array.from({length:Math.min(pool.parallel,queue.length)},worker))
+  if(error)throw error
+  if(!probeCurrent(pool))say('节点或运行状态已变化，已停止测速。')
+  else if(pool.aborted)say('已取消。保留 '+pool.done+' 条已完成结果。')
+  else if(!job.retry||pool.passed)say((pool.cancelled?'已停止后续测试。':'')+(job.retry?'复测':'测试')+'通过 '+pool.passed+' / '+pool.done+(rounds>1?' 次。':' 个节点。'))
+ }finally{
+  activeProbe=null
+  if(pool.unsaved&&model===pool.owner)save()
+  refreshNodes()
+ }
+}
+function stopProbes(immediate){
+ const pool=activeProbe
+ if(!pool)return
+ pool.cancelled=true
+ if(immediate)pool.aborted=true
+ for(const job of pool.points?.values()||[pool]){
+  job.cancelled=true
+  if(!immediate)continue
+  job.aborted=true
+  for(const [tag,row] of delayRetries)if(row.job===(pool.batch||job))delayRetries.delete(tag)
+  if(job.id)api('probe/cancel',{id:job.id}).catch(()=>{})
+ }
+ for(const resolve of pool.waiting?.splice(0)||[])resolve()
  refreshNodes()
 }
-async function probeChunk(job,chunk){
+function abortProbe(){stopProbes(true)}
+async function probeChunk(job,chunk,progress){
  const modern=job.network!==undefined
  // A Smart chain exit is a live selector, not an isolated physical node.
  // Address the whole managed path through the controller's delay endpoint.
@@ -26483,37 +27593,84 @@ async function probeChunk(job,chunk){
  const names=chunk.map(r=>r.tag)
  const req={kind:job.kind,names}
  if(job.smartProbe)req.group=job.group
+ else if(modern&&job.delay&&!job.direct){
+  const {url,timeoutMS}=job.delay
+  if(url!==smartProbeURLs[0]||timeoutMS!==6000)req.target={url,...(timeoutMS===6000?{}:{timeoutMS})}
+ }
  if(job.direct)req.direct=true
  else if(job.running)req.pid=job.pid
  else req.nodes=chunk.map(r=>r.node)
  if(modern){
-  job.id='job-'+Date.now()+'-'+job.done
+  job.id='job-'+Date.now()+'-'+(++probeSequence)
   req.id=job.id
   req.network=job.network
   if(job.transfer)Object.assign(req,{streams:job.options.streams,seconds:job.options.seconds,bytes:job.size*1048576})
  }
- const data=await api('probe',req)
- if(data.network&&job.network&&job.network!==data.network)issue('网络已改变，未采用旧结果。')
+ if(modern&&job.delay)req.stream=true
+ const data=await api('probe',req,'POST',35000,req.stream?progress:undefined)
+ if(modern&&data.network!==undefined&&job.network!==data.network)issue('网络已改变，未采用旧结果。')
  if(!Array.isArray(data.results)||data.results.length!==chunk.length)issue('测速结果不完整，请重试。')
  return data.results.map((result,j)=>result?.name===names[j]?result:null)
 }
-async function runProbe(job){
- const {kind,items,transfer}=job,size=transfer?1:4,isDelay=kind==='delay'
- const values=({bandwidth:rates,upload:uploads,udp:udpChecks,delay:delays})[kind]
- const clear=tag=>{values.delete(tag);if(isDelay)warmDelays.delete(tag);const m=measured.get(tag);if(m){delete m[kind];if(!Object.keys(m).length)measured.delete(tag)}}
- const current=()=>!readIssues.status&&job.owner===model&&job.version===probeRevision&&stat.running===job.running&&job.network===stat.network&&
-  (!job.running||stat.pid===job.pid&&(job.direct||!dirty))
- if(activeProbe||!current())issue('节点或运行状态已变化，请重新测试。')
- activeProbe=job
- job.start=Date.now()
- let passed=0,attempted=0
+// A partial line is provisional. Only the host's final, generation-checked
+// result can enter measurements, retry scheduling or persistent history.
+async function progressiveDelays(job,chunk){
+ const names=new Set(chunk.map(r=>r.tag)),waiting=new Set(names)
+ job.shown=0
+ const valid=()=>!job.aborted&&probeCurrent(job)
+ const timer=globalThis.setTimeout?.(()=>{
+  if(!valid()||!waiting.size)return
+  for(const tag of waiting)delays.set(tag,'1s 内无返回')
+  refreshNodes()
+ },1000)
  try{
-  while(job.done<items.length&&!job.cancelled&&current()){
-   const chunk=items.slice(job.done,job.done+size)
-   for(const r of chunk){clear(r.tag);values.set(r.tag,'测试中…')}
-   attempted=job.done+chunk.length
+  return await probeChunk(job,chunk,frame=>{
+   if(!valid())return
+   if(frame.network!==job.network)issue('网络已改变，未采用旧结果。')
+   const r=frame.result,tag=r?.name
+   if(!names.has(tag)||r.network!==undefined&&r.network!==job.network)issue('测速结果与请求不符。')
+   if(frame.phase==='first'){
+    if(!waiting.has(tag)||!Number.isFinite(r.delay)||r.delay<0||r.error)return
+    if(r.stages?.reuse!=='closed')pendingReuse.add(tag)
+   }else if(frame.phase==='result'){
+    pendingReuse.delete(tag)
+    if(!r.error&&Number.isFinite(r.warmDelay)&&r.warmDelay>=0)warmDelays.set(tag,r.warmDelay)
+   }else return
+   if(waiting.delete(tag))job.shown++
+   delays.set(tag,!r.error&&Number.isFinite(r.delay)&&r.delay>=0?r.delay:r.failure==='timeout'?'超时':'未通过')
    refreshNodes()
-   const results=await probeChunk(job,chunk)
+  })
+ }finally{
+  if(timer!==undefined)globalThis.clearTimeout(timer)
+  job.id=''
+ }
+}
+async function runProbe(job,pool=null){
+ const {kind,items,transfer}=job,size=transfer?1:job.delay?.parallel||4,isDelay=kind==='delay'
+ const total=items.length*(job.retry?1:job.delay?.count||1)
+ const values=({bandwidth:rates,upload:uploads,udp:udpChecks,delay:delays})[kind]
+ const clear=tag=>{if(isDelay)return removeDelay(tag);values.delete(tag);const m=measured.get(tag);if(m){delete m[kind];if(!Object.keys(m).length)measured.delete(tag)}}
+ const current=()=>probeCurrent(job)
+ if(activeProbe!==pool||!current())issue('节点或运行状态已变化，请重新测试。')
+ // Old stopped hosts accept only one request at a time. Current hosts
+ // advertise a network generation and support independent delay streams.
+ if(!pool&&isDelay&&items.length>1&&(job.network!==undefined||job.running))return runDelayBatch(job)
+ if(!pool)activeProbe=job
+ job.start=Date.now()
+ job.total=total;job.parallel=size
+ const identities=pool?.identities||new Map()
+ if(isDelay)for(const r of items)delayRetries.delete(r.tag)
+ let passed=0,pending=[],unsaved=false,lastSave=job.start
+ try{
+  while(job.done<total&&!job.cancelled&&current()){
+   const offset=job.done%items.length
+   const chunk=items.slice(offset,offset+size)
+   pending=chunk
+   for(const r of chunk){clear(r.tag);values.set(r.tag,'测试中…')}
+   refreshNodes()
+   const results=isDelay?await progressiveDelays(job,chunk):await probeChunk(job,chunk)
+   if(!current()||job.aborted)break
+   const keys=isDelay&&!job.direct?await Promise.all(chunk.map(r=>delayKey(r,true,identities))):[]
    if(!current()||job.aborted)break
    chunk.forEach((r,j)=>{
     const result=results[j],value=transfer?result?.bps:result?.delay
@@ -26523,30 +27680,66 @@ async function runProbe(job){
     const sample=result||{error:'未取得有效响应'}
     values.set(r.tag,kind==='udp'?udpLabel(sample):ok?(transfer?(value/1048576).toFixed(2)+' MiB/s':value):(transfer?probeNames[kind]+'失败':'未通过'))
     const record=measured.get(r.tag)||{}
-    record[kind]={...sample,measuredAt:sample.measuredAt||Date.now(),network:sample.network||job.network}
+    const measuredAt=Number.isSafeInteger(sample.measuredAt)?sample.measuredAt:Date.now()
+    record[kind]={...sample,measuredAt,network:sample.network||job.network}
+    if(isDelay){
+     pendingReuse.delete(r.tag)
+     const {url,timeoutMS}=delayTarget(r,job.group,job.delay,job.smartProbe||null)
+     const failure=Object.hasOwn(delayFailures,sample.failure)?sample.failure:'failed'
+     if(!ok&&failure==='timeout')values.set(r.tag,'超时')
+     Object.assign(record.delay,{url,timeoutMS,...(!ok?{failure,error:delayFailures[failure]}:{})})
+     if(keys[j]&&result){
+      const network=typeof job.network==='string'&&/^[\w-]{0,32}$/.test(job.network)?job.network:''
+      const row=[keys[j],measuredAt,network,smartProbeURLs.indexOf(url),timeoutMS,ok?value:failure]
+      if(ok&&warmDelays.has(r.tag))row.push(warmDelays.get(r.tag))
+      ;(model.delayLog??=[]).push(row)
+      unsaved=true
+     }
+     if(!ok&&result&&job.delay.interval&&job.retry<2&&!job.cancelled&&job.lastAttempt!==false&&job.done+j>=total-items.length)
+      delayRetries.set(r.tag,{job:pool?.batch||job,item:r,at:Date.now()+job.delay.interval*1000*(job.retry+1)})
+    }
     measured.set(r.tag,record)
    })
    job.done+=chunk.length
+   job.shown=0
+   if(pool)pool.done+=chunk.length
+   pending=[]
+   if(unsaved&&Date.now()-lastSave>=15000){save();unsaved=false;lastSave=Date.now()}
   }
-  if(!current())say('节点或运行状态已变化，已丢弃本次测试结果。')
+  if(pool?.batch)pool.passed+=passed
+  else if(!current())say('节点或运行状态已变化，已丢弃本次测试结果。')
+  else if(job.retry){if(passed)say('复测通过 '+passed+' / '+job.done+' 个节点。')}
   else if(job.direct&&!job.cancelled)probeDetails(items[0])
-  else if(items.length>1||!passed||job.cancelled)say((job.cancelled?'已停止后续测试。':'')+'测试通过 '+passed+' / '+job.done+' 个节点。')
+  else if(!pool&&(total>1||!passed||job.cancelled))say((job.cancelled?'已停止后续测试。':'')+'测试通过 '+passed+' / '+job.done+(total>items.length?' 次。':' 个节点。'))
  }catch(e){
   if(!job.aborted)throw e
-  say('已取消。保留 '+job.done+' 条已完成结果。')
+  if(!pool)say('已取消。保留 '+job.done+' 条已完成结果。')
  }finally{
-  for(let j=current()?job.done:0;j<attempted;j++)clear(items[j].tag)
-  activeProbe=null
-  refreshNodes()
+  for(const item of pending)clear(item.tag)
+  if(!pool)activeProbe=null
+  if(unsaved&&model===job.owner){
+   if(!pool?.batch)save()
+   else{
+    pool.unsaved=true
+    if(Date.now()-pool.lastSave>=15000){save();pool.unsaved=false;pool.lastSave=Date.now()}
+   }
+  }
+  if(!pool)refreshNodes()
  }
 }
 function probeStatus(){
  const job=activeProbe
  if(!job||job.owner!==model||job.version!==probeRevision)return ''
- const more=job.done+(job.transfer?1:4)<job.items.length
+ const queued=job.batch?Math.max(0,job.total-job.done-job.points.size):job.waiting?.length
+ const more=job.points?queued>0||[...job.points.values()].some(child=>child.done+1<child.delay.count):
+  job.done+Math.min(job.parallel,job.items.length-job.done%job.items.length)<job.total
  const spent=Math.floor((Date.now()-job.start)/1000)
- return '<div class="w-actions">测试'+probeNames[job.kind]+' · 已完成 '+job.done+' / '+job.items.length+' · '+spent+' 秒 '+
-  (job.aborted?'正在取消…':(job.cancelled?'，当前批次结束后停止':more?mini('probe-stop','停止后续测试'):'')+mini('probe-abort','立即取消'))+'</div>'
+ const waiting=queued&&!job.cancelled?' · 排队 '+queued:''
+ const warm=pendingReuse.size?' · 复用测速中 '+pendingReuse.size:''
+ const shown=job.points?[...job.points.values()].reduce((n,r)=>n+(r.shown||0),0):job.shown||0
+ const count=shown?'已出结果 '+(job.done+shown):'已完成 '+job.done
+ return '<div class="w-actions">'+(job.retry?'复测':'测试')+probeNames[job.kind]+' · '+count+' / '+job.total+waiting+warm+' · '+spent+' 秒 '+
+  (job.aborted?'正在取消…':(job.cancelled?'，当前测试结束后停止':more?mini('probe-stop','停止后续测试'):'')+mini('probe-abort','立即取消'))+'</div>'
 }
 let model,tab=0,drawer=false,filter='',groupFilter=-1,sortLatency=false,delays=new Map(),busy=false,dirty=false,runKey='',lockKey=null,salt=null,vaultBlob='',rev=0,checking=false
 let stat={running:false,available:false},connected=false,traffic={connections:[]},runtime={},logs=[],events=[],refreshing=new Set(),lastFetch=new Map(),lastTraffic=null,historyDown=[],historyUp=[]
@@ -26556,12 +27749,44 @@ function log(msg){events.unshift([new Date().toLocaleTimeString('zh-CN'),msg]);e
 function say(msg){log(msg);notifyUI(msg)}
 function issue(message,code){throw Object.assign(new Error(message),{safe:true,code})}
 const problem=e=>e?.safe?e.message:'操作未完成，请核对输入和运行状态。'
-async function api(endpoint,data,method=data?'POST':'GET',timeout=['start','desktop/apply'].includes(endpoint)?100000:35000){
+async function api(endpoint,data,method=data?'POST':'GET',timeout=['start','desktop/apply'].includes(endpoint)?100000:35000,progress){
+ if(serverMode&&['start','stop'].includes(endpoint))return serverChange(endpoint,data)
+ return requestAPI(endpoint,data,method,timeout,progress)
+}
+async function readProbeStream(response,progress){
+ const reader=response.body.getReader(),decoder=new TextDecoder()
+ let text='',done
+ try{
+  for(;;){
+   const part=await reader.read()
+   text+=decoder.decode(part.value,{stream:!part.done})
+   const lines=text.split('\n')
+   text=part.done?'':lines.pop()
+   if(text.length>65536)issue('测速响应过长。')
+   for(const line of lines){
+    if(!line.trim())continue
+    if(done||line.length>65536)issue('测速响应格式错误。')
+    const frame=JSON.parse(line)
+    if(frame.ok===false)issue(String(frame.error||'测速未完成。').slice(0,150),frame.code)
+    if(frame.phase==='done')done=frame
+    else progress(frame)
+   }
+   if(part.done)break
+  }
+  if(!done)issue('测速连接中断，未采用不完整的结果。')
+  return done
+ }catch(e){
+  await reader.cancel().catch(()=>{})
+  throw e
+ }finally{reader.releaseLock()}
+}
+async function requestAPI(endpoint,data,method,timeout,progress){
  if(!token)issue('请使用 infin-console 输出的本机地址。')
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeout)
  try{
   const response=await fetch('/api/'+endpoint,{method,credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:ctrl.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined})
-  const result=await response.json()
+  const stream=progress&&response.ok&&response.headers?.get('content-type')?.includes('application/x-ndjson')
+  const result=stream?await readProbeStream(response,progress):await response.json()
   if(!response.ok||result.ok===false)issue(String(result.error||'本地服务没有完成请求').slice(0,150),result.code)
   return result
  }catch(e){if(e.safe)throw e;if(ctrl.signal.aborted)issue('本机服务响应超时，请核对运行状态。','timeout');issue(inlineWindows?'本机服务暂时不可用，请稍后重试。':desktop?'服务已断开，请重新启动 infin。':'无法访问本机服务，请确认控制台仍在运行。')}finally{clearTimeout(timer)}
@@ -26663,7 +27888,9 @@ async function protect(key,s,state){
  return JSON.stringify({type:'infin-v1',salt:encode64(s),iv:encode64(iv),data:encode64(new Uint8Array(cipher))})
 }
 function save(){
+ if(model.delayLog)pruneDelays(model)
  if(typeof studioProfilesSync==='function')studioProfilesSync(model)
+ if(serverMode)return serverSave()
  if(desktop)return deskSave()
  if(!lockKey)return
  const generation=++rev
@@ -26680,10 +27907,16 @@ function validateProfile(next){
  ensure(next.schema===1&&Array.isArray(next.profiles)&&[0,1,2].includes(next.mode)&&next.policy)
  ensure(typeof next.picked==='string'&&typeof next.auto==='boolean'&&typeof next.system==='boolean')
  ensure(range(next.interval,30,86400)&&range(next.tolerance,0,10000))
+ if(next.delayLog!==undefined)pruneDelays(next,true)
+ if(next.delayOptions!==undefined)next.delayOptions=delayOptions(next)
+ const delayIDs=new Set()
  for(const profile of next.profiles){
+  if(typeof profile.delayID!=='string'||!/^[a-f0-9-]{36}$/.test(profile.delayID)||delayIDs.has(profile.delayID))delete profile.delayID
+  if(profile.delayID)delayIDs.add(profile.delayID)
   ensure(Array.isArray(profile.nodes)&&typeof profile.name==='string'&&typeof profile.enabled==='boolean')
   ensure(typeof profile.url==='string'&&typeof profile.format==='string'&&range(profile.period,0,43200))
   if(profile.url)validateURL(profile.url)
+  if(profile.subscriptionClient!==undefined){ensure(!!profile.url);savedFeedClient(profile)}
   if(profile.sourceID!==undefined)ensure(typeof profile.sourceID==='string'&&/^external-\d+x*$/.test(profile.sourceID)&&!!profile.url)
   if(profile.seconds!==undefined)ensure((profile.seconds===0||range(profile.seconds,60,2592000))&&Math.ceil(profile.seconds/60)===profile.period)
   if(profile.overrides!==undefined){
@@ -26731,6 +27964,10 @@ function validateProfile(next){
  const policy=next.policy
  // Older workspaces predate the TUN domain-routing preference.
  if(policy.tunDomains===undefined)policy.tunDomains=InfinPolicy.defaults().tunDomains
+ // Upgrade only uncustomized Windows system DNS. An explicit off stays off.
+ if(policy.smartDNS===undefined)policy.smartDNS=inlineWindows&&policy.dnsType==='local'&&
+  !policy.fakeIP&&!policy.dnsProfile&&!policy.dnsPolicies?.length&&!policy.lookupByRule&&
+  !policy.dnsHosts&&!policy.dnsSystemSuffixes&&!next.modules?.some(x=>x.enabled&&/^\s*\[(?:general|host|ssid setting)\]/im.test(x.text))
  ensure(Array.isArray(policy.ruleSets))
  for(const s of policy.ruleSets)if(['surge','domains'].includes(s.format)){
   ensure(s.seconds===0||range(s.seconds,60,2592000))
@@ -26771,7 +28008,7 @@ function protectDialog(action){
   })
  }else{
   const restore=action==='restore'
-  openDialog(restore?'恢复加密备份':'打开本机工作区',(restore?input('file','备份文件','','required type="file"'):'')+field+note(desktop&&restore?'确认恢复后，备份将替换当前配置。'+(deskReady()?'本机自动保存将同步更新。':'本次仅在内存中使用。')+'不会自动启动或重启内核。':'验证成功后替换当前编辑内容，不会自动启动或重启内核。'),async (data,form)=>{
+  openDialog(restore?'恢复加密备份':'打开本机工作区',(restore?input('file','备份文件','','required type="file"'):'')+field+note(desktop&&restore?'确认恢复后，备份将替换当前配置。'+(deskReady()?'本机自动保存将同步更新。':'本次仅在内存中使用。')+'不会自动启动或重启内核。':serverMode?'恢复会替换服务器上的编辑内容，自动关闭备份中的系统代理和 TUN。正在运行的方案不变。':'验证成功后替换当前编辑内容，不会自动启动或重启内核。'),async (data,form)=>{
    let blob=vaultBlob
    if(restore){
     const f=data.get('file')
@@ -26793,13 +28030,14 @@ function protectDialog(action){
      await deskWriteWindows(null)
     }
    }
+   if(serverMode){next.system=false;next.policy.tun=false}
    model=next;rev++
    if(!restore){lockKey=key;salt=s}
    else if(!desktop)lockKey=salt=null
    lastFetch.clear();groupFilter=-1;filter=''
    if(studioDesktop)deskResetPages()
    tab=desktop&&!restore?(studioDesktop?tab:deskInitialTab()):0
-   markChanged(restore?desktop?'已恢复备份':vaultBlob?'已恢复到临时会话，原加密存档仍保留。':'已恢复到当前会话，可开启加密保存。':'已解锁',true)
+   markChanged(restore?desktop||serverMode?'已恢复备份':vaultBlob?'已恢复到临时会话，原加密存档仍保留。':'已恢复到当前会话，可开启加密保存。':'已解锁',true)
   },restore?'恢复':'解锁')
  }
 }
@@ -26809,12 +28047,42 @@ function validateURL(text){
  if(u.protocol!=='https:'||u.username||u.password)issue('仅接受不含用户名和密码的 HTTPS 订阅地址。')
  return u.href
 }
-async function getRemote(url,subscriptionDoh=false){
+// Unwrap only deliberate subscription input. Rules, modules and downloaded
+// bodies cannot turn a sub:// string into a second network request.
+function subscriptionAddress(value){
+ return validateURL(InfinCodec.subscriptionURL(value))
+}
+const defaultFeedClient='clash'
+const feedClients={clash:'Clash（默认）',infin:'infin（sing-box）',shadowrocket:'Shadowrocket 兼容'}
+function feedClient(client=defaultFeedClient){
+ if(typeof client!=='string'||!Object.hasOwn(feedClients,client))issue('不支持此订阅兼容模式。')
+ return client
+}
+// Earlier profiles omitted the mode for infin. Do not change a provider's
+// view of an existing device on the first scheduled refresh after upgrading.
+function savedFeedClient(p){
+ if(!p?.url)return defaultFeedClient
+ const mode=p.subscriptionClient
+ return mode===undefined||mode===''?'infin':feedClient(mode)
+}
+function feedClientField(p){
+ const selected=savedFeedClient(p)
+ return '<label class="w-field"><span>订阅兼容模式</span><select name="subscriptionClient">'+
+  Object.entries(feedClients).map(([id,label])=>'<option value="'+id+'"'+(id===selected?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'
+}
+function setFeedClient(p,client){
+ if(client!=='')p.subscriptionClient=feedClient(client)
+ else delete p.subscriptionClient
+}
+async function getRemote(url,subscriptionDoh=false,client=''){
  if(!token)issue('网址更新需要本机控制台。离线时请导入订阅文件或粘贴节点内容。')
- return (await api('fetch',{url:validateURL(url),...(subscriptionDoh===true?{subscriptionDoh:true}:{})})).text
+ const request={url:validateURL(url)}
+ if(subscriptionDoh===true)request.subscriptionDoh=true
+ setFeedClient(request,client)
+ return (await api('fetch',request)).text
 }
 function subscriptionOrigin(url){
- try{return new URL(validateURL(url)).origin}catch{return ''}
+ try{return new URL(/^\s*sub:/i.test(url)?subscriptionAddress(url):validateURL(url)).origin}catch{return ''}
 }
 const dohAllowed=p=>p.subscriptionDoh===true&&!!p.subscriptionDohOrigin&&p.subscriptionDohOrigin===subscriptionOrigin(p.url)
 function setDoh(p,enabled){
@@ -26852,14 +28120,14 @@ function dohDialog(form,profile){
   form.querySelector('.w-error').hidden=true
  }
  const remember=url=>check.checked&&!!origin&&origin===subscriptionOrigin(url)
- const read=async(url,trigger)=>{
+ const read=async(url,trigger,client='')=>{
   const target=subscriptionOrigin(url)
   // Keep Enter on the ordinary action. Only the explicit retry button may
   // grant a one-off lookup, and it is valid solely for the displayed host.
   const once=trigger===retry&&!!prompt&&prompt===target
   const enabled=once||!!profile&&!prompt&&remember(url)
   try{
-   const text=await getRemote(url,enabled)
+   const text=await getRemote(url,enabled,client)
    return {text,subscriptionDoh:remember(url)}
   }catch(e){
    if(e.code!=='fake_dns'||enabled)throw e
@@ -26877,6 +28145,22 @@ function dohDialog(form,profile){
 }
 // A complete YAML profile can include rules that the node importer deliberately does not use.
 const unsafeRefresh=r=>!r.outbounds.length||r.skipped||r.warnings.some(x=>!x.startsWith('仅提取独立节点')&&!x.startsWith('已略过内置出站'))
+function subscriptionSummary(r){
+ return [r.format+' · '+r.outbounds.length+' 个节点',r.ignored?'忽略 '+r.ignored+' 项非节点内容':'',r.skipped?'跳过 '+r.skipped+' 项':''].filter(Boolean).join(' · ')
+}
+function requireSubscriptionNodes(r){
+ if(!r.outbounds.length||r.skipped){
+  const reason=r.warnings.find(w=>/^(?:第 \d+ (行|项)|此 Clash 配置)/.test(w))||r.warnings[0]||'请检查协议和节点参数。'
+  issue(subscriptionSummary(r)+'。未能完整解析节点。'+reason)
+ }
+ return r
+}
+// Losing half of a multi-node feed warrants review. Allow ordinary 2→1
+// changes, and never second-guess an initial single-node response.
+function subscriptionDrop(p,count){
+ const before=p?.nodes.length
+ return before>=3&&2*count<=before?'节点从 '+before+' 个减少至 '+count+' 个。':''
+}
 async function refresh(p,automatic=false,retry=null,reset=false){
  if(typeof studioSubGuard==='function'&&studioSubGuard(p,automatic,reset))return
  if(refreshing.has(p)||!p?.url)return
@@ -26886,13 +28170,15 @@ async function refresh(p,automatic=false,retry=null,reset=false){
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'
  try{
-  const raw=await getRemote(url,authorized||!!retry)
+  const raw=await getRemote(url,authorized||!!retry,savedFeedClient(p))
   if(stale())return
   stage='来源不完整'
-  const result=parse(raw)
-  if(unsafeRefresh(result))issue('更新内容为空或有解析提示，已保留原节点。可手动重新导入查看详情。')
+  const result=requireSubscriptionNodes(parse(raw))
+  if(unsafeRefresh(result))issue('更新内容有解析提示，已保留原节点。请编辑订阅并重新读取以核对提示。')
   const candidate=refreshedProfile(p,result,reset,raw)
   const next=candidate.profiles[model.profiles.indexOf(p)]
+  const drop=subscriptionDrop(p,next.nodes.length)
+  if(drop)issue(drop+'已保留原节点，请编辑订阅并重新读取以确认。','node_drop')
   const changed=JSON.stringify(next.nodes)!==JSON.stringify(p.nodes)
   if(changed&&p.enabled){
    stage='校验失败'
@@ -26911,7 +28197,7 @@ async function refresh(p,automatic=false,retry=null,reset=false){
  }catch(e){
   if(stale())return
   const fake=e.code==='fake_dns'&&!authorized
-  failSource(p,e.code==='missing_node'?problem(e):fake?'fake_dns':retry?'doh_failed':stage)
+  failSource(p,['missing_node','node_drop'].includes(e.code)?problem(e):fake?'fake_dns':retry?'doh_failed':stage)
   await save()
   say(fake?'订阅域名返回了模拟地址，可在订阅管理中用加密 DNS 重试。':problem(e))
   if(tab===2)render()
@@ -26942,24 +28228,28 @@ function importDialog(){
  full.type='submit';full.className='work-btn';full.textContent='预览整份配置'
  const form=openDialog('导入订阅或节点',input('label','分组名称（可选）','','maxlength="64" placeholder="例如 工作线路"')+
  `<label class="w-field">订阅地址、分享链接或配置内容<textarea name="source" spellcheck="false" rows="5" autocomplete="off" placeholder="HTTPS 订阅地址、Clash YAML、sing-box JSON 或每行一条分享链接"></textarea></label>`+
- input('file','也可读取文件或二维码图片','','type="file"')+input('period','网址刷新间隔（分钟，0 为关闭）',0,'type="number" min="0" max="43200"')+
+ input('file','也可读取文件或二维码图片','','type="file"')+feedClientField()+input('period','网址刷新间隔（分钟，0 为关闭）',0,'type="number" min="0" max="43200"')+
  checked('single','将单条 HTTPS 地址作为代理节点导入',false)+
- note('订阅默认只导入节点。若订阅含 Surge 策略组或规则，可另行预览整份配置。网址由本机服务读取，图片在本机解析。')+
+ note('支持 HTTPS 和 sub:// 订阅。默认用 Clash 标识读取一次，自动识别格式。若服务商限制激活或读取次数，请按需刷新。')+
  dohPanel()+'<div id="import-summary" aria-live="polite"></div>',async (data,form,trigger)=>{
   if(!pending){
    const original=String(data.get('source')),txt=original.trim()
    if(!txt)issue('请先输入订阅内容或选择文件。')
    if(encoder.encode(original).length>4194304)issue('输入内容超过 4 MB。')
-   const url=!data.has('single')&&/^https:\/\/\S+$/i.test(txt)&&!txt.includes('@')?validateURL(txt):''
-   const remote=url?await dns.read(url,trigger):null
+   const isFeed=/^sub:/i.test(txt)||!data.has('single')&&/^https:\/\/\S+$/i.test(txt)&&!txt.split(/[/?#]/,3)[2]?.includes('@')
+   const url=isFeed?subscriptionAddress(txt):''
+   const client=url?feedClient(data.get('subscriptionClient')??defaultFeedClient):''
+   const remote=url?await dns.read(url,trigger,client):null
    if(url&&!remote)return false
    const r=parse(remote?remote.text:original)
+   if(remote)requireSubscriptionNodes(r)
    if(!r.outbounds.length)issue('未找到可导入的节点。'+(r.warnings.find(w=>/^第 [0-9]+ (行|项)/.test(w))||r.warnings[0]||'请检查格式。'))
    pending={enabled:true,url,nodes:r.outbounds,format:r.format,at:Date.now()}
+   setFeedClient(pending,client)
    setDoh(pending,remote?.subscriptionDoh)
    dns.reset('')
    const summary=form.querySelector('#import-summary')
-   summary.textContent=[r.format+' · 共 '+r.outbounds.length+' 个节点',r.outbounds.slice(0,4).map(n=>n.tag).join('、'),...r.warnings].filter(Boolean).join('\n')
+   summary.textContent=[subscriptionSummary(r),r.outbounds.slice(0,4).map(n=>n.tag).join('、'),...r.warnings].filter(Boolean).join('\n')
    const submit=form.querySelector('[type=submit]')
    if(remote&&r.format!=='Shadowrocket'&&/^[ \t]*\[\s*(?:Proxy[ \t]+Group|Rule)\s*\]/im.test(remote.text)&&InfinProxyProfile.recognize(remote.text)){
     // Keep the raw response in this preview only, never in the saved subscription.
@@ -27005,23 +28295,29 @@ function importDialog(){
 
 function editProfile(j){
  const p=model.profiles[j]
- const form=openDialog('编辑订阅',input('label','分组名称',p.name,'maxlength="64" required')+(p.url?input('url','订阅地址',p.url,'required type="password" autocomplete="off"')+input('period','刷新间隔（分钟，0 为关闭）',p.period,'type="number" required min="0" max="43200"')+dohPanel(new URL(p.url).hostname,dohAllowed(p),true):'')+checked('enabled','启用此分组',p.enabled),async (d,form,trigger)=>{
+ const recheck=p.url&&/^节点从 \d+ 个减少至/.test(p.error)
+ const form=openDialog('编辑订阅',input('label','分组名称',p.name,'maxlength="64" required')+(p.url?input('url','订阅地址',p.url,'required type="password" autocomplete="off"')+feedClientField(p)+
+  (recheck?checked('recheck','重新读取并核对节点数量',false):'')+
+  input('period','刷新间隔（分钟，0 为关闭）',p.period,'type="number" required min="0" max="43200"')+dohPanel(new URL(p.url).hostname,dohAllowed(p),true):'')+checked('enabled','启用此分组',p.enabled),async (d,form,trigger)=>{
   if(!d.get('label').trim())issue('分组名称不能为空。')
   let url=p.url
   let runtimeChanged=d.has('enabled')!==p.enabled
-  if(url)url=validateURL(d.get('url'))
+  if(url)url=subscriptionAddress(d.get('url'))
+  const client=url?feedClient(d.get('subscriptionClient')??savedFeedClient(p)):''
   let next={...p}
   const changingURL=url!==p.url
-  if(changingURL){
-   if(p.overrides?.length&&!window.confirm('更换地址将移除这个来源的本机覆盖。仍要继续吗？'))return false
-   const remote=await dns.read(url,trigger)
+  if(changingURL||url&&client!==savedFeedClient(p)||recheck&&d.has('recheck')){
+   if(changingURL&&p.overrides?.length&&!window.confirm('更换地址将移除这个来源的本机覆盖。仍要继续吗？'))return false
+   const remote=await dns.read(url,trigger,client)
    if(!remote)return false
-   const r=parse(remote.text)
-   if(unsafeRefresh(r))issue('新地址无法完整解析，已保留原订阅。')
-   const replacement=refreshedProfile(p,r,true)
+   const r=requireSubscriptionNodes(parse(remote.text))
+   if(unsafeRefresh(r))issue('新来源有解析提示，已保留原订阅。'+r.warnings.join(' '))
+   const replacement=refreshedProfile(p,r,changingURL,remote.text)
    next=replacement.profiles[j]
+   if(!window.confirm(subscriptionSummary(r)+'。'+subscriptionDrop(p,next.nodes.length)+'确认保存这次读取的节点吗？'))return false
    if(JSON.stringify(p.nodes)!==JSON.stringify(next.nodes))runtimeChanged=true
   }
+  setFeedClient(next,client)
   Object.assign(next,{name:d.get('label').trim(),url,period:+d.get('period'),enabled:d.has('enabled')})
   if(Object.hasOwn(p,'seconds')&&next.period!==p.period)next.seconds=next.period*60
   setDoh(next,url&&dns.remember(url))
@@ -27100,7 +28396,7 @@ function editNode(k){
 function profileRows(){
  return model.profiles.map((p,j)=>{
   const host=p.url?new URL(p.url).hostname:'',allowed=dohAllowed(p)
-  const status=host?host+' · '+(p.period?'每 '+(p.seconds&&p.seconds%60?p.seconds+' 秒':Number(p.period)+' 分钟'):'手动更新')+(allowed?' · 模拟地址时使用加密 DNS':''):'本地导入'
+  const status=host?host+' · '+feedClients[savedFeedClient(p)]+' · '+(p.period?'每 '+(p.seconds&&p.seconds%60?p.seconds+' 秒':Number(p.period)+' 分钟'):'手动更新')+(allowed?' · 模拟地址时使用加密 DNS':''):'本地导入'
   const retry=host&&!allowed&&['fake_dns','doh_failed'].includes(p.error)?
    '<div class="w-dns-retry" data-origin="'+esc(subscriptionOrigin(p.url))+'">'+dohPanel(host)+mini('doh-refresh:'+j,dohRetryText,'','primary')+'</div>':''
   return `<div class="w-split"><div class="w-grow"><b>${esc(p.name)}</b> <small>${esc(p.format)} · ${p.nodes.length} 个节点 · ${p.enabled?'已启用':'已停用'}</small><small>${esc(status)} · ${esc(when(p.at)+resourceSummary(p))}</small>${p.error?'<small class="w-bad">'+esc(sourceFailureDetail(p)||'上次更新失败，保留原节点')+'</small>':''}</div><div class="w-actions">${p.url?mini('dns-check:'+j,'诊断')+mini('refresh:'+j,refreshing.has(p)?'更新中':'刷新','refresh-cw'):''}${mini('profile:'+j,'编辑')+(p.url&&p.overrides?.length?mini('reset-source:'+j,'还原来源'):'')}${mini('remove:'+j,'移除','','danger')}</div>${retry}</div>`
@@ -27125,17 +28421,22 @@ function nodeRows(){
   const rec=measured.get(tag)
   const recent=rec&&Math.max(...Object.values(rec).map(r=>r.measuredAt))
   const info=[node.detour?'前置代理 · '+node.detour:'',udpChecks.get(tag),rates.has(tag)?'↓ '+rates.get(tag):'',uploads.has(tag)?'↑ '+uploads.get(tag):'',recent?new Date(recent).toLocaleTimeString('zh-CN',{hour12:false}):''].filter(Boolean).join(' · ')
-  return `<div class="w-split node-row ${tag===model.picked&&!model.auto&&!model.dynamic?'chosen':''}"><button data-act="pick:${n}" class="node-pick">${i(tag===model.picked&&!model.auto&&!model.dynamic?'circle-check':'circle',18)}<span><b>${esc(tag)}</b><small>${esc(InfinCodec.protocolName(node))} · ${esc(source)}</small>${info?'<small>'+esc(info)+'</small>':''}</span></button><div class="w-actions">${mini('test:'+n,delayLabel(tag)||'测延迟')}${mini('measure:'+n,rec?'测速详情':'测速')}${mini('edit:'+n,'编辑')}${mini('share:'+n,'分享')}${mini('delete:'+n,'删除','','danger')}</div></div>`
+  const reading=listDelay(tag)
+  const test=reading?'<button type="button" data-act="test:'+n+'" class="work-btn" aria-label="单测延迟 · '+esc(reading.title)+'" title="'+esc(delayLabel(tag))+'">'+reading.html+'</button>':mini('test:'+n,delayLabel(tag)||'测延迟')
+  return `<div class="w-split node-row ${tag===model.picked&&!model.auto&&!model.dynamic?'chosen':''}"><button data-act="pick:${n}" class="node-pick">${i(tag===model.picked&&!model.auto&&!model.dynamic?'circle-check':'circle',18)}<span><b>${esc(tag)}</b><small>${esc(InfinCodec.protocolName(node))} · ${esc(source)}</small>${info?'<small>'+esc(info)+'</small>':''}</span></button><div class="w-actions">${test}${mini('measure:'+n,rec?'测速详情':'测速')}${mini('edit:'+n,'编辑')}${mini('share:'+n,'分享')}${mini('delete:'+n,'删除','','danger')}</div></div>`
  }).join('')
  return pager+rows+pager
 }
 function nodesPage(){
  const options=model.profiles.map((p,j)=>`<option ${j===groupFilter?'selected':''} value="${j}">${esc(p.name)}</option>`).join('')
  return snippet('代理节点 · '+list().length,`<div class="w-tools"><input id="node-filter" value="${esc(filter)}" placeholder="名称、协议或服务器" aria-label="搜索节点"><select id="profile-filter" aria-label="分组"><option value="-1">全部分组</option>${options}</select>${mini('sort',sortLatency?'恢复顺序':'按延迟排序','arrow-up-down')}${mini('test-all','批量测延迟','gauge')}${mini('measure-all','批量测速')}</div>
- <div class="w-actions probe-rail"><span id="probe-network">${esc(networkHint())}</span>${mini('direct-test','直连对照')}${mini('probe-settings','测速设置')}</div>
+ <div class="w-actions probe-rail"><span id="probe-network">${esc(networkHint())}</span>${mini('direct-test','直连对照')}${mini('delay-settings','延迟设置')}${mini('probe-settings','传输设置')}</div>
  <div id="w-probe-status" role="status">${probeStatus()}</div><div id="w-nodes">${nodeRows()}</div>`+note('可在代理关闭时独立测试。批量测试涵盖筛选结果的所有页。点击测速详情可查 UDP、上传、下载和分阶段耗时。')+note(probeTimingHelp+'按延迟排序时使用首响。'),mini('add','添加')+mini('config-groups','导入整份配置')+mini('import','导入节点','plus','primary'))
 }
-function networkHint(){return (stat.network?'网络 '+stat.network.slice(0,6):'网络未识别')+' · '+(stat.running?'使用运行中的内核':'独立测速')}
+function networkHint(){
+ const target=delayTarget()
+ return (stat.network?'网络 '+stat.network.slice(0,6):'网络未识别')+' · '+(stat.running?'使用运行中的内核':'独立测速')+' · '+new URL(target.url).host+' · 超时 '+target.timeoutMS+' ms'
+}
 function refreshNodes(){
  if(typeof studioEnabled==='function'&&studioEnabled()&&tab===3&&!studioProfilesOpen())studioGroupRefresh()
  const box=$('#w-nodes'),status=$('#w-probe-status'),stats=$('#w-stats')
@@ -27161,7 +28462,10 @@ async function pickNode(n){
 async function selectManual(r){
  if(!list().some(n=>n.tag===r.tag))issue('节点已更新，请重新选择。')
  if(stat.running&&(model.dynamic||model.auto))dirty=true
- if(stat.running&&!dirty)await api('select',{group:'PROXY',name:r.tag},'PUT')
+ if(stat.running&&!dirty){
+  if(serverMode)await serverSelect('PROXY',r.tag,{...model,picked:r.tag,auto:false,dynamic:''})
+  else await api('select',{group:'PROXY',name:r.tag},'PUT')
+ }
  model.picked=r.tag;model.auto=false;model.dynamic=''
  save();say(stat.running?(dirty?'已设为默认节点，请应用更改':'运行节点已切换'):'已设为默认节点');render()
 }
@@ -27194,6 +28498,7 @@ function fmt(bytes){
 const liveTag=()=>readIssues.proxies?'暂不可用':model.dynamic&&!dirty?dynamicLabels[model.dynamic]:runtime.PROXY?.now==='AUTO'?runtime.AUTO?.now||'自动优选':runtime.PROXY?.now||''
 const liveRows=()=>Array.isArray(traffic.connections)?traffic.connections:[]
 function session(){
+ if(serverMode)return serverSession()
  const title=hosted?(connected?(stat.running?'运行中':stat.available?'已停止':'未找到 sing-box'):'本机服务未连接'):'离线配置'
  const detail=stat.running?`PID ${stat.pid} · 127.0.0.1:${stat.port||'—'}`:connected?(stat.version?'sing-box '+stat.version:'查看内核管理或使用 --core 指定路径'):'可导入、编辑和导出，不会接管网络'
  const state=`<div class="w-runtime"><div class="w-grow"><b><span class="w-led ${stat.running?'running':''}"></span>${esc(title)}</b><small>${esc(detail)}</small></div>`
@@ -27201,12 +28506,13 @@ function session(){
  return state+`<div class="w-actions">${action}</div></div>`+(stat.running&&dirty?note('当前编辑内容与运行配置可能不同，点击「应用更改」后生效。'):'')
 }
 function overview(){
+ if(serverMode)return serverOverview()
  if(desktop)return deskOverview()
  const all=list(),count=model.profiles.length
  const group=`<div class="w-pref"><span>出站模式</span><div class="w-modes">${['规则','全局','直连'].map((v,k)=>mini('mode:'+k,v,'',model.mode===k?'selected':'')).join('')}</div></div>
  ${policyRows()}
  <div class="w-pref"><span>本地监听</span>${mini('goto:7','127.0.0.1:'+Number(model.policy.port),'network')}</div>
- <div class="w-pref"><span>DNS</span>${mini('goto:6',model.policy.dnsProfile?'已导入覆盖':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase(),'server')}</div>
+ <div class="w-pref"><span>DNS</span>${mini('goto:6',model.policy.smartDNS?'智能分流':model.policy.dnsProfile?'已导入覆盖':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase(),'server')}</div>
  <div class="w-pref"><span>分流规则</span>${mini('goto:5',model.policy.rules.filter(x=>x.enabled).length+' 条','route')}</div>`
  const explainer=hosted?'只有当前服务启动的内核会显示在这里。':'启动本机控制台后，可在这里查看真实连接。'
  return `<div class="w-stack"><section class="w-block" id="w-session">${session()}</section>
@@ -27252,14 +28558,16 @@ function connectionRows(){
   const ip=connectionLabel(m.destinationIP),name=connectionLabel(m.host)||ip||'—'
   const port=/^\d{1,5}$/.test(m.destinationPort)?':'+m.destinationPort:''
   const host=port&&name.includes(':')&&!name.startsWith('[')?'['+name+']':name
-  if(term&&![host+port,ip,detail].join(' ').toLowerCase().includes(term))continue
-  all.push({r,host,port,detail})
+  const dns=typeof flowDNS==='function'?flowDNS(r):null
+  if(term&&![host+port,ip,detail,dns?.label,dns?.facts.flat().join(' ')].join(' ').toLowerCase().includes(term))continue
+  all.push({r,host,port,detail,dns})
   if(all.length>400)break
  }
  const hint=!past&&traffic.tunIssue?note('近期 TUN 错误 · '+connectionLabel(traffic.tunIssue)):''
- return hint+(all.slice(0,400).map(({r,host,port,detail})=>{
+ return hint+(all.slice(0,400).map(({r,host,port,detail,dns})=>{
   const close=typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(r.id)?mini('flow-detail:'+r.id,'详情')+(past?'':mini('close:'+r.id,'断开','','danger')):''
-  return `<div class="w-split"><div class="w-grow"><b>${esc(host+port)}</b><small>${esc(detail)}</small></div><span>↓ ${fmt(r.download)}　↑ ${fmt(r.upload)}</span>${close}</div>`
+  const badge=dns?'<span class="w-flow-dns'+(dns.quiet?' quiet':'')+'">'+esc(dns.label)+'</span>':''
+  return `<div class="w-split"><div class="w-grow"><div class="w-flow-target"><b>${esc(host+port)}</b>${badge}</div><small>${esc(detail)}</small></div><span>↓ ${fmt(r.download)}　↑ ${fmt(r.upload)}</span>${close}</div>`
  }).join('')+(all.length>400?note('显示前 400 条，请缩小筛选范围。'):'')||note(stat.running?'暂无匹配的连接。':'尚未启动本机内核。'))
 }
 function configPage(){
@@ -27269,9 +28577,10 @@ function configPage(){
   const masked=JSON.stringify(config,(k,v)=>/(password|uuid|key|token|secret|authorization|client_id|short_id|headers|username|auth_str|private|path|certificate|session|psk|plugin_opts|url|service_name|early_data|auth|ticket)/i.test(k)?'••••••':v,2)
   body=note('当前模式为'+labels[model.mode]+'，预览隐藏常见凭据。导出配置给独立 sing-box，导出运行方案给 infin（保留 Smart、故障转移和轮询）。两者都含明文凭据。')+`<pre class="w-source">${esc(masked)}</pre>`
  }catch(e){body=note(problem(e))}
- return strategyConfigPanel()+modulePanel()+snippet('HTTP 调试与脚本',note('HTTP 可测试脚本和改写。HTTPS 仅处理你授权的域名，支持有限的调试头规则。'),mini('lab',stat.lab?'调试运行中':'HTTP 调试')+mini('https-debug',stat.httpsDebug?'查看 HTTPS 调试':'HTTPS 调试'))+snippet('sing-box JSON',body,mini('check','内核校验','check')+mini('runtime-export','导出运行方案','download')+mini('export','导出配置','download','primary'))
+ return strategyConfigPanel()+modulePanel()+(serverMode?'':snippet('HTTP 调试与脚本',note('HTTP 可测试脚本和改写。HTTPS 仅处理你授权的域名，支持有限的调试头规则。'),mini('lab',stat.lab?'调试运行中':'HTTP 调试')+mini('https-debug',stat.httpsDebug?'查看 HTTPS 调试':'HTTPS 调试')))+snippet('sing-box JSON',body,mini('check','内核校验','check')+mini('runtime-export','导出运行方案','download')+mini('export','导出配置','download','primary'))
 }
 function backupPage(){
+ if(serverMode)return serverBackup()
  if(desktop)return deskBackup()
  return `<div class="w-stack">${snippet('本机加密保存',note('默认只在内存中编辑。开启后，当前浏览器在相同地址和端口下可解锁本地配置。命令行请固定 --port。清除站点数据或更换浏览器会失去本地副本。')+
  `<div class="w-actions">${vaultBlob?(lockKey?mini('lock','锁定配置','lock-keyhole'):mini('unlock','解锁','lock-keyhole','primary')):''}${!vaultBlob||lockKey?mini('enable',lockKey?'更换密码':'启用加密保存'):''}${vaultBlob?mini('forget','清除本地保存','','danger'):''}</div>`)}
@@ -27291,6 +28600,7 @@ async function checkVersion(){
  finally{queryingRelease=false;if(tab===11)render()}
 }
 function kernelPage(){
+ if(serverMode)return serverKernel()
  if(desktop)return deskKernel()
  const source=stat.managed?(stat.autoUpdate?'受管 · 启动时检查更新':'受管 · 使用本地版本'):'外部程序'
  const windows=/Win/i.test(navigator.platform)
@@ -27321,8 +28631,8 @@ function body(){
   }
  case 3:return strategyPage()
  case 4:return snippet(endedRows?'最近结束':'实时连接',connectionToolbar())
-  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!studioDesktop?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
- case 8:return `<div class="w-stack">${snippet('HTTP 调试',note('检查本机测试请求、调试模块和脱敏会话。'),mini('lab-archive','调试摘要')+mini('lab',stat.lab?'调试运行中':'打开调试'))}${snippet('本机服务事件','<pre class="w-source" id="w-log">'+esc(logReport())+'</pre>')}${snippet('工作区操作',events.map(([t,msg])=>`<div class="w-event"><time>${esc(t)}</time>${esc(msg)}</div>`).join('')||note('暂无操作。'),mini('clear-log','清空操作记录'))}</div>`
+  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!studioDesktop&&!serverMode?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
+ case 8:return `<div class="w-stack">${serverMode?'':snippet('HTTP 调试',note('检查本机测试请求、调试模块和脱敏会话。'),mini('lab-archive','调试摘要')+mini('lab',stat.lab?'调试运行中':'打开调试'))}${snippet('本机服务事件','<pre class="w-source" id="w-log">'+esc(logReport())+'</pre>')}${snippet('工作区操作',events.map(([t,msg])=>`<div class="w-event"><time>${esc(t)}</time>${esc(msg)}</div>`).join('')||note('暂无操作。'),mini('clear-log','清空操作记录'))}</div>`
  case 9:return configPage()
  case 10:return backupPage()
  case 11:return kernelPage()
@@ -27339,6 +28649,7 @@ function render(){
  else app.innerHTML=desktop?deskShell():`<nav class="w-side"><button class="w-brand" data-act="goto:0">${brandMark('work')}infin</button>${navigation}<div class="w-grow"></div><button class="w-nav" data-act="help">${i('circle-help',17)}运行说明</button></nav><button class="w-mask" aria-label="关闭菜单" data-act="menu"></button>
  <main class="w-main"><header class="w-head"><button class="w-menu ico" data-act="menu" aria-label="菜单">${i('menu')}</button><h1>${names[tab]}</h1><div class="w-grow"></div><span class="w-label">${hosted?'本机控制台':'离线编辑'} · ${lockKey?'加密保存':vaultBlob?'待解锁':'临时会话'}</span>${hosted?'':mini('demo','演示','monitor-smartphone')}${mini('theme','',isNight()?'sun':'moon','w-theme')}</header>
  <article>${vaultBlob&&!lockKey&&tab===0?`<div class="w-dirty w-unlock"><span>本机有加密存档，解锁后可继续使用原有节点和规则。</span>${mini('unlock','解锁工作区','lock-keyhole','primary')}</div>`:''}${dirty&&stat.running&&tab!==0?`<div class="w-dirty"><span>有尚未应用的配置</span>${mini('start','应用更改')}</div>`:''}${body()}</article></main>`
+ if(serverMode)serverHeader()
  if(desktop)deskStorageStatus()
  const target=$('#w-policy')
  const groups=$('#w-groups')
@@ -27357,7 +28668,7 @@ function render(){
    if(inlineWindows&&tab===7&&$('#desk-system'))model.system=$('#desk-system').checked
    if(typeof rememberVersion==='function'){rememberVersion(model,candidate,'调整配置之前');model.versions=candidate.versions||model.versions}
    model.groups=candidate.groups;model.policy=candidate.policy;markChanged(studioDesktop?'设置已保存':'已保存到工作区')
-  },typeof studioEnabled==='function'&&studioEnabled(),tab===5?{tags:list().map(r=>r.tag),groups:model.groups}:null))
+  },typeof studioEnabled==='function'&&studioEnabled(),tab===5?{tags:list().map(r=>r.tag),groups:model.groups}:null,serverMode))
   if(tab===5)target.querySelector('.ip-title').insertAdjacentHTML('beforeend',mini('rule-notices','命中提醒')+mini('resources','来源')+mini('versions','撤销与版本')+mini('trace-route','分流测试')+mini('config-groups','从配置添加','file-text'))
   if((tab===5||tab===6)&&model.modules?.some(m=>m.enabled)){
    const count=model.modules.filter(m=>m.enabled).length
@@ -27398,6 +28709,7 @@ function render(){
 
 function resetRuntime(){
  runtimeGeneration++;readIssues={}
+ clearMeasurements()
  if(typeof resetFlows==='function')resetFlows()
  traffic={connections:[]};runtime={};strategyStats=[];shownStats=[];smartRevision++;lastTraffic=null;historyDown=[];historyUp=[]
 }
@@ -27418,19 +28730,22 @@ async function refreshRuntime(){
   return
  }
  if(generation!==runtimeGeneration||busy)return
- if(stat.running&&next.running&&next.pid!==stat.pid)resetRuntime()
+ const restarted=stat.running!==next.running||stat.running&&next.pid!==stat.pid
+ if(restarted)resetRuntime()
  const switched=stat.network!==undefined&&next.network!==stat.network
  stat=next
+ if(serverMode)serverObserve(next)
  connected=true;readIssues.status=false
  void readRuleNotices()
- if(switched){clearMeasurements();refreshNodes();say('网络已切换，旧测速结果已清除。')}
+ if(switched){if(!restarted)clearMeasurements();say('网络已切换，实时测速已重置，历史记录仍可查看。')}
+ if(expireDelays()||switched||restarted)refreshNodes()
  const hint=$('#probe-network')
  if(hint)hint.textContent=networkHint()
  const progress=$('#w-probe-status')
  if(progress&&activeProbe)progress.innerHTML=probeStatus()
  checkSmartDialog()
  if(stat.running){if(+runKey!==stat.pid)dirty=true}
- else{resetRuntime();dirty=false}
+ else dirty=false
  const current=runtimeGeneration,rev=smartRevision,tasks=[]
  function read(key,receive,failed){
   const valid=()=>current===runtimeGeneration&&stat===next&&(key!=='strategies'||rev===smartRevision)
@@ -27475,8 +28790,10 @@ async function poll(){
  const before=[stat.running,stat.pid,stat.available,connected].join()
  try{await refreshRuntime()}
  finally{checking=false}
+ if(connected)void retryDelays()
  if(before!==[stat.running,stat.pid,stat.available,connected].join()&&!document.querySelector('dialog')&&(tab===0||tab===11))render()
  if(desktop)deskSync()
+ if(serverMode&&tab===11)serverRefreshUpdate()
  if($('#w-session'))$('#w-session').innerHTML=session()
  if(tab===0)refreshPolicyRows()
  if($('#w-live'))$('#w-live').innerHTML=runtimeBody()
@@ -27493,6 +28810,7 @@ async function poll(){
  if($('#w-log'))$('#w-log').textContent=logReport()
 }
 function showHelp(){
+ if(serverMode)return serverHelp()
  openDialog('启动本机控制台',`<p>离线文件可导入、编辑和导出。真实启停、订阅网址更新、延迟与连接需要本机服务。</p><ol><li>解压对应平台的 infin-console 包，准备带 Clash API 的 sing-box。也可在「内核管理」查看自动安装命令。</li><li>在终端中指定内核路径，保持终端运行。</li></ol>
  <pre class="w-source">.\\infin-console.exe --core .\\sing-box.exe --port 18652 --open\n\n./infin-console --core ./sing-box --port 18652 --open</pre>
  <p>浏览器打开后导入并校验配置。离线工作区可以用加密备份迁移。控制台地址含有访问令牌，请勿分享。关闭网页不会停止内核。</p>`)
@@ -27506,6 +28824,7 @@ async function apply(kind){
  const sys=config.inbounds.some(x=>x.set_system_proxy)
  const execute=async()=>{
   if(busy)issue('正在处理上一个请求。')
+  if(serverMode&&(startRev!==rev||startPID!==(stat.running?stat.pid:0)))issue('配置或运行状态已变化，请重新确认。')
   busy=true
   try{
    const pid=stat.pid
@@ -27544,6 +28863,9 @@ async function apply(kind){
 }
 async function dispatch(code){
  const [action,arg]=code.split(':'),j=Number(arg)
+ if(serverMode&&action==='server-logout')return serverLogout()
+ if(serverMode&&action==='server-retry')return serverRetry()
+ if(serverMode&&action==='server-update')return serverUpdateAction(arg)
  const p=model.profiles[j]
  if(action.startsWith('mod-'))return moduleAction(action,j)
  if(action.startsWith('sp-'))return studioProfilesAction(action,arg)
@@ -27625,6 +28947,7 @@ async function dispatch(code){
  case 'mesh':await meshDialog();break
  case 'https-debug':await httpsDebugDialog();break
  case 'dns-check':dnsCheckDialog(p);break
+ case 'dns-leak':dnsLeakDialog();break
  case 'resources':await showResourceStatus();break
  case 'versions':showVersions();break
  case 'config-groups':strategyImport();break
@@ -27657,8 +28980,9 @@ async function dispatch(code){
  case 'probe-abort':abortProbe();break
  case 'direct-test':directMenu();break
  case 'probe-settings':setupProbes();break
+ case 'delay-settings':sgDelaySettings();break
  case 'nodes-prev':case 'nodes-next':nodePage+=action==='nodes-next'?1:-1;refreshNodes();$('#w-nodes')?.scrollIntoView({block:'start'});break
- case 'probe-stop':if(activeProbe){activeProbe.cancelled=true;refreshNodes()}break
+ case 'probe-stop':stopProbes(false);break
  case 'sort':sortLatency=!sortLatency;render();break
  case 'add':editNode(-1);break
  case 'edit':editNode(j);break
@@ -27686,9 +29010,12 @@ async function dispatch(code){
   const conf=currentModel()
   confirmAction('导出明文配置',(selectionPlan().length?'动态策略将在独立核心中变为手动选择。':'')+'含完整连接凭据。运行此文件时会启用其中的监听和路由，请勿公开分享。'+(model.system||model.policy.tun?'当前包含系统代理或 TUN。':''),()=>download('infin-config.json',JSON.stringify(conf,null,2)),'导出');break
  }
- case 'stop':confirmAction('停止内核',desktop?'当前代理连接将断开。':'当前控制台管理的连接将断开。',async()=>{
-  stat=await api('stop',{});resetRuntime();runKey='';dirty=false;say('内核已停止');render()
- },'停止');break
+ case 'stop':{
+  const expectedPID=stat.running?stat.pid:0
+  confirmAction('停止内核',serverMode?'停止服务器代理并取消下次自动恢复。编辑内容仍会保留。':desktop?'当前代理连接将断开。':'当前控制台管理的连接将断开。',async()=>{
+   stat=await api('stop',serverMode?{expectedPID}:{});resetRuntime();runKey='';dirty=false;say('内核已停止');render()
+  },'停止');break
+ }
  case 'playback':playbackDialog();break
  case 'flow-stats':await showMeter();break
  case 'flow-detail':inspectConnection(arg);break
@@ -27701,6 +29028,7 @@ async function dispatch(code){
 }
 let scheduleActive=false
 async function schedule(limit=Infinity){
+ if(serverMode&&serverBlocked())return
  if(scheduleActive||!token||refreshing.size||(!inlineWindows&&(document.querySelector('dialog[open]')||busy)))return
  scheduleActive=true
  try{
@@ -27722,17 +29050,19 @@ async function schedule(limit=Infinity){
 }
 async function init(){
  if(hosted){
-  const t=new URLSearchParams(location.hash.slice(1)).get('token')
+  const t=serverMode?null:new URLSearchParams(location.hash.slice(1)).get('token')
   if(t&&/^[a-f0-9]{64}$/.test(t)){
    token=t
    history.replaceState(null,'',location.pathname+(desktop?'?desktop=1':''))
    try{sessionStorage.setItem('infin-session',token)}catch{}
-  }else try{token=sessionStorage.getItem('infin-session')||''}catch{}
+  }else if(!serverMode)try{token=sessionStorage.getItem('infin-session')||''}catch{}
  }
  document.body.dataset.device='workspace'
  document.body.classList.toggle('dark',storeGet(uiKey)==='dark')
  model=blank()
- if(desktop){
+ if(serverMode){
+  await serverAuthenticate()
+ }else if(desktop){
   document.title='infin'
   document.body.classList.add('desktop-app')
   if(typeof studioEnabled==='function'&&studioEnabled()){
@@ -27791,7 +29121,7 @@ async function init(){
   }
  })
  window.addEventListener('keydown',e=>{if(e.key==='Escape'){drawer=false;$('#app').classList.remove('open')}})
- window.addEventListener('beforeunload',e=>{if(desktop?!window.infinCanClose():!lockKey&&JSON.stringify(model)!==JSON.stringify(blank())){e.preventDefault();e.returnValue=true}})
+ window.addEventListener('beforeunload',e=>{if(serverMode?serverUnsaved():desktop?!window.infinCanClose():!lockKey&&JSON.stringify(model)!==JSON.stringify(blank())){e.preventDefault();e.returnValue=true}})
  render()
  if(!inlineWindows||[0,3,4,8].includes(tab))poll()
  if(studioDesktop)schedule()

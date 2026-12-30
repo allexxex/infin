@@ -11,9 +11,10 @@ import (
 )
 
 type availability struct {
-	at   time.Time
-	ms   int
-	pass bool
+	started time.Time
+	at      time.Time
+	ms      int
+	pass    bool
 }
 type groupHealth struct {
 	// Accessed only under engine.mu. Availability comes from a complete test
@@ -71,13 +72,13 @@ func (e *engine) addTest(name string, d time.Duration, ok bool, started time.Tim
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if started.Before(e.networkChanged) {
+	if started.Before(e.networkChanged) || started.Before(e.health.latest[name].started) {
 		return
 	}
 	if e.health.latest == nil {
 		e.health.latest = map[string]availability{}
 	}
-	e.health.latest[name] = availability{time.Now(), max(1, int(d.Milliseconds())), ok}
+	e.health.latest[name] = availability{started, time.Now(), max(1, int(d.Milliseconds())), ok}
 	e.health.failedRound = !e.hasPassing()
 }
 func (e *engine) selectBest(candidate []string, now time.Time) string {
@@ -236,8 +237,9 @@ func (p *pool) automaticRound(e *engine, done chan struct{}, revision uint64) {
 		wg.Add(1)
 		go func() {
 			defer func() { <-p.probeSlots; wg.Done() }()
+			started := time.Now()
 			elapsed, ok := p.automaticTest(p.ctx, n, e.plan)
-			rows[i] = availability{time.Now(), max(1, int(elapsed.Milliseconds())), ok}
+			rows[i] = availability{started, time.Now(), max(1, int(elapsed.Milliseconds())), ok}
 		}()
 	}
 	wg.Wait()
@@ -247,8 +249,14 @@ func (p *pool) automaticRound(e *engine, done chan struct{}, revision uint64) {
 	if g.revision != revision || g.roundDone != done || p.ctx.Err() != nil {
 		return
 	}
+	previous := g.latest
 	g.latest = make(map[string]availability, len(names))
 	for i, n := range names {
+		// Prefer the already completed measurement when clock ticks tie.
+		if prior := previous[n]; !prior.started.Before(rows[i].started) {
+			g.latest[n] = prior
+			continue
+		}
 		g.latest[n] = rows[i]
 		if e.acceptSample(rows[i]) {
 			s := e.metric("tcp", n)

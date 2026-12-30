@@ -11,6 +11,89 @@ const variants=s=>[s,encode(s),Buffer.from(s).toString('base64').match(/.{1,60}/
 const uuid='12345678-1111-2222-3333-444455556666'
 const tags=result=>Array.from(result.outbounds,node=>node.tag)
 const ignored=/IGNORE_THIS|remote\.invalid|RULE-SET|script-path/
+test('sub:// unwraps only a single remote subscription, leaving the signed query untouched',()=>{
+ const url='https://subscription.example.org/组/feed?a=1&b=2+%2F%3D&b=~?'
+ const standard=Buffer.from(url).toString('base64')
+ for(const payload of [standard,standard.replace(/=+$/,''),encode(url),encodeURIComponent(standard),encode(encodeURIComponent(url))]){
+  for(const suffix of ['','?remarks=%E5%90%8D&group=abc#demo','#中文备注','?url=https://remote.invalid/other']){
+   assert.equal(codec.subscriptionURL('  sUb://'+payload+suffix+'\n'),url)
+  }
+ }
+ const proxy='https://name:demo@example.org:443#Proxy'
+ for(const value of [url,proxy,'proxies: []',encode(proxy),'vless://'+uuid+'@a.example.org:443#A']){
+  assert.equal(codec.subscriptionURL('  '+value+'  '),value)
+ }
+ assert.equal(codec.parse(proxy).outbounds[0].type,'http')
+ assert.equal(codec.parse('sub://'+encode(url)).outbounds.length,0)
+})
+test('malformed, nested or non-HTTPS sub:// inputs fail with a fixed safe diagnostic',()=>{
+ const good='https://example.org/feed'
+ const invalid=['','a','%xx','bad!','A+_z','//8=',encode(good)+'===',encode(good)+'%0A',
+  encode(good)+'\n#IGNORE_THIS',encode(good)+'\nsub://'+encode(good),'A'.repeat(33000),
+  ...['sub://'+encode(good),'http://example.org/','https:example.org','https:///example.org',
+   'https://name:IGNORE_THIS@example.org:443','https://@example.org','https://example.org:0/',
+   'https://example.org\\@remote.invalid/feed',good+'#fragment',good+'?key=%XZ',good+'\n',
+   'vless://'+uuid+'@a.example.org:443#A',good+'?key='+'a'.repeat(8192)].map(encode)]
+ for(const payload of invalid){
+  assert.throws(()=>codec.subscriptionURL('sub://'+payload),e=>e.safe===true&&/HTTPS/.test(e.message)&&!ignored.test(e.message))
+ }
+})
+test('only plain YAML nulls in VLESS flow are optional, quoted strings and unknown flows fail closed',()=>{
+ const node='name: A, type: vless, server: a.example.org, port: 443, uuid: '+uuid+', network: ws, ws-opts: {path: /ws}'
+ const parseFlow=v=>codec.parse('proxies: [{'+node+', flow: '+v+'}]')
+ for(const value of ['null','Null','NULL','~','""','']){
+  const result=parseFlow(value)
+  assert.equal(result.skipped,0,value)
+  assert.equal(result.outbounds[0].transport.path,'/ws')
+  assert.equal(result.outbounds[0].flow,undefined)
+ }
+ for(const value of ['"null"',"'null'",'"~"','!!str null','unsupported','null, tls: null','null, tls: bad']){
+  assert.equal(parseFlow(value).skipped,1,value)
+ }
+ assert.equal(parseFlow('xtls-rprx-vision').outbounds[0].flow,'xtls-rprx-vision')
+ const doc=codec.parse('proxies:\n - type: vless\n   uuid: '+uuid+'\n   server: a.example.org\n   port: 443\n   flow: &empty null # note\n - {type: trojan, name: null, server: b.example.org, port: 443, password: *empty}')
+ assert.equal(doc.skipped,0)
+ assert.equal(doc.outbounds[1].password,'null')
+ assert.equal(doc.outbounds[1].tag,'null')
+ const n={type:'vless',server:'a.example.org',server_port:443,uuid}
+ for(const flow of ['null',false,0])assert.equal(codec.parse(JSON.stringify({...n,flow})).skipped,1)
+ assert.equal(codec.parse('vless://'+uuid+'@a.example.org:443?flow=null').skipped,1)
+})
+test('Shadowrocket header metadata is separate from invalid lines and never echoed',()=>{
+ const link='vless://'+uuid+'@a.example.org:443?type=tcp#A'
+ for(const input of variants(['# first','STATUS=IGNORE_THIS',link,'STATUS=second','bad',link].join('\r\n'))){
+  const r=codec.parse(input)
+  assert.equal(r.format,'Shadowrocket')
+  assert.equal(r.ignored,1)
+  assert.equal(r.skipped,2)
+  assert.match(r.warnings.join(' '),/第 4 行.*第 5 行/)
+  assert.doesNotMatch(JSON.stringify(r),ignored)
+  assert.deepEqual(tags(r),['A','A (2)'])
+ }
+ for(const invalid of ['STATUS','STATUS=','STATUS_EXTRA=demo','STATUS://IGNORE_THIS']){
+  assert.equal(codec.parse(invalid+'\n'+link).skipped,1,invalid)
+ }
+ const colon=codec.parse(encode('STATUS=剩余流量: 8 GB\n'+link))
+ assert.equal(colon.ignored,1)
+ assert.equal(colon.outbounds.length,1)
+})
+test('one native node plus five builtin entries, and 28 distinct compatibility nodes with shared endpoints',()=>{
+ const n={type:'vless',tag:'A',server:'a.example.org',server_port:443,uuid}
+ const native=codec.parse(JSON.stringify({outbounds:[n,...['selector','direct','block','dns','urltest'].map(type=>({type}))]}))
+ assert.equal(native.ignored,5)
+ assert.equal(native.skipped,0)
+ assert.deepEqual(tags(native),['A'])
+ const names=Array.from({length:28},(_,i)=>'A'+i)
+ const yaml='proxies:\n'+names.map((name,i)=>'  - {name: '+name+', type: vless, server: n'+i%25+'.example.org, port: 443, uuid: '+uuid+(i===27?', network: ws, flow: null, ws-opts: {path: /ws}':', network: tcp')+'}').join('\n')
+ const shadowrocket=['STATUS=demo',...names.map((name,i)=>'vless://'+uuid+'@n'+i%25+'.example.org:443?type=tcp#'+name)].join('\n')
+ for(const input of [yaml,...variants(shadowrocket)]){
+  const result=codec.parse(input)
+  assert.equal(result.skipped,0)
+  assert.equal(result.warnings.length,0)
+  assert.deepEqual(tags(result),names)
+  assert.equal(result.ignored,input===yaml?0:1)
+ }
+})
 test('Clash YAML extracts local nodes and inline providers, ignoring groups, setup, remote providers and rules',()=>{
  const input=[
   '---','# fixture','mixed-port: 9090','dns: {enable: true, nameserver: [remote.invalid]}',
@@ -29,6 +112,7 @@ test('Clash YAML extracts local nodes and inline providers, ignoring groups, set
   assert.equal(result.format,'Clash YAML')
   assert.deepEqual(tags(result),['JP','US'])
   assert.equal(result.nodesOnly,true)
+  assert.equal(result.ignored,3)
   assert.equal(result.skipped,0)
   assert.ok(result.warnings.every(w=>/^(?:仅提取独立节点|已略过内置出站)/.test(w)))
   assert.doesNotMatch(JSON.stringify(result),ignored)

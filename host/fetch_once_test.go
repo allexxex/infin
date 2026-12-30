@@ -13,6 +13,28 @@ import (
 	"testing"
 )
 
+func TestSubscriptionClientSelection(t *testing.T) {
+	for key, want := range map[string]string{"": "clash.meta/1.19.0", "clash": "clash.meta/1.19.0", "infin": "infin/0.1 sing-box", "shadowrocket": "Shadowrocket"} {
+		got, err := subscriptionUserAgent(key)
+		if err != nil || got != want {
+			t.Errorf("mode %q: %q, %v", key, got, err)
+		}
+	}
+	s := newServer("127.0.0.1:39991", &console{})
+	s.resolver.system = func(context.Context, string, string) ([]netip.Addr, error) {
+		t.Fatal("unexpected DNS for unsupported mode")
+		return nil, errUnsafe
+	}
+	const body = `{"url":"https://feeds.example.org/SECRET",`
+	w := s.expect(t, 422, "POST", "/api/fetch", body+`"subscriptionClient":"clash\r\nX-Test: PRIVATE"}`)
+	message, ok := w["error"].(string)
+	if !ok || strings.Contains(message, "PRIVATE") || strings.Contains(message, "SECRET") {
+		t.Fatal("unexpected request details in response")
+	}
+	s.expect(t, 400, "POST", "/api/fetch", body+`"headers":{"User-Agent":"other"}}`)
+	s.expect(t, 400, "POST", "/api/fetch", body+`"subscriptionClient":["clash"]}`)
+}
+
 // All addresses and results are synthetic. These tests stop at validation
 // before a socket can be opened or a public resolver contacted.
 func TestSubscriptionOnceAPI(t *testing.T) {
@@ -59,6 +81,8 @@ func TestSubscriptionOnceAPI(t *testing.T) {
 		}
 	}
 	check("", false)
+	check(`,"subscriptionClient":"clash"`, false)
+	check(`,"subscriptionClient":"shadowrocket"`, false)
 	var wg sync.WaitGroup
 	for i := range 6 {
 		wg.Add(1)
@@ -136,7 +160,7 @@ func TestSubscriptionOnceStillRejectsUnsafeInputs(t *testing.T) {
 		"https://feeds.example.org:65536", "https://feeds.example.org:0", "https://198.18.1.1",
 		"https://[::ffff:192.168.1.1]", "https://my.home.arpa", "https://feeds.example.org:8443/private",
 	} {
-		if _, err := resolver.load(context.Background(), address, true); err != errUnsafe {
+		if _, err := resolver.load(context.Background(), address, true, "clash"); err != errUnsafe {
 			t.Error("one-time authorization bypassed URL or address safeguards", err)
 		}
 	}

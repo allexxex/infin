@@ -10,6 +10,9 @@
 
 <p align="center">基于 sing-box 的代理客户端。用订阅管理节点，用策略文件配置分流，让 Smart 按站点和协议选择线路。</p>
 
+**Windows x64 试用版 0.3.28** · [下载免安装包与校验清单](https://github.com/allexxex/infin/releases/tag/v0.3.28) · [更新日志](docs/0.3.28.md)
+修复部分 VMess 连接失败，支持连续点测、4 路并发测速及首响和复用延迟分开显示。下方稳定版下载保持不变。
+
 > [!WARNING]
 > **客户端升级到 0.3.18，请先手动更新一次。** 保存配置并将加密备份导出到应用目录外，确认备份和密码可用。Android 0.3.17 官方包直接覆盖安装，**无需卸载**。Android 0.3.16 及更早的不同签名包，请先备份、再卸载旧版，安装后恢复备份。 [分平台升级步骤](docs/0.3.18.md) · [公开构建](https://github.com/allexxex/infin/actions/runs/51810193200)
 

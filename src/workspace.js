@@ -29,8 +29,17 @@ const rates=new Map(),warmDelays=new Map()
 const probeTimingHelp='首响包含建连、TLS 握手和首次响应。复用是沿用同一 TLS 连接再发一次 HEAD 请求的耗时。'
 function delayLabel(tag){
  const first=delays.get(tag),warm=warmDelays.get(tag)
- if(typeof first!=='number')return first
+ if(typeof first!=='number')return first??(delayExpired(tag)?'已过期':undefined)
  return warm===undefined?first+' ms':'首响 '+first+' ms / 复用 '+warm+' ms'
+}
+function listDelay(tag){
+ const first=delays.get(tag)
+ if(!Number.isFinite(first))return null
+ const warm=warmDelays.get(tag),ready=Number.isFinite(warm)&&warm>=0
+ const value=ready?warm:first
+ const caption=ready?'首响 '+first+' ms':pendingReuse.has(tag)?'首响 · 复用中':'首响'
+ const title=ready?'复用 '+warm+' ms · '+caption:'首响 '+first+' ms'+(pendingReuse.has(tag)?' · 复用测速中':'')
+ return {value,title,html:'<span class="probe-reading"><strong>'+value+' ms</strong><small>'+caption+'</small></span>'}
 }
 let strategyStats=[],shownStats=[],smartRevision=0
 // The process and its optional telemetry have independent lifetimes. Never
@@ -40,7 +49,8 @@ const strategyUnavailable=()=>!!(readIssues.status||readIssues.strategies)
 function logReport(){
  return readIssues.status||readIssues.logs?'本机服务日志暂时无法读取，将自动重试。':logs.join('\n')||'尚无服务记录'
 }
-let activeProbe=null,probeRevision=0
+let activeProbe=null,probeRevision=0,probeSequence=0
+const pendingReuse=new Set()
 function selectionPlan(m=model){
  const tags=list(m).map(x=>x.tag)
  const entries=InfinGroups.plan(m.groups,tags).map(({default:ignored,...plan})=>plan)
@@ -147,7 +157,7 @@ function smartMembers(group,j,live,key,state,avoided,period){
   const flag=pin||skip?(pin?'临时固定':'暂时避开')+' · '+(until?'至 '+when(until):'至重启'):''
   const more=[smartMetrics(n),n.recentCount>0?period+' '+n.recentCount+' 次':''].filter(Boolean).join(' · ')
   const stats=live?['TCP　'+smartStat(n.tcp),'UDP　'+smartStat(n.udp),more,flag].filter(Boolean):[]
-  const delay=delayLabel(tag),rate=rates.get(tag)
+  const delay=delayLabel(tag),reading=listDelay(tag),rate=rates.get(tag)
   const manual=[delay?'手测延迟 '+delay:'',rate?'手测下载 '+rate:''].filter(Boolean).join(' · ')
   const title=[tag,...stats,manual,live?'点击调整固定或避开。避开及取消避开会同步到含该节点的自动组':'启动并应用此组后可调整'].filter(Boolean).join('\n')
   const info=['TCP '+latency(n.tcp),'UDP '+latency(n.udp)]
@@ -158,7 +168,8 @@ function smartMembers(group,j,live,key,state,avoided,period){
    '<span class="w-sm-line"><span class="w-sm-dot"></span><b dir="auto">'+esc(tag)+'</b>'+
     (badges.length?'<span class="w-sm-badges">'+badges.map(b=>'<em>'+b+'</em>').join('')+'</span>':'')+'</span>'+
     (live?'<small class="w-sm-latency">'+esc(info.join(' · '))+'</small><span class="w-sm-metrics">'+stats.map(s=>'<small>'+esc(s)+'</small>').join('')+'</span>':'')+
-    (manual?'<small class="w-sm-measured">'+esc(manual)+'</small>':'')+'</button>'
+    (reading?'<span class="w-sm-measured">'+reading.html+(rate?'<small>手测下载 '+esc(rate)+'</small>':'')+'</span>':
+     manual?'<small class="w-sm-measured">'+esc(manual)+'</small>':'')+'</button>'
  }).join('')
  const prefix='smart-page:'+key+':'
  const arrow=(op,label,disabled)=>'<button type="button" data-act="'+prefix+op+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
@@ -500,10 +511,144 @@ function probeSmartGroup(tag,options=false){
 }
 const uploads=new Map(),udpChecks=new Map(),measured=new Map()
 const probeNames={delay:'延迟',bandwidth:'下载',upload:'上传',udp:'UDP 应答'}
+const delayTTL=5*60*1000,delayRetention=7*86400000,delayLimit=8192
+const expiredDelays=new Set(),delayRetries=new Map()
+const delayFailures={timeout:'超时',connect:'连接未建立',tls:'TLS 握手未通过',response:'未取得有效响应',status:'目标站未返回 204',failed:'检测未通过'}
+const delayExpired=tag=>expiredDelays.has(tag)
+function removeDelay(tag){
+ delays.delete(tag);warmDelays.delete(tag);expiredDelays.delete(tag);pendingReuse.delete(tag)
+ const rec=measured.get(tag)
+ if(rec){delete rec.delay;if(!Object.keys(rec).length)measured.delete(tag)}
+}
+function expireDelays(now=Date.now()){
+ let changed=false
+ for(const [tag,rec] of measured)if(rec.delay&&now-rec.delay.measuredAt>=delayTTL){
+  removeDelay(tag);expiredDelays.add(tag);changed=true
+ }
+ return changed
+}
+function delayOptions(state=model){
+ const o=state.delayOptions||{}
+ const num=(v,min,max,def)=>Number.isInteger(v)&&v>=min&&v<=max?v:def
+ return {url:smartProbeURLs.includes(o.url)?o.url:smartProbeURLs[0],timeoutMS:num(o.timeoutMS,100,10000,6000),
+  count:num(o.count,1,5,1),parallel:num(o.parallel,1,4,4),interval:num(o.interval,15,300,0)}
+}
+function delayTarget(item,group='',options=delayOptions(),smart){
+ if(stat.network===undefined||item?.chainSelector||item?.tag==='DIRECT')return {url:smartProbeURLs[0],timeoutMS:6000}
+ if(smart===undefined&&group&&stat.running&&model.smartProbe)smart=selectionPlan().find(p=>p.tag===group)?.smartProbe
+ if(!smart)return {url:options.url,timeoutMS:options.timeoutMS}
+ const override=smart.nodes?.[item.tag]
+ return {url:override?.url||smart.url||smartProbeURLs[0],timeoutMS:override?.timeoutMS||smart.timeoutMS||6000}
+}
+// Only the opaque key, short network ID, time, approved target index, timeout
+// and result are saved. Never serialize a node, feed address or transport error.
+// Give even identical copies of a subscription their own workspace-local ID.
+async function delayKey(item,create=false,cache=new Map()){
+ if(!globalThis.crypto?.subtle||!item?.node)return ''
+ let source=item
+ if(item.j===undefined||item.node.detour){
+  if(!cache.has('graph')){
+   const rows=list(),tags=rows.map(r=>r.tag),nodes=new Map(rows.map(r=>[r.tag,r]))
+   const origins=InfinGroups.originTags(model.groups,tags)
+   for(const node of InfinGroups.build(model.groups,tags,rows.map(r=>r.node))){
+    nodes.set(node.tag,{...nodes.get(origins.get(node.tag)),node,tag:node.tag})
+   }
+   cache.set('graph',nodes)
+  }
+  source=cache.get('graph').get(item.tag)||item
+ }
+ const profile=model.profiles[source.j]
+ if(!profile)return ''
+ if(!profile.delayID){
+  if(!create)return ''
+  profile.delayID=crypto.randomUUID()
+ }
+ const path=node=>JSON.stringify(InfinCodec.canonical({...node,tag:undefined}))
+ if(!cache.has(profile)){
+  const counts=new Map()
+  cache.set(profile,profile.nodes.map(n=>{
+   const value=path(n),rank=counts.get(value)||0
+   counts.set(value,rank+1)
+   return rank
+  }))
+ }
+ const parts=[profile.delayID,profile.url||'',cache.get(profile)[source.k],path(item.node)]
+ const seen=new Set()
+ let hop=item.node.detour
+ while(hop&&!seen.has(hop)){
+  seen.add(hop)
+  const node=cache.get('graph')?.get(hop)?.node
+  if(!node)break
+  parts.push(path(node));hop=node.detour
+ }
+ const data=encoder.encode(JSON.stringify(parts))
+ const hash=await crypto.subtle.digest('SHA-256',data)
+ return Array.from(new Uint8Array(hash,0,16),n=>n.toString(16).padStart(2,'0')).join('')
+}
+function pruneDelays(state,restore=false){
+ const log=state.delayLog
+ if(!Array.isArray(log)){delete state.delayLog;return}
+ const now=Date.now(),ms=n=>Number.isSafeInteger(n)&&n>=0&&n<=60000
+ state.delayLog=log.slice(-delayLimit).filter(row=>{
+  if(!Array.isArray(row)||!Number.isSafeInteger(row[1])||row[1]<now-delayRetention||row[1]>now+60000)return false
+  if(!restore)return true
+  const [key,,network,index,timeout,value,warm]=row
+  return typeof key==='string'&&/^[0-9a-f]{32}$/.test(key)&&typeof network==='string'&&/^[\w-]{0,32}$/.test(network)&&
+   Number.isInteger(index)&&!!smartProbeURLs[index]&&Number.isInteger(timeout)&&timeout>=100&&timeout<=10000&&
+   (row.length===6&&(ms(value)||typeof value==='string'&&Object.hasOwn(delayFailures,value))||row.length===7&&ms(value)&&ms(warm))
+ })
+}
+async function delayHistory(item){
+ const owner=model,key=await delayKey(item)
+ if(!key||owner!==model)return []
+ const rows=[]
+ for(const [id,at,network,index,timeoutMS,result,warmMS] of model.delayLog||[]){
+  if(key!==id||at<Date.now()-delayRetention)continue
+  rows.push({at,network,url:smartProbeURLs[index],kind:'delay',timeoutMS,
+   ...(typeof result==='number'?{ms:result,...(warmMS!==undefined?{warmMS}:{})}:{error:result})})
+ }
+ return rows
+}
+async function clearDelayHistory(item){
+ const owner=model,version=probeRevision,key=item?await delayKey(item):''
+ if(owner!==model||version!==probeRevision||activeProbe)issue('正在测速或工作区已变化，请稍后重试。')
+ if(item){
+  model.delayLog=(model.delayLog||[]).filter(row=>row[0]!==key)
+  removeDelay(item.tag);delayRetries.delete(item.tag)
+ }else{
+  delete model.delayLog
+  for(const tag of delays.keys())removeDelay(tag)
+  expiredDelays.clear();delayRetries.clear()
+ }
+ if(await save()===false)issue('已清空当前会话的历史，本机保存失败。')
+ return true
+}
+// Retry only a failed user-initiated node check, on the same applied path.
+// A poll drives one bounded batch. Nothing in the saved history starts traffic.
+function retryDelays(now=Date.now()){
+ if(!delayRetries.size||busy||activeProbe||readIssues.status||!token||document.querySelector('dialog[open]'))return
+ let first
+ const items=[]
+ for(const [tag,row] of delayRetries){
+  const job=row.job
+  if(job.owner!==model||job.version!==probeRevision||job.network!==stat.network||job.running!==stat.running||job.running&&(dirty||job.pid!==stat.pid)){
+   delayRetries.delete(tag);continue
+  }
+  if(now<row.at)continue
+  first??=row
+  if(job!==first.job)continue
+  delayRetries.delete(tag);items.push(row.item)
+  if(items.length>=job.delay.parallel)break
+ }
+ if(first){
+  const job={...first.job,items,done:0,aborted:false,cancelled:false,id:'',retry:first.job.retry+1}
+  return runProbe(job).catch(e=>say(problem(e)))
+ }
+}
 function clearMeasurements(){
  if(typeof studioClearTrends==='function')studioClearTrends()
  probeRevision++
- for(const map of [rates,warmDelays,delays,uploads,udpChecks,measured])map.clear()
+ for(const map of [rates,warmDelays,delays,uploads,udpChecks,measured,expiredDelays,delayRetries,pendingReuse])map.clear()
  if(activeProbe)abortProbe()
 }
 function transferOptions(){
@@ -514,7 +659,7 @@ function transferOptions(){
 function setupProbes(){
  const options=transferOptions()
  const field=(key,label,max)=>input(key,label,options[key],'type="number" min="1" max="'+max+'" required')
- openDialog('测速设置','<div class="probe-grid">'+field('down','每个节点下载量（MiB）',64)+field('up','每个节点上传量（MiB）',64)+
+ openDialog('传输设置','<div class="probe-grid">'+field('down','每个节点下载量（MiB）',64)+field('up','每个节点上传量（MiB）',64)+
   field('streams','并发连接数（1–8）',8)+field('seconds','每项时限（秒）',23)+'</div>'+field('budget','单次批量总预算（MiB）',4096)+
   note('并发连接共享传输量。预算按有效数据计算，套餐另计协议开销。上传只发送临时生成的随机数据。直连对照会单独确认。'),data=>{
     if(activeProbe)issue('请等当前测试结束。')
@@ -530,7 +675,8 @@ function probeSummary(tag){
    const label=probeNames[kind],st=row.stages
    const tm=when(row.measuredAt)+' · '+(row.network?'网络 '+row.network.slice(0,6):'网络未识别')
    let lines=[]
-   if(row.error)lines.push(row.error)
+   if(kind==='delay'&&row.url)lines.push(row.url+' · 超时 '+row.timeoutMS+' ms')
+   if(row.error)lines.push(kind==='delay'?delayFailures[row.failure]||delayFailures.failed:row.error)
    else if(kind==='udp')lines.push(udpLabel(row)+'。只验证经此出口向 1.1.1.1 发送 UDP 查询并收到匹配应答的能力。')
    else if(kind==='delay'){
     lines.push(delayLabel(tag))
@@ -555,15 +701,18 @@ function transferMenu(item,items=null,group=''){
  if(!scope.length)issue('当前列表没有节点。')
  const title=item?item.tag:(group||'筛选结果')+' · '+scope.length+' 个节点'
  const choose=(kind,label)=>'<button type="button" class="work-btn" data-kind="'+kind+'">'+esc(label)+'</button>'
- const form=openDialog(title,'<div class="w-actions">'+choose('delay','测延迟')+choose('udp','测 UDP')+choose('bandwidth','下载测速')+choose('upload','上传测速')+'</div>'+
+ const target=delayTarget(scope[0],group)
+ const form=openDialog(title,'<div class="w-actions">'+choose('delay','测延迟')+choose('udp','测 UDP')+choose('bandwidth','下载测速')+choose('upload','上传测速')+
+  (item?choose('history','延迟历史'):'')+'</div>'+note('延迟目标 · '+target.url+' · 超时 '+target.timeoutMS+' ms')+
   note('下载和上传会先显示预计流量。UDP 测试只查询 example.com。')+(item?probeSummary(item.tag):''))
  for(const button of form.querySelectorAll('[data-kind]'))button.onclick=()=>{
     form.closest('dialog').close()
+    if(button.dataset.kind==='history')return sgHistory(item)
     try{Promise.resolve(requestProbe(button.dataset.kind,scope,!item,group)).catch(e=>say(problem(e)))}catch(e){say(problem(e))}
  }
 }
 function directMenu(){
- const form=openDialog('直连对照',note('只测试本机直接发往测速站的路径，不使用 infin 所选节点。操作系统的 VPN 和 TUN 仍可能接管流量。测速站可看到该出口地址。')+
+ const form=openDialog('直连对照',note('直连延迟固定使用 www.gstatic.com，超时 6 秒。只测试本机直接发往测速站的路径，不使用 infin 所选节点。操作系统的 VPN 和 TUN 仍可能接管流量。测速站可看到该出口地址。')+
  '<div class="w-actions">'+['delay','bandwidth','upload'].map(k=>'<button type="button" data-direct="'+k+'" class="work-btn">'+probeNames[k]+'</button>').join('')+'</div>'+probeSummary('DIRECT'))
  for(const b of form.querySelectorAll('[data-direct]'))b.onclick=()=>{
     form.closest('dialog').close()
@@ -573,8 +722,9 @@ function directMenu(){
 function requestProbe(kind,items,batch=false,group='',direct=false){
  if(!token)return showHelp()
  if(readIssues.status)issue('暂时无法确认运行状态，请稍后重试。')
- if(activeProbe)issue('正在测试节点，请稍后重试。')
  if(!items.length||!items[0])issue('当前列表没有可测节点。')
+ const point=kind==='delay'&&!batch&&!direct&&!group&&items.length===1&&!items[0].chainSelector
+ if(activeProbe&&(!point||!activeProbe.points||activeProbe.batch||activeProbe.cancelled||!probeCurrent(activeProbe)))issue('正在测试节点，请稍后重试。')
  if(!stat.running&&items.some(r=>r.node?.detour))issue('包含前置代理的节点需要在内核运行时测速。请先启动并应用配置。')
  if(!direct&&stat.running&&dirty)issue('已启用的节点与当前运行配置可能不同，请先应用更改。')
  const transfer=kind==='bandwidth'||kind==='upload',options=transferOptions()
@@ -583,25 +733,115 @@ function requestProbe(kind,items,batch=false,group='',direct=false){
  const job={kind,items,group,direct,transfer,options,size,owner:model,version:probeRevision,running:stat.running,pid:stat.pid,network:stat.network,done:0,cancelled:false}
  if(kind==='delay'&&group&&!direct&&stat.running&&job.network!==undefined&&model.smartProbe)
   job.smartProbe=selectionPlan().find(p=>p.tag===group)?.smartProbe
+ if(kind==='delay'){
+  job.delay=delayOptions()
+  job.retry=0
+  if(direct||job.network===undefined||items.some(r=>r.chainSelector))Object.assign(job.delay,{url:smartProbeURLs[0],timeoutMS:6000,count:1,interval:0})
+ }
+ if(point)return runPointProbe(job)
  if(!batch&&!transfer&&!direct&&kind!=='udp')return runProbe(job)
  const title=transfer?'测试'+probeNames[kind]+'速度':batch?'批量测试'+probeNames[kind]:'测试'+probeNames[kind]
  const scope=direct?'直接使用系统网络访问测试站。':group?'将测试「'+group+'」内全部 '+items.length+' 个节点，不更改固定或避开设置。':'将测试当前列表中的 '+items.length+' 个节点。'
  const detail=transfer?(kind==='upload'?'向 speed.cloudflare.com 各上传 ':'依次从 speed.cloudflare.com 各下载 ')+size+' MiB，合计约 '+(items.length*size)+' MiB，'+options.streams+' 路并发共享传输量，另计协议开销。'+(kind==='upload'?'只上传随机测试数据。':''):
   kind==='udp'?'通过节点向 1.1.1.1:53 发送 example.com 查询，只认匹配的 UDP 应答。':
-  (direct?'访问 gstatic。':job.smartProbe?'通过节点访问本组的测速地址，每批最多同时测试 4 个节点。\n'+smartProbeSummary(job.smartProbe)+'\n':'通过节点访问 gstatic，每批最多同时测试 4 个节点。')
+  (direct?'访问 www.gstatic.com，超时 6 秒。':'每个节点测 '+job.delay.count+' 次，最多同时测试 '+job.delay.parallel+' 个节点。'+
+   (job.smartProbe?'\n'+smartProbeSummary(job.smartProbe)+'\n':'目标 '+job.delay.url+' · 超时 '+job.delay.timeoutMS+' ms。')+
+   (job.delay.interval?'失败时最多复测两轮。':''))
  const mode=direct?'不会自动回退到节点。':job.running?(['delay','bandwidth'].includes(kind)?'有效样本会反馈给测速设置匹配的 Smart 组。':''):'独立测试不会启动主代理、更改系统网络设置或计入 Smart 评分。'
  confirmAction(title,scope+detail+mode,()=>{
    runProbe(job).catch(e=>say(problem(e)))
  },'开始测试')
 }
-function abortProbe(){
- const job=activeProbe
- if(!job)return
- job.cancelled=job.aborted=true
- if(job.id)api('probe/cancel',{id:job.id}).catch(()=>{})
+function probeCurrent(job){
+ return !readIssues.status&&job.owner===model&&job.version===probeRevision&&stat.running===job.running&&job.network===stat.network&&
+  (!job.running||stat.pid===job.pid&&(job.direct||!dirty))
+}
+// Point clicks share progress and a bounded queue, but own separate requests.
+// A queued row acquires its timer and request ID only when a slot opens.
+async function runPointProbe(job){
+ const tag=job.items[0].tag
+ const pool=activeProbe??={kind:'delay',owner:job.owner,version:job.version,running:job.running,pid:job.pid,network:job.network,
+  points:new Map(),waiting:[],start:Date.now(),parallel:job.delay.parallel,total:0,done:0}
+ if(pool.points.has(tag))return
+ const queued=pool.points.size>=pool.parallel
+ pool.points.set(tag,job)
+ pool.total+=job.delay.count
+ delayRetries.delete(tag)
+ try{
+  if(queued){
+   removeDelay(tag);delays.set(tag,'排队中')
+   const slot=new Promise(resolve=>pool.waiting.push(resolve))
+   refreshNodes()
+   await slot
+  }
+  if(pool.cancelled||!probeCurrent(job)){
+   if(delays.get(tag)==='排队中')removeDelay(tag)
+   return
+  }
+  await runProbe(job,pool)
+ }finally{
+  pool.points.delete(tag)
+  if(!pool.points.size&&activeProbe===pool)activeProbe=null
+  pool.waiting.shift()?.()
+  refreshNodes()
+ }
+}
+// Each worker owns a single host request. Reuse the slot after the checked
+// final response, not an early HEAD preview. Repeats rejoin the queue at the
+// tail so a slow node never blocks the next pass over other nodes.
+async function runDelayBatch(job){
+ const rounds=job.retry?1:job.delay.count
+ const queue=job.items.map(item=>({item,left:rounds}))
+ const pool={...job,batch:job,points:new Map(),identities:new Map(),parallel:job.delay.parallel,
+  start:Date.now(),total:queue.length*rounds,done:0,passed:0,unsaved:false}
+ pool.lastSave=pool.start
+ activeProbe=pool
+ let next=0,error
+ async function worker(){
+  while(!pool.cancelled&&probeCurrent(pool)&&next<queue.length){
+   const task=queue[next++],item=task.item
+   const child={...job,items:[item],delay:{...job.delay,count:1},lastAttempt:task.left===1}
+   pool.points.set(item.tag,child)
+   try{
+    await runProbe(child,pool)
+    if(--task.left>0)queue.push(task)
+   }catch(e){
+    if(!error){error=e;stopProbes(true)}
+   }finally{
+    pool.points.delete(item.tag)
+   }
+   if(next>=queue.length||pool.cancelled)refreshNodes()
+  }
+ }
+ try{
+  await Promise.all(Array.from({length:Math.min(pool.parallel,queue.length)},worker))
+  if(error)throw error
+  if(!probeCurrent(pool))say('节点或运行状态已变化，已停止测速。')
+  else if(pool.aborted)say('已取消。保留 '+pool.done+' 条已完成结果。')
+  else if(!job.retry||pool.passed)say((pool.cancelled?'已停止后续测试。':'')+(job.retry?'复测':'测试')+'通过 '+pool.passed+' / '+pool.done+(rounds>1?' 次。':' 个节点。'))
+ }finally{
+  activeProbe=null
+  if(pool.unsaved&&model===pool.owner)save()
+  refreshNodes()
+ }
+}
+function stopProbes(immediate){
+ const pool=activeProbe
+ if(!pool)return
+ pool.cancelled=true
+ if(immediate)pool.aborted=true
+ for(const job of pool.points?.values()||[pool]){
+  job.cancelled=true
+  if(!immediate)continue
+  job.aborted=true
+  for(const [tag,row] of delayRetries)if(row.job===(pool.batch||job))delayRetries.delete(tag)
+  if(job.id)api('probe/cancel',{id:job.id}).catch(()=>{})
+ }
+ for(const resolve of pool.waiting?.splice(0)||[])resolve()
  refreshNodes()
 }
-async function probeChunk(job,chunk){
+function abortProbe(){stopProbes(true)}
+async function probeChunk(job,chunk,progress){
  const modern=job.network!==undefined
  // A Smart chain exit is a live selector, not an isolated physical node.
  // Address the whole managed path through the controller's delay endpoint.
@@ -611,37 +851,84 @@ async function probeChunk(job,chunk){
  const names=chunk.map(r=>r.tag)
  const req={kind:job.kind,names}
  if(job.smartProbe)req.group=job.group
+ else if(modern&&job.delay&&!job.direct){
+  const {url,timeoutMS}=job.delay
+  if(url!==smartProbeURLs[0]||timeoutMS!==6000)req.target={url,...(timeoutMS===6000?{}:{timeoutMS})}
+ }
  if(job.direct)req.direct=true
  else if(job.running)req.pid=job.pid
  else req.nodes=chunk.map(r=>r.node)
  if(modern){
-  job.id='job-'+Date.now()+'-'+job.done
+  job.id='job-'+Date.now()+'-'+(++probeSequence)
   req.id=job.id
   req.network=job.network
   if(job.transfer)Object.assign(req,{streams:job.options.streams,seconds:job.options.seconds,bytes:job.size*1048576})
  }
- const data=await api('probe',req)
- if(data.network&&job.network&&job.network!==data.network)issue('网络已改变，未采用旧结果。')
+ if(modern&&job.delay)req.stream=true
+ const data=await api('probe',req,'POST',35000,req.stream?progress:undefined)
+ if(modern&&data.network!==undefined&&job.network!==data.network)issue('网络已改变，未采用旧结果。')
  if(!Array.isArray(data.results)||data.results.length!==chunk.length)issue('测速结果不完整，请重试。')
  return data.results.map((result,j)=>result?.name===names[j]?result:null)
 }
-async function runProbe(job){
- const {kind,items,transfer}=job,size=transfer?1:4,isDelay=kind==='delay'
- const values=({bandwidth:rates,upload:uploads,udp:udpChecks,delay:delays})[kind]
- const clear=tag=>{values.delete(tag);if(isDelay)warmDelays.delete(tag);const m=measured.get(tag);if(m){delete m[kind];if(!Object.keys(m).length)measured.delete(tag)}}
- const current=()=>!readIssues.status&&job.owner===model&&job.version===probeRevision&&stat.running===job.running&&job.network===stat.network&&
-  (!job.running||stat.pid===job.pid&&(job.direct||!dirty))
- if(activeProbe||!current())issue('节点或运行状态已变化，请重新测试。')
- activeProbe=job
- job.start=Date.now()
- let passed=0,attempted=0
+// A partial line is provisional. Only the host's final, generation-checked
+// result can enter measurements, retry scheduling or persistent history.
+async function progressiveDelays(job,chunk){
+ const names=new Set(chunk.map(r=>r.tag)),waiting=new Set(names)
+ job.shown=0
+ const valid=()=>!job.aborted&&probeCurrent(job)
+ const timer=globalThis.setTimeout?.(()=>{
+  if(!valid()||!waiting.size)return
+  for(const tag of waiting)delays.set(tag,'1s 内无返回')
+  refreshNodes()
+ },1000)
  try{
-  while(job.done<items.length&&!job.cancelled&&current()){
-   const chunk=items.slice(job.done,job.done+size)
-   for(const r of chunk){clear(r.tag);values.set(r.tag,'测试中…')}
-   attempted=job.done+chunk.length
+  return await probeChunk(job,chunk,frame=>{
+   if(!valid())return
+   if(frame.network!==job.network)issue('网络已改变，未采用旧结果。')
+   const r=frame.result,tag=r?.name
+   if(!names.has(tag)||r.network!==undefined&&r.network!==job.network)issue('测速结果与请求不符。')
+   if(frame.phase==='first'){
+    if(!waiting.has(tag)||!Number.isFinite(r.delay)||r.delay<0||r.error)return
+    if(r.stages?.reuse!=='closed')pendingReuse.add(tag)
+   }else if(frame.phase==='result'){
+    pendingReuse.delete(tag)
+    if(!r.error&&Number.isFinite(r.warmDelay)&&r.warmDelay>=0)warmDelays.set(tag,r.warmDelay)
+   }else return
+   if(waiting.delete(tag))job.shown++
+   delays.set(tag,!r.error&&Number.isFinite(r.delay)&&r.delay>=0?r.delay:r.failure==='timeout'?'超时':'未通过')
    refreshNodes()
-   const results=await probeChunk(job,chunk)
+  })
+ }finally{
+  if(timer!==undefined)globalThis.clearTimeout(timer)
+  job.id=''
+ }
+}
+async function runProbe(job,pool=null){
+ const {kind,items,transfer}=job,size=transfer?1:job.delay?.parallel||4,isDelay=kind==='delay'
+ const total=items.length*(job.retry?1:job.delay?.count||1)
+ const values=({bandwidth:rates,upload:uploads,udp:udpChecks,delay:delays})[kind]
+ const clear=tag=>{if(isDelay)return removeDelay(tag);values.delete(tag);const m=measured.get(tag);if(m){delete m[kind];if(!Object.keys(m).length)measured.delete(tag)}}
+ const current=()=>probeCurrent(job)
+ if(activeProbe!==pool||!current())issue('节点或运行状态已变化，请重新测试。')
+ // Old stopped hosts accept only one request at a time. Current hosts
+ // advertise a network generation and support independent delay streams.
+ if(!pool&&isDelay&&items.length>1&&(job.network!==undefined||job.running))return runDelayBatch(job)
+ if(!pool)activeProbe=job
+ job.start=Date.now()
+ job.total=total;job.parallel=size
+ const identities=pool?.identities||new Map()
+ if(isDelay)for(const r of items)delayRetries.delete(r.tag)
+ let passed=0,pending=[],unsaved=false,lastSave=job.start
+ try{
+  while(job.done<total&&!job.cancelled&&current()){
+   const offset=job.done%items.length
+   const chunk=items.slice(offset,offset+size)
+   pending=chunk
+   for(const r of chunk){clear(r.tag);values.set(r.tag,'测试中…')}
+   refreshNodes()
+   const results=isDelay?await progressiveDelays(job,chunk):await probeChunk(job,chunk)
+   if(!current()||job.aborted)break
+   const keys=isDelay&&!job.direct?await Promise.all(chunk.map(r=>delayKey(r,true,identities))):[]
    if(!current()||job.aborted)break
    chunk.forEach((r,j)=>{
     const result=results[j],value=transfer?result?.bps:result?.delay
@@ -651,30 +938,66 @@ async function runProbe(job){
     const sample=result||{error:'未取得有效响应'}
     values.set(r.tag,kind==='udp'?udpLabel(sample):ok?(transfer?(value/1048576).toFixed(2)+' MiB/s':value):(transfer?probeNames[kind]+'失败':'未通过'))
     const record=measured.get(r.tag)||{}
-    record[kind]={...sample,measuredAt:sample.measuredAt||Date.now(),network:sample.network||job.network}
+    const measuredAt=Number.isSafeInteger(sample.measuredAt)?sample.measuredAt:Date.now()
+    record[kind]={...sample,measuredAt,network:sample.network||job.network}
+    if(isDelay){
+     pendingReuse.delete(r.tag)
+     const {url,timeoutMS}=delayTarget(r,job.group,job.delay,job.smartProbe||null)
+     const failure=Object.hasOwn(delayFailures,sample.failure)?sample.failure:'failed'
+     if(!ok&&failure==='timeout')values.set(r.tag,'超时')
+     Object.assign(record.delay,{url,timeoutMS,...(!ok?{failure,error:delayFailures[failure]}:{})})
+     if(keys[j]&&result){
+      const network=typeof job.network==='string'&&/^[\w-]{0,32}$/.test(job.network)?job.network:''
+      const row=[keys[j],measuredAt,network,smartProbeURLs.indexOf(url),timeoutMS,ok?value:failure]
+      if(ok&&warmDelays.has(r.tag))row.push(warmDelays.get(r.tag))
+      ;(model.delayLog??=[]).push(row)
+      unsaved=true
+     }
+     if(!ok&&result&&job.delay.interval&&job.retry<2&&!job.cancelled&&job.lastAttempt!==false&&job.done+j>=total-items.length)
+      delayRetries.set(r.tag,{job:pool?.batch||job,item:r,at:Date.now()+job.delay.interval*1000*(job.retry+1)})
+    }
     measured.set(r.tag,record)
    })
    job.done+=chunk.length
+   job.shown=0
+   if(pool)pool.done+=chunk.length
+   pending=[]
+   if(unsaved&&Date.now()-lastSave>=15000){save();unsaved=false;lastSave=Date.now()}
   }
-  if(!current())say('节点或运行状态已变化，已丢弃本次测试结果。')
+  if(pool?.batch)pool.passed+=passed
+  else if(!current())say('节点或运行状态已变化，已丢弃本次测试结果。')
+  else if(job.retry){if(passed)say('复测通过 '+passed+' / '+job.done+' 个节点。')}
   else if(job.direct&&!job.cancelled)probeDetails(items[0])
-  else if(items.length>1||!passed||job.cancelled)say((job.cancelled?'已停止后续测试。':'')+'测试通过 '+passed+' / '+job.done+' 个节点。')
+  else if(!pool&&(total>1||!passed||job.cancelled))say((job.cancelled?'已停止后续测试。':'')+'测试通过 '+passed+' / '+job.done+(total>items.length?' 次。':' 个节点。'))
  }catch(e){
   if(!job.aborted)throw e
-  say('已取消。保留 '+job.done+' 条已完成结果。')
+  if(!pool)say('已取消。保留 '+job.done+' 条已完成结果。')
  }finally{
-  for(let j=current()?job.done:0;j<attempted;j++)clear(items[j].tag)
-  activeProbe=null
-  refreshNodes()
+  for(const item of pending)clear(item.tag)
+  if(!pool)activeProbe=null
+  if(unsaved&&model===job.owner){
+   if(!pool?.batch)save()
+   else{
+    pool.unsaved=true
+    if(Date.now()-pool.lastSave>=15000){save();pool.unsaved=false;pool.lastSave=Date.now()}
+   }
+  }
+  if(!pool)refreshNodes()
  }
 }
 function probeStatus(){
  const job=activeProbe
  if(!job||job.owner!==model||job.version!==probeRevision)return ''
- const more=job.done+(job.transfer?1:4)<job.items.length
+ const queued=job.batch?Math.max(0,job.total-job.done-job.points.size):job.waiting?.length
+ const more=job.points?queued>0||[...job.points.values()].some(child=>child.done+1<child.delay.count):
+  job.done+Math.min(job.parallel,job.items.length-job.done%job.items.length)<job.total
  const spent=Math.floor((Date.now()-job.start)/1000)
- return '<div class="w-actions">测试'+probeNames[job.kind]+' · 已完成 '+job.done+' / '+job.items.length+' · '+spent+' 秒 '+
-  (job.aborted?'正在取消…':(job.cancelled?'，当前批次结束后停止':more?mini('probe-stop','停止后续测试'):'')+mini('probe-abort','立即取消'))+'</div>'
+ const waiting=queued&&!job.cancelled?' · 排队 '+queued:''
+ const warm=pendingReuse.size?' · 复用测速中 '+pendingReuse.size:''
+ const shown=job.points?[...job.points.values()].reduce((n,r)=>n+(r.shown||0),0):job.shown||0
+ const count=shown?'已出结果 '+(job.done+shown):'已完成 '+job.done
+ return '<div class="w-actions">'+(job.retry?'复测':'测试')+probeNames[job.kind]+' · '+count+' / '+job.total+waiting+warm+' · '+spent+' 秒 '+
+  (job.aborted?'正在取消…':(job.cancelled?'，当前测试结束后停止':more?mini('probe-stop','停止后续测试'):'')+mini('probe-abort','立即取消'))+'</div>'
 }
 let model,tab=0,drawer=false,filter='',groupFilter=-1,sortLatency=false,delays=new Map(),busy=false,dirty=false,runKey='',lockKey=null,salt=null,vaultBlob='',rev=0,checking=false
 let stat={running:false,available:false},connected=false,traffic={connections:[]},runtime={},logs=[],events=[],refreshing=new Set(),lastFetch=new Map(),lastTraffic=null,historyDown=[],historyUp=[]
@@ -684,16 +1007,44 @@ function log(msg){events.unshift([new Date().toLocaleTimeString('zh-CN'),msg]);e
 function say(msg){log(msg);notifyUI(msg)}
 function issue(message,code){throw Object.assign(new Error(message),{safe:true,code})}
 const problem=e=>e?.safe?e.message:'操作未完成，请核对输入和运行状态。'
-async function api(endpoint,data,method=data?'POST':'GET',timeout=['start','desktop/apply'].includes(endpoint)?100000:35000){
+async function api(endpoint,data,method=data?'POST':'GET',timeout=['start','desktop/apply'].includes(endpoint)?100000:35000,progress){
  if(serverMode&&['start','stop'].includes(endpoint))return serverChange(endpoint,data)
- return requestAPI(endpoint,data,method,timeout)
+ return requestAPI(endpoint,data,method,timeout,progress)
 }
-async function requestAPI(endpoint,data,method,timeout){
+async function readProbeStream(response,progress){
+ const reader=response.body.getReader(),decoder=new TextDecoder()
+ let text='',done
+ try{
+  for(;;){
+   const part=await reader.read()
+   text+=decoder.decode(part.value,{stream:!part.done})
+   const lines=text.split('\n')
+   text=part.done?'':lines.pop()
+   if(text.length>65536)issue('测速响应过长。')
+   for(const line of lines){
+    if(!line.trim())continue
+    if(done||line.length>65536)issue('测速响应格式错误。')
+    const frame=JSON.parse(line)
+    if(frame.ok===false)issue(String(frame.error||'测速未完成。').slice(0,150),frame.code)
+    if(frame.phase==='done')done=frame
+    else progress(frame)
+   }
+   if(part.done)break
+  }
+  if(!done)issue('测速连接中断，未采用不完整的结果。')
+  return done
+ }catch(e){
+  await reader.cancel().catch(()=>{})
+  throw e
+ }finally{reader.releaseLock()}
+}
+async function requestAPI(endpoint,data,method,timeout,progress){
  if(!token)issue('请使用 infin-console 输出的本机地址。')
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeout)
  try{
   const response=await fetch('/api/'+endpoint,{method,credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:ctrl.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined})
-  const result=await response.json()
+  const stream=progress&&response.ok&&response.headers?.get('content-type')?.includes('application/x-ndjson')
+  const result=stream?await readProbeStream(response,progress):await response.json()
   if(!response.ok||result.ok===false)issue(String(result.error||'本地服务没有完成请求').slice(0,150),result.code)
   return result
  }catch(e){if(e.safe)throw e;if(ctrl.signal.aborted)issue('本机服务响应超时，请核对运行状态。','timeout');issue(inlineWindows?'本机服务暂时不可用，请稍后重试。':desktop?'服务已断开，请重新启动 infin。':'无法访问本机服务，请确认控制台仍在运行。')}finally{clearTimeout(timer)}
@@ -795,6 +1146,7 @@ async function protect(key,s,state){
  return JSON.stringify({type:'infin-v1',salt:encode64(s),iv:encode64(iv),data:encode64(new Uint8Array(cipher))})
 }
 function save(){
+ if(model.delayLog)pruneDelays(model)
  if(typeof studioProfilesSync==='function')studioProfilesSync(model)
  if(serverMode)return serverSave()
  if(desktop)return deskSave()
@@ -813,10 +1165,16 @@ function validateProfile(next){
  ensure(next.schema===1&&Array.isArray(next.profiles)&&[0,1,2].includes(next.mode)&&next.policy)
  ensure(typeof next.picked==='string'&&typeof next.auto==='boolean'&&typeof next.system==='boolean')
  ensure(range(next.interval,30,86400)&&range(next.tolerance,0,10000))
+ if(next.delayLog!==undefined)pruneDelays(next,true)
+ if(next.delayOptions!==undefined)next.delayOptions=delayOptions(next)
+ const delayIDs=new Set()
  for(const profile of next.profiles){
+  if(typeof profile.delayID!=='string'||!/^[a-f0-9-]{36}$/.test(profile.delayID)||delayIDs.has(profile.delayID))delete profile.delayID
+  if(profile.delayID)delayIDs.add(profile.delayID)
   ensure(Array.isArray(profile.nodes)&&typeof profile.name==='string'&&typeof profile.enabled==='boolean')
   ensure(typeof profile.url==='string'&&typeof profile.format==='string'&&range(profile.period,0,43200))
   if(profile.url)validateURL(profile.url)
+  if(profile.subscriptionClient!==undefined){ensure(!!profile.url);savedFeedClient(profile)}
   if(profile.sourceID!==undefined)ensure(typeof profile.sourceID==='string'&&/^external-\d+x*$/.test(profile.sourceID)&&!!profile.url)
   if(profile.seconds!==undefined)ensure((profile.seconds===0||range(profile.seconds,60,2592000))&&Math.ceil(profile.seconds/60)===profile.period)
   if(profile.overrides!==undefined){
@@ -947,12 +1305,42 @@ function validateURL(text){
  if(u.protocol!=='https:'||u.username||u.password)issue('仅接受不含用户名和密码的 HTTPS 订阅地址。')
  return u.href
 }
-async function getRemote(url,subscriptionDoh=false){
+// Unwrap only deliberate subscription input. Rules, modules and downloaded
+// bodies cannot turn a sub:// string into a second network request.
+function subscriptionAddress(value){
+ return validateURL(InfinCodec.subscriptionURL(value))
+}
+const defaultFeedClient='clash'
+const feedClients={clash:'Clash（默认）',infin:'infin（sing-box）',shadowrocket:'Shadowrocket 兼容'}
+function feedClient(client=defaultFeedClient){
+ if(typeof client!=='string'||!Object.hasOwn(feedClients,client))issue('不支持此订阅兼容模式。')
+ return client
+}
+// Earlier profiles omitted the mode for infin. Do not change a provider's
+// view of an existing device on the first scheduled refresh after upgrading.
+function savedFeedClient(p){
+ if(!p?.url)return defaultFeedClient
+ const mode=p.subscriptionClient
+ return mode===undefined||mode===''?'infin':feedClient(mode)
+}
+function feedClientField(p){
+ const selected=savedFeedClient(p)
+ return '<label class="w-field"><span>订阅兼容模式</span><select name="subscriptionClient">'+
+  Object.entries(feedClients).map(([id,label])=>'<option value="'+id+'"'+(id===selected?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'
+}
+function setFeedClient(p,client){
+ if(client!=='')p.subscriptionClient=feedClient(client)
+ else delete p.subscriptionClient
+}
+async function getRemote(url,subscriptionDoh=false,client=''){
  if(!token)issue('网址更新需要本机控制台。离线时请导入订阅文件或粘贴节点内容。')
- return (await api('fetch',{url:validateURL(url),...(subscriptionDoh===true?{subscriptionDoh:true}:{})})).text
+ const request={url:validateURL(url)}
+ if(subscriptionDoh===true)request.subscriptionDoh=true
+ setFeedClient(request,client)
+ return (await api('fetch',request)).text
 }
 function subscriptionOrigin(url){
- try{return new URL(validateURL(url)).origin}catch{return ''}
+ try{return new URL(/^\s*sub:/i.test(url)?subscriptionAddress(url):validateURL(url)).origin}catch{return ''}
 }
 const dohAllowed=p=>p.subscriptionDoh===true&&!!p.subscriptionDohOrigin&&p.subscriptionDohOrigin===subscriptionOrigin(p.url)
 function setDoh(p,enabled){
@@ -990,14 +1378,14 @@ function dohDialog(form,profile){
   form.querySelector('.w-error').hidden=true
  }
  const remember=url=>check.checked&&!!origin&&origin===subscriptionOrigin(url)
- const read=async(url,trigger)=>{
+ const read=async(url,trigger,client='')=>{
   const target=subscriptionOrigin(url)
   // Keep Enter on the ordinary action. Only the explicit retry button may
   // grant a one-off lookup, and it is valid solely for the displayed host.
   const once=trigger===retry&&!!prompt&&prompt===target
   const enabled=once||!!profile&&!prompt&&remember(url)
   try{
-   const text=await getRemote(url,enabled)
+   const text=await getRemote(url,enabled,client)
    return {text,subscriptionDoh:remember(url)}
   }catch(e){
    if(e.code!=='fake_dns'||enabled)throw e
@@ -1015,6 +1403,22 @@ function dohDialog(form,profile){
 }
 // A complete YAML profile can include rules that the node importer deliberately does not use.
 const unsafeRefresh=r=>!r.outbounds.length||r.skipped||r.warnings.some(x=>!x.startsWith('仅提取独立节点')&&!x.startsWith('已略过内置出站'))
+function subscriptionSummary(r){
+ return [r.format+' · '+r.outbounds.length+' 个节点',r.ignored?'忽略 '+r.ignored+' 项非节点内容':'',r.skipped?'跳过 '+r.skipped+' 项':''].filter(Boolean).join(' · ')
+}
+function requireSubscriptionNodes(r){
+ if(!r.outbounds.length||r.skipped){
+  const reason=r.warnings.find(w=>/^(?:第 \d+ (行|项)|此 Clash 配置)/.test(w))||r.warnings[0]||'请检查协议和节点参数。'
+  issue(subscriptionSummary(r)+'。未能完整解析节点。'+reason)
+ }
+ return r
+}
+// Losing half of a multi-node feed warrants review. Allow ordinary 2→1
+// changes, and never second-guess an initial single-node response.
+function subscriptionDrop(p,count){
+ const before=p?.nodes.length
+ return before>=3&&2*count<=before?'节点从 '+before+' 个减少至 '+count+' 个。':''
+}
 async function refresh(p,automatic=false,retry=null,reset=false){
  if(typeof studioSubGuard==='function'&&studioSubGuard(p,automatic,reset))return
  if(refreshing.has(p)||!p?.url)return
@@ -1024,13 +1428,15 @@ async function refresh(p,automatic=false,retry=null,reset=false){
  refreshing.add(p);lastFetch.set(p,Date.now())
  let stage='读取失败'
  try{
-  const raw=await getRemote(url,authorized||!!retry)
+  const raw=await getRemote(url,authorized||!!retry,savedFeedClient(p))
   if(stale())return
   stage='来源不完整'
-  const result=parse(raw)
-  if(unsafeRefresh(result))issue('更新内容为空或有解析提示，已保留原节点。可手动重新导入查看详情。')
+  const result=requireSubscriptionNodes(parse(raw))
+  if(unsafeRefresh(result))issue('更新内容有解析提示，已保留原节点。请编辑订阅并重新读取以核对提示。')
   const candidate=refreshedProfile(p,result,reset,raw)
   const next=candidate.profiles[model.profiles.indexOf(p)]
+  const drop=subscriptionDrop(p,next.nodes.length)
+  if(drop)issue(drop+'已保留原节点，请编辑订阅并重新读取以确认。','node_drop')
   const changed=JSON.stringify(next.nodes)!==JSON.stringify(p.nodes)
   if(changed&&p.enabled){
    stage='校验失败'
@@ -1049,7 +1455,7 @@ async function refresh(p,automatic=false,retry=null,reset=false){
  }catch(e){
   if(stale())return
   const fake=e.code==='fake_dns'&&!authorized
-  failSource(p,e.code==='missing_node'?problem(e):fake?'fake_dns':retry?'doh_failed':stage)
+  failSource(p,['missing_node','node_drop'].includes(e.code)?problem(e):fake?'fake_dns':retry?'doh_failed':stage)
   await save()
   say(fake?'订阅域名返回了模拟地址，可在订阅管理中用加密 DNS 重试。':problem(e))
   if(tab===2)render()
@@ -1080,24 +1486,28 @@ function importDialog(){
  full.type='submit';full.className='work-btn';full.textContent='预览整份配置'
  const form=openDialog('导入订阅或节点',input('label','分组名称（可选）','','maxlength="64" placeholder="例如 工作线路"')+
  `<label class="w-field">订阅地址、分享链接或配置内容<textarea name="source" spellcheck="false" rows="5" autocomplete="off" placeholder="HTTPS 订阅地址、Clash YAML、sing-box JSON 或每行一条分享链接"></textarea></label>`+
- input('file','也可读取文件或二维码图片','','type="file"')+input('period','网址刷新间隔（分钟，0 为关闭）',0,'type="number" min="0" max="43200"')+
+ input('file','也可读取文件或二维码图片','','type="file"')+feedClientField()+input('period','网址刷新间隔（分钟，0 为关闭）',0,'type="number" min="0" max="43200"')+
  checked('single','将单条 HTTPS 地址作为代理节点导入',false)+
- note('订阅默认只导入节点。若订阅含 Surge 策略组或规则，可另行预览整份配置。网址由本机服务读取，图片在本机解析。')+
+ note('支持 HTTPS 和 sub:// 订阅。默认用 Clash 标识读取一次，自动识别格式。若服务商限制激活或读取次数，请按需刷新。')+
  dohPanel()+'<div id="import-summary" aria-live="polite"></div>',async (data,form,trigger)=>{
   if(!pending){
    const original=String(data.get('source')),txt=original.trim()
    if(!txt)issue('请先输入订阅内容或选择文件。')
    if(encoder.encode(original).length>4194304)issue('输入内容超过 4 MB。')
-   const url=!data.has('single')&&/^https:\/\/\S+$/i.test(txt)&&!txt.includes('@')?validateURL(txt):''
-   const remote=url?await dns.read(url,trigger):null
+   const isFeed=/^sub:/i.test(txt)||!data.has('single')&&/^https:\/\/\S+$/i.test(txt)&&!txt.split(/[/?#]/,3)[2]?.includes('@')
+   const url=isFeed?subscriptionAddress(txt):''
+   const client=url?feedClient(data.get('subscriptionClient')??defaultFeedClient):''
+   const remote=url?await dns.read(url,trigger,client):null
    if(url&&!remote)return false
    const r=parse(remote?remote.text:original)
+   if(remote)requireSubscriptionNodes(r)
    if(!r.outbounds.length)issue('未找到可导入的节点。'+(r.warnings.find(w=>/^第 [0-9]+ (行|项)/.test(w))||r.warnings[0]||'请检查格式。'))
    pending={enabled:true,url,nodes:r.outbounds,format:r.format,at:Date.now()}
+   setFeedClient(pending,client)
    setDoh(pending,remote?.subscriptionDoh)
    dns.reset('')
    const summary=form.querySelector('#import-summary')
-   summary.textContent=[r.format+' · 共 '+r.outbounds.length+' 个节点',r.outbounds.slice(0,4).map(n=>n.tag).join('、'),...r.warnings].filter(Boolean).join('\n')
+   summary.textContent=[subscriptionSummary(r),r.outbounds.slice(0,4).map(n=>n.tag).join('、'),...r.warnings].filter(Boolean).join('\n')
    const submit=form.querySelector('[type=submit]')
    if(remote&&r.format!=='Shadowrocket'&&/^[ \t]*\[\s*(?:Proxy[ \t]+Group|Rule)\s*\]/im.test(remote.text)&&InfinProxyProfile.recognize(remote.text)){
     // Keep the raw response in this preview only, never in the saved subscription.
@@ -1143,23 +1553,29 @@ function importDialog(){
 
 function editProfile(j){
  const p=model.profiles[j]
- const form=openDialog('编辑订阅',input('label','分组名称',p.name,'maxlength="64" required')+(p.url?input('url','订阅地址',p.url,'required type="password" autocomplete="off"')+input('period','刷新间隔（分钟，0 为关闭）',p.period,'type="number" required min="0" max="43200"')+dohPanel(new URL(p.url).hostname,dohAllowed(p),true):'')+checked('enabled','启用此分组',p.enabled),async (d,form,trigger)=>{
+ const recheck=p.url&&/^节点从 \d+ 个减少至/.test(p.error)
+ const form=openDialog('编辑订阅',input('label','分组名称',p.name,'maxlength="64" required')+(p.url?input('url','订阅地址',p.url,'required type="password" autocomplete="off"')+feedClientField(p)+
+  (recheck?checked('recheck','重新读取并核对节点数量',false):'')+
+  input('period','刷新间隔（分钟，0 为关闭）',p.period,'type="number" required min="0" max="43200"')+dohPanel(new URL(p.url).hostname,dohAllowed(p),true):'')+checked('enabled','启用此分组',p.enabled),async (d,form,trigger)=>{
   if(!d.get('label').trim())issue('分组名称不能为空。')
   let url=p.url
   let runtimeChanged=d.has('enabled')!==p.enabled
-  if(url)url=validateURL(d.get('url'))
+  if(url)url=subscriptionAddress(d.get('url'))
+  const client=url?feedClient(d.get('subscriptionClient')??savedFeedClient(p)):''
   let next={...p}
   const changingURL=url!==p.url
-  if(changingURL){
-   if(p.overrides?.length&&!window.confirm('更换地址将移除这个来源的本机覆盖。仍要继续吗？'))return false
-   const remote=await dns.read(url,trigger)
+  if(changingURL||url&&client!==savedFeedClient(p)||recheck&&d.has('recheck')){
+   if(changingURL&&p.overrides?.length&&!window.confirm('更换地址将移除这个来源的本机覆盖。仍要继续吗？'))return false
+   const remote=await dns.read(url,trigger,client)
    if(!remote)return false
-   const r=parse(remote.text)
-   if(unsafeRefresh(r))issue('新地址无法完整解析，已保留原订阅。')
-   const replacement=refreshedProfile(p,r,true)
+   const r=requireSubscriptionNodes(parse(remote.text))
+   if(unsafeRefresh(r))issue('新来源有解析提示，已保留原订阅。'+r.warnings.join(' '))
+   const replacement=refreshedProfile(p,r,changingURL,remote.text)
    next=replacement.profiles[j]
+   if(!window.confirm(subscriptionSummary(r)+'。'+subscriptionDrop(p,next.nodes.length)+'确认保存这次读取的节点吗？'))return false
    if(JSON.stringify(p.nodes)!==JSON.stringify(next.nodes))runtimeChanged=true
   }
+  setFeedClient(next,client)
   Object.assign(next,{name:d.get('label').trim(),url,period:+d.get('period'),enabled:d.has('enabled')})
   if(Object.hasOwn(p,'seconds')&&next.period!==p.period)next.seconds=next.period*60
   setDoh(next,url&&dns.remember(url))
@@ -1238,7 +1654,7 @@ function editNode(k){
 function profileRows(){
  return model.profiles.map((p,j)=>{
   const host=p.url?new URL(p.url).hostname:'',allowed=dohAllowed(p)
-  const status=host?host+' · '+(p.period?'每 '+(p.seconds&&p.seconds%60?p.seconds+' 秒':Number(p.period)+' 分钟'):'手动更新')+(allowed?' · 模拟地址时使用加密 DNS':''):'本地导入'
+  const status=host?host+' · '+feedClients[savedFeedClient(p)]+' · '+(p.period?'每 '+(p.seconds&&p.seconds%60?p.seconds+' 秒':Number(p.period)+' 分钟'):'手动更新')+(allowed?' · 模拟地址时使用加密 DNS':''):'本地导入'
   const retry=host&&!allowed&&['fake_dns','doh_failed'].includes(p.error)?
    '<div class="w-dns-retry" data-origin="'+esc(subscriptionOrigin(p.url))+'">'+dohPanel(host)+mini('doh-refresh:'+j,dohRetryText,'','primary')+'</div>':''
   return `<div class="w-split"><div class="w-grow"><b>${esc(p.name)}</b> <small>${esc(p.format)} · ${p.nodes.length} 个节点 · ${p.enabled?'已启用':'已停用'}</small><small>${esc(status)} · ${esc(when(p.at)+resourceSummary(p))}</small>${p.error?'<small class="w-bad">'+esc(sourceFailureDetail(p)||'上次更新失败，保留原节点')+'</small>':''}</div><div class="w-actions">${p.url?mini('dns-check:'+j,'诊断')+mini('refresh:'+j,refreshing.has(p)?'更新中':'刷新','refresh-cw'):''}${mini('profile:'+j,'编辑')+(p.url&&p.overrides?.length?mini('reset-source:'+j,'还原来源'):'')}${mini('remove:'+j,'移除','','danger')}</div>${retry}</div>`
@@ -1263,17 +1679,22 @@ function nodeRows(){
   const rec=measured.get(tag)
   const recent=rec&&Math.max(...Object.values(rec).map(r=>r.measuredAt))
   const info=[node.detour?'前置代理 · '+node.detour:'',udpChecks.get(tag),rates.has(tag)?'↓ '+rates.get(tag):'',uploads.has(tag)?'↑ '+uploads.get(tag):'',recent?new Date(recent).toLocaleTimeString('zh-CN',{hour12:false}):''].filter(Boolean).join(' · ')
-  return `<div class="w-split node-row ${tag===model.picked&&!model.auto&&!model.dynamic?'chosen':''}"><button data-act="pick:${n}" class="node-pick">${i(tag===model.picked&&!model.auto&&!model.dynamic?'circle-check':'circle',18)}<span><b>${esc(tag)}</b><small>${esc(InfinCodec.protocolName(node))} · ${esc(source)}</small>${info?'<small>'+esc(info)+'</small>':''}</span></button><div class="w-actions">${mini('test:'+n,delayLabel(tag)||'测延迟')}${mini('measure:'+n,rec?'测速详情':'测速')}${mini('edit:'+n,'编辑')}${mini('share:'+n,'分享')}${mini('delete:'+n,'删除','','danger')}</div></div>`
+  const reading=listDelay(tag)
+  const test=reading?'<button type="button" data-act="test:'+n+'" class="work-btn" aria-label="单测延迟 · '+esc(reading.title)+'" title="'+esc(delayLabel(tag))+'">'+reading.html+'</button>':mini('test:'+n,delayLabel(tag)||'测延迟')
+  return `<div class="w-split node-row ${tag===model.picked&&!model.auto&&!model.dynamic?'chosen':''}"><button data-act="pick:${n}" class="node-pick">${i(tag===model.picked&&!model.auto&&!model.dynamic?'circle-check':'circle',18)}<span><b>${esc(tag)}</b><small>${esc(InfinCodec.protocolName(node))} · ${esc(source)}</small>${info?'<small>'+esc(info)+'</small>':''}</span></button><div class="w-actions">${test}${mini('measure:'+n,rec?'测速详情':'测速')}${mini('edit:'+n,'编辑')}${mini('share:'+n,'分享')}${mini('delete:'+n,'删除','','danger')}</div></div>`
  }).join('')
  return pager+rows+pager
 }
 function nodesPage(){
  const options=model.profiles.map((p,j)=>`<option ${j===groupFilter?'selected':''} value="${j}">${esc(p.name)}</option>`).join('')
  return snippet('代理节点 · '+list().length,`<div class="w-tools"><input id="node-filter" value="${esc(filter)}" placeholder="名称、协议或服务器" aria-label="搜索节点"><select id="profile-filter" aria-label="分组"><option value="-1">全部分组</option>${options}</select>${mini('sort',sortLatency?'恢复顺序':'按延迟排序','arrow-up-down')}${mini('test-all','批量测延迟','gauge')}${mini('measure-all','批量测速')}</div>
- <div class="w-actions probe-rail"><span id="probe-network">${esc(networkHint())}</span>${mini('direct-test','直连对照')}${mini('probe-settings','测速设置')}</div>
+ <div class="w-actions probe-rail"><span id="probe-network">${esc(networkHint())}</span>${mini('direct-test','直连对照')}${mini('delay-settings','延迟设置')}${mini('probe-settings','传输设置')}</div>
  <div id="w-probe-status" role="status">${probeStatus()}</div><div id="w-nodes">${nodeRows()}</div>`+note('可在代理关闭时独立测试。批量测试涵盖筛选结果的所有页。点击测速详情可查 UDP、上传、下载和分阶段耗时。')+note(probeTimingHelp+'按延迟排序时使用首响。'),mini('add','添加')+mini('config-groups','导入整份配置')+mini('import','导入节点','plus','primary'))
 }
-function networkHint(){return (stat.network?'网络 '+stat.network.slice(0,6):'网络未识别')+' · '+(stat.running?'使用运行中的内核':'独立测速')}
+function networkHint(){
+ const target=delayTarget()
+ return (stat.network?'网络 '+stat.network.slice(0,6):'网络未识别')+' · '+(stat.running?'使用运行中的内核':'独立测速')+' · '+new URL(target.url).host+' · 超时 '+target.timeoutMS+' ms'
+}
 function refreshNodes(){
  if(typeof studioEnabled==='function'&&studioEnabled()&&tab===3&&!studioProfilesOpen())studioGroupRefresh()
  const box=$('#w-nodes'),status=$('#w-probe-status'),stats=$('#w-stats')
@@ -1546,6 +1967,7 @@ function render(){
 
 function resetRuntime(){
  runtimeGeneration++;readIssues={}
+ clearMeasurements()
  if(typeof resetFlows==='function')resetFlows()
  traffic={connections:[]};runtime={};strategyStats=[];shownStats=[];smartRevision++;lastTraffic=null;historyDown=[];historyUp=[]
 }
@@ -1566,20 +1988,22 @@ async function refreshRuntime(){
   return
  }
  if(generation!==runtimeGeneration||busy)return
- if(stat.running&&next.running&&next.pid!==stat.pid)resetRuntime()
+ const restarted=stat.running!==next.running||stat.running&&next.pid!==stat.pid
+ if(restarted)resetRuntime()
  const switched=stat.network!==undefined&&next.network!==stat.network
  stat=next
  if(serverMode)serverObserve(next)
  connected=true;readIssues.status=false
  void readRuleNotices()
- if(switched){clearMeasurements();refreshNodes();say('网络已切换，旧测速结果已清除。')}
+ if(switched){if(!restarted)clearMeasurements();say('网络已切换，实时测速已重置，历史记录仍可查看。')}
+ if(expireDelays()||switched||restarted)refreshNodes()
  const hint=$('#probe-network')
  if(hint)hint.textContent=networkHint()
  const progress=$('#w-probe-status')
  if(progress&&activeProbe)progress.innerHTML=probeStatus()
  checkSmartDialog()
  if(stat.running){if(+runKey!==stat.pid)dirty=true}
- else{resetRuntime();dirty=false}
+ else dirty=false
  const current=runtimeGeneration,rev=smartRevision,tasks=[]
  function read(key,receive,failed){
   const valid=()=>current===runtimeGeneration&&stat===next&&(key!=='strategies'||rev===smartRevision)
@@ -1624,6 +2048,7 @@ async function poll(){
  const before=[stat.running,stat.pid,stat.available,connected].join()
  try{await refreshRuntime()}
  finally{checking=false}
+ if(connected)void retryDelays()
  if(before!==[stat.running,stat.pid,stat.available,connected].join()&&!document.querySelector('dialog')&&(tab===0||tab===11))render()
  if(desktop)deskSync()
  if(serverMode&&tab===11)serverRefreshUpdate()
@@ -1813,8 +2238,9 @@ async function dispatch(code){
  case 'probe-abort':abortProbe();break
  case 'direct-test':directMenu();break
  case 'probe-settings':setupProbes();break
+ case 'delay-settings':sgDelaySettings();break
  case 'nodes-prev':case 'nodes-next':nodePage+=action==='nodes-next'?1:-1;refreshNodes();$('#w-nodes')?.scrollIntoView({block:'start'});break
- case 'probe-stop':if(activeProbe){activeProbe.cancelled=true;refreshNodes()}break
+ case 'probe-stop':stopProbes(false);break
  case 'sort':sortLatency=!sortLatency;render();break
  case 'add':editNode(-1);break
  case 'edit':editNode(j);break

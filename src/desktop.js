@@ -268,6 +268,9 @@ async function deskAction(code){
   say('请先保存或取消当前编辑。')
   return
  }
+ // The probe scheduler keeps the pane alive. A slow second HEAD must not
+ // hold the navigation lock while the user checks another group's results.
+ if(/^(?:sg-ping:\d+|sg-batch|test:\d+)$/.test(code))return dispatch(code).catch(e=>say(problem(e)))
  pane.pending++
  try{await dispatch(code)}catch(e){say(problem(e))}
  finally{pane.pending--}

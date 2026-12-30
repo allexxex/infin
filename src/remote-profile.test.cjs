@@ -101,6 +101,19 @@ test('a complete HTTPS response still defaults to nodes only; canceling a full p
  assert.deepEqual(calls,[url])
  assert.doesNotMatch(JSON.stringify(app.state),/script-path|ignore.example.org/)
 })
+test('legacy import unwraps sub links, keeps the selected client and rejects partial remote responses',async()=>{
+ const {app,calls,preview,full}=fixture()
+ const data=primary().set('source','sub://'+Buffer.from(url).toString('base64url')).set('subscriptionClient','clash')
+ await (await full(await preview(data),data)).submit()
+ app.restore()
+ assert.equal(app.state.profiles[0].url,url)
+ assert.equal(app.state.profiles[0].subscriptionClient,'clash')
+ assert.deepEqual(calls,[url])
+ const broken=fixture('socks5://127.0.0.1:1080#example\nbad-line')
+ broken.app.start()
+ await assert.rejects(broken.dialogs.at(-1).submit(data),/第 2 行/)
+ assert.equal(broken.app.state.profiles.length,0)
+})
 
 const cloud='https://cp.cloudflare.com/generate_204'
 const google='https://www.google.com/generate_204'

@@ -545,7 +545,7 @@ async function studioProfilesAction(action,arg){
   if(action==='sp-load'){
    const url=validateURL(d.url)
    spMessage('正在读取…')
-   const raw=await getRemote(url)
+   const raw=await getRemote(url,false,'infin')
    if(d===spEdit)spFill(d,raw,d.name||new URL(url).hostname+'.conf')
    return
   }

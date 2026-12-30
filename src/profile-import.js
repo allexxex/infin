@@ -42,7 +42,10 @@ async function downloadSources(requests,loader=getRemote){
   while(at<requests.length){
    const ref=requests[at++]
    let text
-   try{text=await loader(ref.url)}
+   try{
+    const client=ref.kind==='policy-path'?savedFeedClient(model.profiles.find(p=>p.sourceID&&p.url===ref.url)):'infin'
+    text=await loader(ref.url,false,client)
+   }
    catch{issue('第 '+ref.n+' 行 · 无法读取 '+ref.host+'。请检查授权和网络。当前配置未更改。')}
    total+=new TextEncoder().encode(text).length
    if(total>6291456)issue('全部外部资源合计超过 6 MiB，请拆分配置。')
@@ -164,7 +167,10 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
    const decoded=InfinProxyProfile.decode(text)
    const nodes=overridesFor(replacement,scopedNodes(decoded,occupied,notes,false),notes)
    const origin=subscription?{...(replacement||subscription)}:{name:'Surge 配置节点',period:0,url:'',importedLocal:true}
-   if(subscription)setDoh(origin,dohAllowed(origin)||dohAllowed(subscription))
+   if(subscription){
+    setDoh(origin,dohAllowed(origin)||dohAllowed(subscription))
+    setFeedClient(origin,subscription.subscriptionClient)
+   }
    const fresh=resourcesChangedAt({...origin,enabled:true,...(replacement?.overrides?{overrides:replacement.overrides}:{}),nodes,format:decoded.format},replacement,now,nodes)
    let id=replacement?.proxyScope||'proxy-'+(profiles.length+1)
    while(profiles.some(p=>p.proxyScope===id))id+='x'
@@ -198,6 +204,7 @@ function completeProfile(text,fetched=new Map(),now=Date.now(),subscription=null
     while(sourceIds.has(id))id+='x'
     sourceIds.add(id)
     const fresh=resourcesChangedAt({name:'策略来源 · '+ref.host,sourceID:id,...transforms,...(old?.overrides?{overrides:old.overrides}:{}),format:result.format,enabled:true,nodes,url:ref.url,period:Math.ceil(ref.seconds/60),seconds:ref.seconds},old,now,nodes)
+    setFeedClient(fresh,savedFeedClient(old))
     profiles.push(fresh);updates.push(fresh)
     sources.set(ref.url,{id,tags:nodes.map(n=>n.tag),...transforms})
    }

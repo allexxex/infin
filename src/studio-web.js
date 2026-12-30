@@ -142,7 +142,7 @@ function studioWebOpen(input){
   note('仅从信任的来源读取。读取后可预览节点、规则和 DNS，外部订阅和规则集会单独征求确认。')
  openDialog('导入到 infin',intro,async()=>{
   guard()
-  const raw=existing?null:await getRemote(source.url)
+  const raw=existing?null:await getRemote(source.url,false,source.draft?defaultFeedClient:'infin')
   guard()
   let preview
   if(source.draft)preview=webDraftPreview(source,raw)

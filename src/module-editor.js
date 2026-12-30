@@ -138,7 +138,7 @@ function editModule(j,snapshot,example=false){
   let url='',text=raw
   if(/^https:\/\//i.test(raw)&&!/\s/.test(raw)){
    url=moduleTry(()=>InfinPolicy.publicURL(raw))
-   text=await getRemote(url)
+   text=await getRemote(url,false,'infin')
   }
   const candidate={text,args:record?.args||{},enabled:record?.enabled??true}
   if(url)Object.assign(candidate,{url,checked:Date.now()})
@@ -166,7 +166,7 @@ async function moduleAction(action,j){
  if(action==='mod-lab')return labDialog(moduleTry(()=>InfinModules.httpDraft(rec,modulePlatform())))
  if(action==='mod-edit')return editModule(j,snapshot)
  if(action==='mod-refresh'&&rec.url){
-  const content=await getRemote(rec.url)
+  const content=await getRemote(rec.url,false,'infin')
   snapshot.check()
   if(content.trim()===rec.text.trim()){
    rec.checked=Date.now()

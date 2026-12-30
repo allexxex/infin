@@ -17,9 +17,12 @@ async function run(browser,width,height,tv){
   window.NativeInfin={
    vpnState:()=>0,hasShare:()=>!!window.pending,takeShare(){const s=window.pending;window.pending=null;return s},
    request(id,wire){
-    const {path}=JSON.parse(wire)
+    const {path,data}=JSON.parse(wire)
     const reply={ok:true,available:true,running:false,enhanced:true,version:'1.14.9',lines:[]}
-    if(path==='fetch'){window.reads++;reply.text=text}
+    if(path==='fetch'){
+     window.reads++;window.lastRead=data
+     reply.text=data.subscriptionClient==='shadowrocket'?btoa('STATUS=demo\nsocks5://a.example.org:1080#A'):text
+    }
     else if(!['check','status','proxies','strategies','connections','logs','usage','history'].includes(path))window.forbidden.push(path)
     setTimeout(()=>infinReply(id,btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(reply))))),5)
    }
@@ -58,6 +61,20 @@ async function run(browser,width,height,tv){
   await go(2);await act('android-details')
   await page.locator('[data-act="sub-new:url"]').first().waitFor()
   await fits('subscriptions')
+  // Android text sharing opens an editable preview. No network request is
+  // allowed before confirmation, including for QR-compatible sub:// URLs.
+  const feed='https://subscription.example.org/feed?a=1&b=2%2B3'
+  await page.evaluate(value=>{
+   window.pending='sub://'+btoa(value)+'?remarks=demo#Android'
+   window.infinReceiveShare()
+  },feed)
+  await page.locator('dialog[open] select[name=subscriptionClient]').selectOption('shadowrocket')
+  assert.equal(await page.evaluate(()=>window.reads),1)
+  await submit()
+  await page.locator('dialog[open] #import-summary').filter({hasText:'Shadowrocket · 1 个节点'}).waitFor()
+  assert.deepEqual(await page.evaluate(()=>window.lastRead),{url:feed,subscriptionClient:'shadowrocket'})
+  assert.equal(await page.evaluate(()=>window.reads),2)
+  await page.locator('dialog[open] .w-title [data-cancel]').click()
   assert.deepEqual(errors,[])
   assert.deepEqual(await page.evaluate(()=>window.forbidden),[])
   console.log(width,height,'web link, cancel, confirmation, policy files, chain editor, subscriptions PASS')
