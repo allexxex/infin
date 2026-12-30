@@ -5,7 +5,7 @@ package main
 import "context"
 
 // Linux Server has a separate release channel from the desktop applications.
-const serverVersion = "0.3.23"
+const serverVersion = "0.3.24"
 
 type serverUpdater interface {
 	command(string) error

@@ -1,6 +1,6 @@
-# infin Server · Linux 0.3.23
+# infin Server · Linux 0.3.24
 
-让无桌面的 Linux 服务器运行代理，在另一台电脑的浏览器里管理订阅、节点、Smart 选路、分流规则、DNS 和连接。包内含增强版 sing-box 1.14.9，无需桌面环境或另装内核。默认只代理明确使用本机端口的应用，不改服务器路由、系统代理或 SSH，不开放公网管理或局域网代理。
+让无桌面的 Linux 服务器运行代理，在另一台电脑的浏览器里管理订阅、节点、Smart 选路、分流规则、DNS 和连接。包内含增强版 sing-box 1.14.12，无需桌面环境或另装内核。默认只代理明确使用本机端口的应用，不改服务器路由、系统代理或 SSH，不开放公网管理或局域网代理。
 
 ## 安装到普通用户账户
 
@@ -8,9 +8,9 @@
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS.txt
-mkdir infin-server-0.3.23
-tar -xzf infin-server-linux-amd64.tar.gz -C infin-server-0.3.23
-cd infin-server-0.3.23
+mkdir infin-server-0.3.24
+tar -xzf infin-server-linux-amd64.tar.gz -C infin-server-0.3.24
+cd infin-server-0.3.24
 ./install-user.sh
 systemctl --user status infin-server.service --no-pager
 ~/.local/opt/infin-server/infin-server token
@@ -69,6 +69,6 @@ curl -I --proxy http://127.0.0.1:2080 https://example.org/
 
 ## 源码与许可
 
-控制台、网页、增强内核补丁及打包脚本见 infin-server-source.tar.gz。上游原始源码见 sing-box-1.14.9-source.tar.gz，内核遵循 GPL-3.0-or-later。随附 LICENSE 和 third-party 目录。请仅用于已获授权的网络连接。
+控制台、网页、增强内核补丁及打包脚本见 infin-server-source.tar.gz。上游原始源码见 sing-box-1.14.12-source.tar.gz，内核遵循 GPL-3.0-or-later。随附 LICENSE 和 third-party 目录。请仅用于已获授权的网络连接。
 
-从解压后的控制台源码目录使用 Go 1.26.12、Node.js、PowerShell 7 和 tar 构建。运行 `pwsh -File platforms/server/build-core.ps1 -Archive ../sing-box-1.14.9-source.tar.gz` 构建两个架构，再运行 `go run ./platforms/server/package.go -out packages`。仅构建页面可运行 `node build.cjs --console-only host/infin.html`。
+从解压后的控制台源码目录使用 Go 1.26.12、Node.js、PowerShell 7 和 tar 构建。运行 `pwsh -File platforms/server/build-core.ps1 -Archive ../sing-box-1.14.12-source.tar.gz` 构建两个架构，再运行 `go run ./platforms/server/package.go -out packages`。仅构建页面可运行 `node build.cjs --console-only host/infin.html`。
