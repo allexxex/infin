@@ -150,7 +150,7 @@ function studioShareButton(quick=false){
  return quick?mini('st-share',text,'radio-tower'):'<button data-act="st-share">'+i('radio-tower',15)+text+'</button>'
 }
 function studioOverview(){
- return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button>'+studioShareButton()+'<button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
+ return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button>'+studioShareButton()+'<button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.smartDNS?'智能分流':model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
 }
 function studioSettings(){
  return '<div class="st-settings" aria-label="设置分类">'+studioSections.map(n=>'<button data-act="goto:'+n+'" aria-pressed="'+(n===tab)+'">'+i(symbols[n],16)+studioLabel(n)+'</button>').join('')+'</div>'
@@ -315,7 +315,7 @@ function studioAction(action){
  if(action==='st-share'&&inlineWindows)return studioShareDialog()
  if(action!=='st-dns'||tab!==6)return
  if(deskDraft())return say('请先保存当前 DNS 设置。')
- const template={dnsType:'local',dnsAddress:'',dnsSystemSuffixes:'',strategy:'',cache:true,lookupByRule:false,resolveIPs:false,fakeIP:false,dnsProfile:'',dnsHosts:'',dnsPolicies:[]}
+ const template={smartDNS:false,dnsType:'local',dnsAddress:'',dnsSystemSuffixes:'',strategy:'',cache:true,lookupByRule:false,resolveIPs:false,fakeIP:false,dnsProfile:'',dnsHosts:'',dnsPolicies:[]}
  const data=Object.fromEntries(Object.entries(template).map(([key,fallback])=>[key,model.policy[key]??fallback]))
  const form=openDialog('DNS 高级设置',note('编辑 infin 的 DNS 设置。保存前会校验服务器、解析规则和域名映射。')+
   '<textarea name="json" aria-label="DNS JSON" class="st-json" rows="16" spellcheck="false">'+esc(JSON.stringify(data,null,2))+'</textarea><button class="work-btn" type="button" data-pretty>格式化</button>',input=>{

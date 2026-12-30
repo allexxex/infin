@@ -234,7 +234,8 @@ async function useStrategyChoice(index,name){
  switchingGroup=true
  try{
   if(live){
-   await api('select',{group:target,name},'PUT')
+   if(serverMode)await serverSelect(target,name,next)
+   else await api('select',{group:target,name},'PUT')
    if(model!==previous||stat.pid!==pid||!stat.running||dirty||(!root&&source!==model.groups[index])){
     dirty=true
     issue('运行状态已变化，请重新核对并应用策略。')
@@ -405,7 +406,7 @@ function importModel(batch,choice='',keep=false,localFirst=false,skipSchedule=fa
  const {added,merged,route}=batch
  if(choice&&!added.some(g=>g.tag===choice))issue('请选择有效的策略组。')
  const next={...base,groups:merged,...(batch.profiles?{profiles:batch.profiles}:{}),policy:{...base.policy,...(batch.sets?{ruleSets:batch.sets}:{})}}
- if(withDNS&&batch.dnsProfile?.text)next.policy.dnsProfile=batch.dnsProfile.text
+ if(withDNS&&batch.dnsProfile?.text){next.policy.smartDNS=false;next.policy.dnsProfile=batch.dnsProfile.text}
  if(withSmartProbe&&batch.smartProbe){
   next.smartProbe={...batch.smartProbe}
   if(batch.smartProbe.nodes)next.smartProbe.source=batch.updates.find(p=>p.proxyScope)?.proxyScope
@@ -476,7 +477,7 @@ async function applyPrepared(next,data,expectedPID,batch,description){
     if(!record.runtime)issue('无法生成运行方案，请检查配置。')
     await deskWriteTail
     result=await api('desktop/apply',{record,expectedPID,allowTun,allowSystemProxy})
-   }else result=await api('start',{...runtimePlan,expectedPID})
+   }else result=await api('start',{...runtimePlan,expectedPID,...(serverMode?{model:next}:{})})
    if(!result?.running||!result.pid)issue('没有收到新内核的运行确认，请刷新状态。')
   }else if(token&&status.available&&!allowTun&&!allowSystemProxy){
    // A stopped core stays stopped. Check without granting desktop permissions.
@@ -523,7 +524,7 @@ function importPreview(batch){
  if(batch.route?.rules?.some(r=>InfinPolicy.flatConditions(r).some(c=>c.extended)))lines.push(note('指定规则还会匹配 TLS SNI 或 HTTP Host。需要增强内核，仅识别首包里的可见信息。'))
  if(batch.dnsProfile?.text){
   lines.push('<div class="w-import-sub">业务 DNS · '+batch.dnsProfile.count+' 条域名映射与例外 · '+batch.dnsProfile.networks+' 个网络</div><pre class="w-source">'+esc(batch.dnsProfile.text)+'</pre>')
-  lines.push(note('选中后业务域名会交给这些解析器。[Host] 和 [SSID Setting] 也会影响代理服务器的地址。多服务器会并行查询。订阅下载的 DNS 设置不受影响。'+(batch.dnsProfile.extra?'此配置需要增强内核。':'')))
+  lines.push(note('选中后会关闭智能 DNS 分流，由这些解析器处理业务域名。[Host] 和 [SSID Setting] 也会影响代理服务器的地址。多服务器会并行查询。订阅下载的 DNS 设置不受影响。'+(batch.dnsProfile.extra?'此配置需要增强内核。':'')))
   lines.push(checked('withDNS','信任并使用上述 DNS 覆盖',false))
  }
  if(batch.newSets?.some(s=>s.url))lines.push(checked('liveSources','刷新后自动应用兼容的规则更新。不会启动或重启内核，不修改系统代理或 TUN。',true))

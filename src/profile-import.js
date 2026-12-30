@@ -279,6 +279,7 @@ function diffHTML(previous,next){
   changes.push('配置模块将恢复到 '+(next.modules||[]).length+' 个，其中 '+count+' 个启用')
  }
  if((previous.policy.dnsProfile||'')!==(next.policy.dnsProfile||''))changes.push(next.policy.dnsProfile?'将使用所选版本的 DNS 覆盖':'移除配置的 DNS 覆盖')
+ if(!!previous.policy.smartDNS!==!!next.policy.smartDNS)changes.push(next.policy.smartDNS?'开启智能 DNS 分流':'关闭智能 DNS 分流')
  if(JSON.stringify(previous.policy.rules.map(r=>r.notice||null))!==JSON.stringify(next.policy.rules.map(r=>r.notice||null))&&
     [...previous.policy.rules,...next.policy.rules].some(r=>r.notice))changes.push('规则的提醒内容、间隔或位置有变化')
  if(JSON.stringify(previous.policy.finalNotice)!==JSON.stringify(next.policy.finalNotice))changes.push('默认出口的命中提醒有变化')
@@ -329,7 +330,7 @@ function diffHTML(previous,next){
 function versionScope(state){
  const {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe}=state
  const {rules,ruleSets,final,finalNotice,dnsFailed}=state.policy
- return {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe,rules,ruleSets,final,...(finalNotice?{finalNotice}:{}),...(dnsFailed!==undefined?{dnsFailed}:{}),...(state.modules?{modules:state.modules}:{}),dnsProfile:state.policy.dnsProfile??null}
+ return {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe,rules,ruleSets,final,...(finalNotice?{finalNotice}:{}),...(dnsFailed!==undefined?{dnsFailed}:{}),...(state.modules?{modules:state.modules}:{}),smartDNS:state.policy.smartDNS,dnsProfile:state.policy.dnsProfile??null}
 }
 function rememberVersion(state,next,reason){
  const text=JSON.stringify(versionScope(state))
@@ -360,6 +361,7 @@ function restoredVersion(state,index){
  if(old.modules||state.modules)next.modules=old.modules||[]
  if(old.smartProbe===undefined)delete next.smartProbe
  else next.smartProbe=old.smartProbe
+ if(typeof old.smartDNS==='boolean')next.policy.smartDNS=old.smartDNS
  if(old.dnsProfile===null)delete next.policy.dnsProfile
  else if(typeof old.dnsProfile==='string')next.policy.dnsProfile=old.dnsProfile
  for(const k of ['profiles','groups','picked','auto','dynamic','evaluateBeforeUse','priority','mode'])if(Object.hasOwn(old,k))next[k]=old[k]
@@ -386,7 +388,7 @@ function showVersions(){
     const restoreDNS=(next.modules?.length?layeredPolicy(next):next.policy).dnsProfile||''
     let currentDNS
     try{currentDNS=(model.modules?.length?layeredPolicy(model):model.policy).dnsProfile||''}catch{currentDNS=null}
-    const dnsChange=restoreDNS!==currentDNS
+    const dnsChange=restoreDNS!==currentDNS||!!next.policy.smartDNS!==!!model.policy.smartDNS
     const probeChange=JSON.stringify(next.smartProbe)!==JSON.stringify(model.smartProbe)
     const restoreProbe=probeChange?smartProbeDetails(next.smartProbe)+checked('probe','同意恢复以上 Smart 测速设置'):''
     openDialog('恢复此版本',info+restoreProbe+(next.modules?.length?moduleSummary(next).text:'')+(dnsChange?'<pre class="w-source">'+esc(restoreDNS||'恢复本机 DNS 设置')+'</pre>'+checked('dns','同意恢复上方 DNS 服务器与域名映射'):''),async data=>{

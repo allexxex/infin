@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+umask 077
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+case "$0" in
+    */*) dir=${0%/*}; dir=${dir:-/} ;;
+    *) dir=. ;;
+esac
+dir=$(CDPATH='' cd -P -- "$dir" && pwd -P) || die '无法定位 infin 目录。'
+
+# The user installer records the selected defaults as plain lines, never shell code.
+if [ -f "$dir/server.defaults" ]; then
+    {
+        IFS= read -r default_port && IFS= read -r default_dir
+    } < "$dir/server.defaults" || die '无法读取服务的安装设置。'
+    INFIN_PORT=${INFIN_PORT:-$default_port}
+    INFIN_SERVER_DIR=${INFIN_SERVER_DIR:-$default_dir}
+fi
+INFIN_SERVER_DIR=${INFIN_SERVER_DIR:-${XDG_STATE_HOME:-${HOME:?请设置 HOME}/.local/state}/infin-server}
+INFIN_PORT=${INFIN_PORT:-18652}
+
+[ "$#" -le 1 ] || die '用法：./infin-server [run|token]'
+case ${1-run} in
+    run)
+        exec "$dir/infin-console" --core "$dir/sing-box" --server-dir "$INFIN_SERVER_DIR" --port "$INFIN_PORT"
+        ;;
+    token)
+        file=$INFIN_SERVER_DIR/admin.token
+        [ -f "$file" ] && [ ! -L "$file" ] && [ -r "$file" ] || die '未找到可读的管理令牌，请先启动服务，并确认账号和数据目录一致。'
+        exec cat "$file"
+        ;;
+    -h|--help)
+        printf '%s\n' '用法：./infin-server [run|token]' '默认在前台运行。token 仅用于在私密终端查看管理令牌。'
+        ;;
+    *) die '用法：./infin-server [run|token]' ;;
+esac

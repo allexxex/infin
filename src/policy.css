@@ -10,6 +10,14 @@
 .ipol .ip-key{min-width:0;font-weight:500;overflow-wrap:anywhere}
 .ipol .ip-help{font-weight:400;line-height:1.65;font-size:12px;color:var(--muted)}
 .ipol .ip-key .ip-help{margin-top:3px}
+.ipol .ip-dns-summary{background:var(--soft);border-radius:10px;padding:12px 14px;margin-bottom:6px}
+.ipol .ip-dns-path{display:grid;grid-template-columns:3em 1fr;gap:8px;font-size:13px;line-height:1.65;padding:4px 0}
+.ipol .ip-dns-path b{font-weight:600;color:var(--blue)}
+.ipol .ip-dns-summary .ip-help{margin:8px 0 0}
+.ipol .ip-dns-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.ipol .ip-dns-tools button{background:var(--soft);border:1px solid var(--line);border-radius:8px}
+.ipol .ip-dns-tools button:hover{border-color:currentColor}
+.ipol .ip-switch:disabled{opacity:.65;cursor:default}
 .ipol .ip-regex:not([hidden]){padding:0 14px 12px;margin:0 0 10px;border-radius:12px;background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .ipol .ip-regex>.ip-help{overflow-wrap:anywhere;margin:0 0 5px}
 .ipol .ip-regex .ip-input{font-family:Consolas,"Microsoft YaHei UI",monospace}

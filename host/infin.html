@@ -683,6 +683,14 @@ body.dark[data-device=tv] #app{background:#10141b}
 .ipol .ip-key{min-width:0;font-weight:500;overflow-wrap:anywhere}
 .ipol .ip-help{font-weight:400;line-height:1.65;font-size:12px;color:var(--muted)}
 .ipol .ip-key .ip-help{margin-top:3px}
+.ipol .ip-dns-summary{background:var(--soft);border-radius:10px;padding:12px 14px;margin-bottom:6px}
+.ipol .ip-dns-path{display:grid;grid-template-columns:3em 1fr;gap:8px;font-size:13px;line-height:1.65;padding:4px 0}
+.ipol .ip-dns-path b{font-weight:600;color:var(--blue)}
+.ipol .ip-dns-summary .ip-help{margin:8px 0 0}
+.ipol .ip-dns-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.ipol .ip-dns-tools button{background:var(--soft);border:1px solid var(--line);border-radius:8px}
+.ipol .ip-dns-tools button:hover{border-color:currentColor}
+.ipol .ip-switch:disabled{opacity:.65;cursor:default}
 .ipol .ip-regex:not([hidden]){padding:0 14px 12px;margin:0 0 10px;border-radius:12px;background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .ipol .ip-regex>.ip-help{overflow-wrap:anywhere;margin:0 0 5px}
 .ipol .ip-regex .ip-input{font-family:Consolas,"Microsoft YaHei UI",monospace}
@@ -1061,6 +1069,10 @@ body.dark[data-device=tv] #app{background:#10141b}
 .w-proof.match{border-color:var(--teal)}
 .w-proof.different{border-color:#d97706}
 #w-conns .w-split{flex-wrap:wrap}#w-conns .w-grow{flex-basis:200px;overflow-wrap:anywhere}
+.w-flow-target{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}
+.w-flow-target b{min-width:0}
+.w-flow-dns{max-width:100%;font-size:12px;font-weight:500;line-height:1.5;padding:1px 7px;border-radius:5px;color:var(--blue);background:var(--soft)}
+.w-flow-dns.quiet{color:var(--muted);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .w-meter-block{margin-top:14px}
 .w-meter-ranges,.w-meter-key,.w-meter-axis{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .w-meter-ranges .work-btn{padding:5px 10px;flex:1;white-space:nowrap}
@@ -1889,6 +1901,121 @@ body.studio{--studio-groups-tone-0:#a7610a;--studio-groups-tone-1:#bd4c3e;--stud
 @media(prefers-reduced-motion:no-preference){
  .studio .sg-page #sg-controls,.studio .sg-page #sg-list{animation:sg-enter .25s cubic-bezier(.2,.7,.25,1)}
  @keyframes sg-enter{from{opacity:.25;transform:translateY(5px)}}
+}
+
+body[data-server]{--sv-sky:radial-gradient(ellipse at 77% 75%,#2b4284 0%,transparent 57%),linear-gradient(111deg,#121d36,#192855);--sv-mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+body[data-server] .sv-login{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:30px 18px;background:radial-gradient(ellipse at 50% 50%,var(--soft),var(--bg) 76%)}
+body[data-server] .sv-panel{width:min(870px,100%);display:grid;grid-template-columns:.95fr 1.05fr;background:var(--p);border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 22px 55px #182c5f13,0 3px 10px #182c5f06}
+body[data-server] .sv-cover,body[data-server] .sv-banner{position:relative;isolation:isolate;overflow:hidden;color:white;background:var(--sv-sky)}
+body[data-server] .sv-cover{display:flex;flex-direction:column;justify-content:space-between;padding:32px 35px;gap:28px}
+body[data-server] .sv-cover:before,body[data-server] .sv-banner:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle,#90b3ff35 .9px,transparent 1px) center/19px 19px;mask-image:linear-gradient(to top,black,transparent)}
+body[data-server] .sv-cover .brand svg,body[data-server] .w-brand svg{filter:brightness(1.42)}
+body[data-server] .sv-cover .sv-diagram{width:118%;margin-left:-9%;height:auto}
+body[data-server] .sv-host{display:flex;align-items:center;gap:9px;font-size:13px;color:#d2dffa}
+body[data-server] .sv-host span{margin-left:auto;font:13px var(--sv-mono)}
+body[data-server] .sv-auth{min-width:0;padding:60px 48px}
+body[data-server] .sv-auth h1{font-size:26px;font-weight:650;letter-spacing:-.035em;margin-bottom:13px}
+body[data-server] .sv-auth p{font-size:14px;line-height:1.8;color:var(--text)}
+body[data-server] .sv-auth code{display:flex;gap:9px;align-items:center;padding:12px 14px;background:var(--bg);border-radius:7px;color:var(--text);font:14px/1.55 var(--sv-mono);user-select:all;margin-top:12px;overflow-wrap:anywhere}
+body[data-server] .sv-auth code svg{color:var(--blue)}
+body[data-server] .sv-auth label{display:block;font-weight:550;margin:26px 0 8px}
+body[data-server] .sv-auth input{display:block;padding:10px 14px;width:100%;height:46px;border:1px solid var(--line);border-radius:8px;box-shadow:0 1px 3px #161e330d;font-size:16px}
+body[data-server] .sv-auth input::placeholder{font-size:14px;color:var(--muted)}
+body[data-server] .sv-auth input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--soft)}
+body[data-server] .sv-auth input[aria-invalid]{border-color:#ea5265}
+body[data-server] .sv-auth #sv-error:not(:empty){margin-top:9px;color:#ce3044;font-size:13px}
+body[data-server].dark .sv-auth #sv-error:not(:empty){color:#ff939e}
+body[data-server] .sv-auth button{width:100%;border-radius:8px;min-height:45px;background:#315ef1;color:white;margin-top:18px;gap:10px;font-weight:600;font-size:15px}
+body[data-server] .sv-auth button:hover{background:#214cd9}
+body[data-server] .sv-auth details{margin-top:24px}
+body[data-server] .sv-auth summary{font-size:13px;cursor:pointer;color:var(--text)}
+body[data-server] .sv-auth summary:hover{color:var(--blue)}
+body[data-server] .sv-auth details p{font-size:13px;margin:9px 0}
+body[data-server] .sv-auth details code{font-size:13px}
+body[data-server] .w-root{--radius:12px}
+body[data-server] .w-root .w-side{background:#131e36}
+body[data-server] .w-side .w-nav{border-radius:8px}
+body[data-server] .w-side .w-nav.current{background:#2f58df}
+body[data-server] .w-root .w-brand{gap:7px}
+body[data-server] .w-side .w-brand:after{content:"Server";margin:7px 0 0 1px;font:500 12px Manrope,sans-serif;letter-spacing:.005em;color:#bacbf6}
+body[data-server] .w-root .w-head{border-color:var(--line)}
+body[data-server] #server-warning[hidden]{display:none}
+body[data-server] #server-warning{flex-wrap:wrap}
+body[data-server] .w-head #server-save{display:block;overflow-wrap:anywhere;line-height:1.4;text-align:right}
+body[data-server] .w-head .work-btn{border:0}
+body[data-server] .sv-banner{border-radius:14px;padding:25px 28px}
+body[data-server] .sv-banner:before{mask-image:linear-gradient(to left,black,transparent 65%)}
+body[data-server] .sv-banner .sv-diagram{position:absolute;right:4%;top:50%;transform:translateY(-50%);width:min(37%,350px);pointer-events:none;z-index:-1}
+body[data-server] .sv-status{width:60%;line-height:1.6;font-size:14px;color:#cfddff;overflow-wrap:anywhere}
+body[data-server] .sv-status p{display:flex;align-items:center;gap:9px;font-size:13px}
+body[data-server] .sv-status h2{display:flex;align-items:center;gap:14px;color:white;font-size:26px;line-height:1.4;letter-spacing:-.025em;margin:13px 0 5px}
+body[data-server] .sv-status h2 span{width:10px;height:10px;border-radius:50%;background:currentColor;color:#a8badc;outline:5px solid #a8badc28;margin-left:5px}
+body[data-server] .sv-status h2 .live{color:#50ebc5;outline-color:#50ebc528}
+body[data-server] .sv-status h2 .warning{color:#fdb973;outline-color:#fdb97328}
+body[data-server] .sv-status .w-actions{justify-content:flex-start;gap:10px;margin-top:19px}
+body[data-server] .sv-status .work-btn{color:#e8efff;border-color:#ffffff42;background:#ffffff0a;border-radius:8px;padding:8px 15px;min-height:38px;font-size:14px}
+body[data-server] .sv-status .work-btn:hover{color:white;background:#ffffff20}
+body[data-server] .sv-status .work-btn.primary{color:#162341;background:white;border-color:white;font-weight:600}
+body[data-server] .sv-status .work-btn.primary:hover{background:#e4eeff;border-color:#e4eeff}
+body[data-server] .sv-overview .w-dashboard{grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr)}
+body[data-server] .sv-overview .w-pref{min-height:50px;padding:7px 0}
+body[data-server] .sv-overview .w-pref:last-child{padding-bottom:0}
+body[data-server] .sv-overview .w-pref .work-btn{min-width:0}
+body[data-server] .sv-overview .w-pref .work-btn span{min-width:0}
+body[data-server] .sv-overview .w-counters{padding:8px 0 4px;gap:0}
+body[data-server] .sv-overview .w-counters>*{min-width:0;overflow-wrap:anywhere}
+body[data-server] .sv-overview .w-counters>*+*{border-left:1px solid var(--line);padding-left:4%}
+body[data-server] .sv-overview .w-counters small{font-size:13px;display:flex;gap:4px;align-items:center}
+body[data-server] .sv-overview .w-counters b{font:700 clamp(19px,1.7vw,26px)/1.3 Manrope,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+body[data-server] .sv-overview #w-live .w-counters b{font-size:clamp(15px,1.45vw,23px)}
+body[data-server] .sv-overview .w-idle{padding:38px 0}
+body[data-server] .sv-tip{display:flex;gap:10px;padding:2px 6px;font-size:13px;color:var(--text);line-height:1.8}
+body[data-server] .sv-tip svg{margin-top:4px;color:var(--blue)}
+@media(min-width:1081px){
+ body[data-server] .w-root{--side:207px}
+ body[data-server] .w-root article{padding:24px 28px 42px}
+ body[data-server] .w-head{padding:0 28px;height:64px}
+ body[data-server] .sv-overview .w-block{padding:20px 23px}
+ body[data-server] .sv-overview .w-stack,body[data-server] .sv-overview,body[data-server] .sv-overview .w-dashboard{gap:20px}
+}
+@media(max-width:900px){
+ body[data-server] .sv-auth{padding:42px 32px}
+ body[data-server] .sv-cover{padding:30px 25px}
+}
+@media(max-width:720px){
+ body[data-server] .sv-login{padding:20px 14px}
+ body[data-server] .sv-panel{width:min(100%,450px);grid-template-columns:minmax(0,1fr);border-radius:16px}
+ body[data-server] .sv-cover{padding:22px 25px;gap:15px}
+ body[data-server] .sv-host{font-size:12px;display:grid;grid-template-columns:auto 1fr;gap:4px 8px}
+ body[data-server] .sv-host span{grid-column:1/3;margin:0}
+ body[data-server] .sv-cover .sv-diagram{position:absolute;right:-4%;width:48%;top:50%;transform:translateY(-50%);z-index:-1}
+ body[data-server] .sv-auth{padding:26px 24px}
+ body[data-server] .sv-auth h1{font-size:22px;margin-bottom:8px}
+ body[data-server] .sv-auth label{margin-top:20px}
+ body[data-server] .sv-overview .w-dashboard{grid-template-columns:minmax(0,1fr)}
+ body[data-server] .sv-banner{padding:21px}
+ body[data-server] .sv-banner .sv-diagram{right:0}
+ body[data-server] .sv-status{width:66%;font-size:13px}
+ body[data-server] .sv-status h2{font-size:23px}
+ body[data-server] .sv-status .work-btn{padding:7px 12px}
+ body[data-server] .sv-overview .w-title .work-btn{padding-inline:8px}
+}
+@media(max-width:530px){
+ body[data-server] .sv-status{width:100%}
+ body[data-server] .sv-banner .sv-diagram{width:128px;top:9px;right:-4px;transform:none}
+ body[data-server] .sv-status h2{margin:8px 0 13px}
+ body[data-server] .sv-status p{font-size:12px;max-width:calc(100% - 88px);gap:6px}
+ body[data-server] .sv-status .w-actions{margin-top:14px}
+ body[data-server] .w-head #server-save{font-size:11px;margin-right:1px;max-width:36vw}
+ body[data-server] .sv-overview .w-counters small{font-size:12px;gap:1px}
+}
+@media(max-width:370px){
+ body[data-server] .sv-banner .sv-diagram{display:none}
+ body[data-server] .sv-status p{max-width:none}
+ body[data-server] .sv-overview .w-counters small svg{display:none}
+ body[data-server] .sv-status .work-btn{padding-inline:8px}
+ body[data-server] .sv-overview .w-title{gap:5px}
+ body[data-server] .sv-cover,body[data-server] .sv-auth{padding:20px 18px}
 }
 </style></head>
 <body data-start="auto"><template id="studio-fuji">
@@ -15116,7 +15243,7 @@ const InfinPolicy = (() => {
   const defaults = () => ({
     port:2080, tun:false, tunIPv6:false, tunDNS:false, tunDomains:true, strictRoute:false, mtu:1500, sniff:false,
     final:'PROXY', ruleSets:[], rules:[{type:'ip_is_private',value:'',target:'DIRECT',enabled:true}],
-    dnsType:'local', dnsAddress:'', dnsSystemSuffixes:'', strategy:'', cache:true, resolveIPs:false
+    smartDNS:false, dnsType:'local', dnsAddress:'', dnsSystemSuffixes:'', strategy:'', cache:true, resolveIPs:false
   })
   function requireValue(ok,message){ if(!ok)throw new Error(message) }
   const owns=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key)
@@ -15536,6 +15663,7 @@ const InfinPolicy = (() => {
     return {rules,real}
   }
   function dnsPlan(s) {
+    requireValue(s.smartDNS===undefined||typeof s.smartDNS==='boolean','智能 DNS 开关无效')
     const dns={servers:[{type:'local',tag:'system'}],final:'system'},rules=[]
     requireValue(strategies.some(([id])=>id===s.strategy),'DNS 地址偏好无效')
     if(s.strategy)dns.strategy=s.strategy
@@ -15581,6 +15709,85 @@ const InfinPolicy = (() => {
     if(rules.length)dns.rules=rules
     return dns
   }
+  // A DNS question does not carry the future connection's port, process
+  // or destination IP. Preserve precedence by postponing such decisions:
+  // issue a lease, then let the ordinary route table decide at connect time.
+  function smartDNSPlan(s,route,outbounds,original){
+    const servers=[{type:'local',tag:'system'},
+      {type:'https',tag:'smart-cn',server:'223.5.5.5',path:'/dns-query'},
+      {type:'fakeip',tag:'virtual',inet4_range:'198.18.0.0/15',inet6_range:'2001:2::/48'}]
+    const rules=(original.rules||[]).filter(r=>r.action==='reject')
+    const dns={servers,rules,final:'smart-cn',reverse_mapping:true}
+    if(s.strategy)dns.strategy=s.strategy
+    if(s.cache===false)dns.disable_cache=true
+    // Pinned hosts and deliberate system exceptions remain local. Imported
+    // providers and manual DNS policies stay stored for the manual mode.
+    const hosts=original.servers.find(item=>item.tag==='static')
+    if(hosts){
+      servers.push(hosts)
+      rules.push({domain:Object.keys(hosts.predefined),query_type:['A','AAAA'],action:'route',server:'static'})
+    }
+    const local=String(s.dnsSystemSuffixes||'').split(/[\s,，]+/).filter(Boolean).map(v=>domain(v,true))
+    rules.push({domain_suffix:[...new Set(['localhost','local','lan','home.arpa','internal','in-addr.arpa','ip6.arpa',...local])],
+      domain_regex:['^[^.]+$'],action:'route',server:'system'})
+    const byTag=new Map(outbounds.map(o=>[o.tag,o]))
+    const paths=new Map([['DIRECT','direct'],['REJECT','reject']])
+    function path(tag){
+      if(paths.has(tag))return paths.get(tag)
+      const ob=byTag.get(tag)
+      paths.set(tag,'defer')
+      if(ob?.type==='direct'||ob?.type==='block'){
+        const kind=ob.type==='direct'?'direct':'reject'
+        paths.set(tag,kind)
+        return kind
+      }
+      const members=ob?.outbounds
+      const kinds=new Set(members?.length?members.map(path):['proxy'])
+      const kind=kinds.size===1?[...kinds][0]:'defer'
+      paths.set(tag,kind)
+      return kind
+    }
+    // A group with a live DIRECT choice must never become the DNS tunnel.
+    // Static IPs avoid resolving either DoH server via itself.
+    const detour=[route.final,'PROXY',...outbounds.map(o=>o.tag)].find(tag=>byTag.has(tag)&&path(tag)==='proxy')
+    if(detour)servers.push({type:'https',tag:'smart-remote',server:'1.1.1.1',path:'/dns-query',detour})
+    const remote=detour?'smart-remote':null
+    const decision=(match,kind)=>{
+      const any=!match
+      const scope=match||{domain_regex:['.+']}
+      if(kind==='reject'){rules.push({...scope,action:'reject'});return}
+      if(kind==='direct'||(!remote&&kind==='defer'&&route.final==='DIRECT'&&outbounds.every(o=>path(o.tag)!=='proxy'))){
+        if(any)dns.final='smart-cn'
+        else rules.push({...scope,action:'route',server:'smart-cn'})
+        return
+      }
+      const typed=query_type=>any?{query_type}:{type:'logical',mode:'and',rules:[match,{query_type}]}
+      rules.push({...typed(['A','AAAA']),action:'route',server:'virtual'})
+      // Suppress alternate addresses in HTTPS/SVCB answers. Internal real
+      // lookups skip FakeIP and continue at the same priority, via the node.
+      rules.push({...typed(['HTTPS','SVCB']),action:'predefined',rcode:'NOERROR'})
+      if(!remote)rules.push({...scope,action:'reject'})
+      else if(any)dns.final=remote
+      else rules.push({...scope,action:'route',server:remote})
+    }
+    let resolving=false,done=false
+    for(const row of route.rules){
+      if(row.action==='resolve'){resolving=true;continue}
+      if(!['route','reject'].includes(row.action))continue
+      const {action,outbound,infin_notice,method,no_drop,...cond}=row
+      const name=dnsNameCondition(cond)
+      if(name){decision(name,action==='reject'?'reject':path(outbound));continue}
+      // An un-resolved IP predicate cannot match a restored domain.
+      if(!resolving&&!cond.invert&&(cond.ip_cidr||cond.ip_is_private||cond.infin_geoip||cond.infin_asn))continue
+      // Retain the necessary domain terms of an AND as a guard, never
+      // promote a partial condition to permission for direct resolution.
+      const names=cond.type==='logical'&&cond.mode==='and'&&!cond.invert?cond.rules.map(dnsNameCondition).filter(Boolean):[]
+      if(names.length){decision(names.length===1?names[0]:{type:'logical',mode:'and',rules:names},'defer');continue}
+      decision(null,'defer');done=true;break
+    }
+    if(!done)decision(null,path(route.final))
+    return dns
+  }
   function inboundPlan(s){
     const mixed={tag:'mixed-in',type:'mixed',listen:'127.0.0.1',listen_port:num(s.port,1,65535,'本机端口')}
     const ins=[mixed]
@@ -15603,6 +15810,7 @@ const InfinPolicy = (() => {
     requireValue(config&&Array.isArray(config.outbounds),'请先生成有效出站')
     requireValue([0,1,2].includes(mode),'出站模式无效')
     const s={...defaults(),...settings}
+    if(s.smartDNS===true){s.tunDNS=true;s.tunDomains=true}
     const tags=new Set(config.outbounds.map(x=>x?.tag))
     const inbounds=inboundPlan(s),dns=dnsPlan(s)
     const bindPorts=condition=>{
@@ -15618,7 +15826,7 @@ const InfinPolicy = (() => {
       route.auto_detect_interface=true
       if(s.tunDNS===true&&s.tunDomains&&mode===0)dns.reverse_mapping=true
     }
-    if(s.fakeIP===true)rules.push({port:[53],action:'hijack-dns'})
+    if(s.fakeIP===true||s.smartDNS===true)rules.push({port:[53],action:'hijack-dns'})
     const sniffTunWeb=()=>{
       const tun=inbounds.find(x=>x.type==='tun')
       if(tun&&s.tunDomains)rules.push({inbound:[tun.tag],action:'sniff',sniffer:['tls','http','quic'],timeout:'300ms'})
@@ -15677,6 +15885,14 @@ const InfinPolicy = (() => {
       if(!named.length)outbounds=[...outbounds,{type:'block',tag:'REJECT'}]
     }
     if(route.final!=='REJECT')requireValue(route.final&&tags.has(route.final),'默认出口已失效，请重新选择')
+    if(s.smartDNS===true){
+      route.infin_smart_dns=true
+      // Proxy hostnames bootstrap independently. A lookup through the very
+      // proxy being established would cause a circular dependency.
+      route.default_domain_resolver='smart-cn'
+      delete route.infin_dns_rules
+      return {...config,outbounds,inbounds,dns:smartDNSPlan(s,route,outbounds,dns),route}
+    }
     return {...config,outbounds,inbounds,dns,route}
   }
   function describeRule(item,withType=true){
@@ -15693,7 +15909,7 @@ const InfinPolicy = (() => {
   return {defaults,apply,view,match,profileDNS,dnsPlan,compileSet,canPreMatch,routeOrder,flatConditions,publicURL,ruleIdentity,describeRule}
 
   // All dynamic strings, including labels supplied by subscriptions, are text nodes.
-  function view(settings,tab,names,onSave,liveSwitches=false,regexContext){
+  function view(settings,tab,names,onSave,liveSwitches=false,regexContext,serverMode=false){
     const current={...defaults(),...settings}
     const options=[...defaultTargets]
     for(const name of new Set(names||[])){
@@ -15765,8 +15981,9 @@ const InfinPolicy = (() => {
       const port=input(current.port,'2080',true),mtu=input(current.mtu,'1500',true)
       const [tunRow,tun]=check('启用 TUN','tun','启动时创建虚拟网卡并接管系统路由，通常需要管理员权限。')
       const [ipv6Row,ipv6]=check('接管 IPv6','tunIPv6','增加 IPv6 虚拟地址和路由。')
-      const [dnsRow,dns]=check('接管系统 DNS','tunDNS','使用内核 DNS，启用系统 DNS 设置与 53 端口接管。')
+      const [dnsRow,dns]=check('接管系统 DNS','tunDNS',current.smartDNS?'由智能 DNS 分流启用。关闭智能分流后恢复手动选择。':'使用内核 DNS，启用系统 DNS 设置与 53 端口接管。')
       const [domainsRow,domains]=check('TUN 域名分流','tunDomains','识别网页域名并匹配规则。走代理时，增强内核将 80 和 443 端口识别到的网站域名交给节点解析。直连保留原地址。')
+      if(current.smartDNS)for(const field of [dns,domains]){field.checked=true;field.disabled=true}
       const [strictRow,strict]=check('严格路由','strictRoute',(liveSwitches?'启用后仍需以管理员身份运行 infin。':'')+'可能影响局域网访问与其他 VPN。')
       if(liveSwitches)strict.id='st-strict-route'
       const [sniffRow,sniff]=check('识别连接域名','sniff','根据协议中的主机名匹配域名规则，部分加密流量无法识别。')
@@ -15778,18 +15995,21 @@ const InfinPolicy = (() => {
       const lab=button('HTTP 调试',()=>{});lab.dataset.act='lab'
       const mesh=button('跨网互联',()=>{});mesh.dataset.act='mesh'
       const tls=button('HTTPS 调试',()=>{});tls.dataset.act='https-debug'
-      root.append(panel(head('本机代理',gateway,mesh),field('混合端口',port,'HTTP 和 SOCKS 共用，仅监听 127.0.0.1。'),sniffRow),
+      root.append(panel(serverMode?head('服务器代理'):head('本机代理',gateway,mesh),field('混合端口',port,'HTTP 和 SOCKS 共用，仅监听 127.0.0.1。'),sniffRow),
+        ...(serverMode?[help('服务只为 Linux 主机上的应用提供代理。不会改动系统路由、SSH 或浏览器所在设备的网络设置。')]:[
         panel(head('调试工具',lab,tls),help('仅在授权测试时开启。HTTPS 调试需单独配置测试客户端，结束时销毁临时证书私钥。')),
-        panel(head('虚拟网卡'),liveSwitches?help('从概览或托盘开启 TUN 模式，通过虚拟网卡接管系统路由。'):tunRow,section),
+        panel(head('虚拟网卡'),liveSwitches?help('从概览或托盘开启 TUN 模式，通过虚拟网卡接管系统路由。'):tunRow,section)]),
         warn,el('div','ip-actions',help('此处只保存配置。下一次启动内核时应用。'),saveButton(()=>{
           const next={...current,port:num(port.value.trim(),1,65535,'本机端口'),tun:tun.checked,mtu:tun.checked||liveSwitches?num(mtu.value,1280,9000,'MTU'):current.mtu,
-            sniff:sniff.checked,strictRoute:strict.checked,tunDNS:dns.checked,tunDomains:domains.checked,tunIPv6:ipv6.checked}
+            sniff:sniff.checked,strictRoute:strict.checked,tunDNS:current.smartDNS?current.tunDNS:dns.checked,tunDomains:current.smartDNS?current.tunDomains:domains.checked,tunIPv6:ipv6.checked}
           inboundPlan(next)
           return next
         })))
       return root
     }
     if(tab==='dns'){
+      const [smartRow,smart]=check('智能 DNS 分流','smartDNS','跟随当前模式和路由规则。使用 TUN 时自动接管系统 DNS 和经过内核的 53 端口查询。')
+      smart.setAttribute('aria-label','智能 DNS 分流')
       const type=pick(dnsTypes,current.dnsType)
       const addr=input(current.dnsAddress)
       const local=el('textarea','ip-input')
@@ -15848,12 +16068,28 @@ const InfinPolicy = (() => {
         button('移除覆盖',()=>{imported.value='';syncLookup();imported.focus()},'ip-danger'))
       const diagnose=button('解析诊断',()=>{})
       diagnose.dataset.act='dns-check'
-      root.append(panel(head('业务 DNS',diagnose),help('这里影响交给内核解析的域名。订阅地址使用单独的解析设置，可在「订阅管理」中逐项授权。'),field('默认解析',type),panelDNS,field('地址偏好',strategy),cacheRow,resolveRow,lookupRow,pane),
-        panel(head('域名和虚拟地址'),field('本地地址映射',hosts,'每行填写域名，再用空格分隔 IPv4 或 IPv6 地址。优先级最高。'),
-          field('始终使用系统解析',local,'按域名后缀匹配，用逗号或换行分隔。这些域名也不会分配虚拟地址。'),fakeRow),
-        panel(head('按网络或域名解析',addRule),help('从上到下匹配。接口名、网关和无线通配符需增强内核。系统不提供无线名称时不会猜测。虚拟地址还原后的本机查询仍使用实际解析器。'),list),
+      const leak=button('DNS 泄露检测',()=>{})
+      leak.dataset.act='dns-leak'
+      const flow=(name,text)=>el('div','ip-dns-path',el('b','',name),el('span','',text))
+      const summary=el('div','ip-dns-summary',
+        flow('直连','阿里公共 DNS · 加密查询'),
+        flow('代理','分配虚拟地址，连接时交给节点解析'),
+        flow('拒绝','命中拒绝域名时在本机拦截'),
+        help('若需真实 IP 判断地区或地址族，通过代理向 Cloudflare 加密查询。局域网名称和指定的系统例外仍用系统解析。'),
+        help('仅开启系统代理时，应用自行发起的 DNS 查询可能绕过内核。手动解析器、导入的 DNS 覆盖和自定义解析规则已保留，关闭智能分流后恢复。'))
+      const manual=el('div','ip-nested',field('默认解析',type),panelDNS)
+      const custom=panel(head('按网络或域名解析',addRule),help('从上到下匹配。接口名、网关和无线通配符需增强内核。系统不提供无线名称时不会猜测。虚拟地址还原后的本机查询仍使用实际解析器。'),list)
+      const diagnostics=panel(head('检测与诊断'),help('检测系统查询是否到达当前内核，或输入域名查看实际解析结果。订阅下载使用独立设置。'),el('div','ip-dns-tools',leak,diagnose))
+      const syncSmart=()=>{
+        summary.hidden=!smart.checked
+        for(const item of [manual,lookupRow,pane,fakeRow,custom])item.hidden=smart.checked
+      }
+      smart.addEventListener('change',syncSmart);syncSmart()
+      root.append(panel(head('业务 DNS'),smartRow,summary,manual,field('地址偏好',strategy),cacheRow,resolveRow,lookupRow,pane),
+        diagnostics,panel(head('域名和地址'),field('本地地址映射',hosts,'每行填写域名，再用空格分隔 IPv4 或 IPv6 地址。优先级最高。'),
+          field('始终使用系统解析',local,'按域名后缀匹配，用逗号或换行分隔。即使走代理，这些域名也会交给系统解析。'),fakeRow),custom,
         warn,el('div','ip-actions',help('远端代理自行解析、应用内置的加密 DNS 可使用独立路径。'),saveButton(()=>{
-          const next={...current,dnsType:type.value,dnsAddress:addr.value.trim(),dnsSystemSuffixes:local.value.trim(),
+          const next={...current,smartDNS:smart.checked,dnsType:type.value,dnsAddress:addr.value.trim(),dnsSystemSuffixes:local.value.trim(),
             strategy:strategy.value,cache:cache.checked,lookupByRule:manualLookup,resolveIPs:resolve.checked,fakeIP:fake.checked,dnsProfile:imported.value.trim(),dnsHosts:hosts.value,dnsPolicies:items.map(e=>e.read())}
           dnsPlan(next)
           return next
@@ -19404,8 +19640,8 @@ function deskQueueWindows(generation,write){
  return current
 }
 function deskWindowsRecord(state=model){
- // The native selector reuses a validated runtime. Only route varies by mode,
- // except that a profile without nodes is valid solely in direct mode.
+ // The native selector reuses a validated runtime. Smart DNS follows the
+ // selected route even when the WebView is closed during a tray switch.
  const record={model:state,mode:state.mode,system:state.system,runtime:null}
  record.routes=[0,1,2].map(mode=>{
   let config
@@ -19417,7 +19653,7 @@ function deskWindowsRecord(state=model){
     else record.directRuntime=item
    }catch{} // Keep the editable model when a group has an invalid target.
   }
-  return config.route
+  return state.policy?.smartDNS===true?{...config.route,infin_mode_dns:config.dns}:config.route
  })
  return record
 }
@@ -19878,7 +20114,7 @@ function deskOverview(){
  const all=list(),has=all.length>0
  const modes=`<div class="desk-modes">${['规则','全局','直连'].map((v,k)=>`<button data-act="mode:${k}" aria-pressed="${model.mode===k}">${v}</button>`).join('')}</div>`
  const settings=deskSwitch('system','系统代理','globe',model.system)+deskSwitch('tun','TUN 模式','network',model.policy.tun)+
-  deskLink('goto:7','混合端口','ethernet-port',String(model.policy.port))+deskLink('goto:6','DNS','server',model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase())
+  deskLink('goto:7','混合端口','ethernet-port',String(model.policy.port))+deskLink('goto:6','DNS','server',model.policy.smartDNS?'智能分流':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase())
  const routes=modes+policyRows()+deskLink('goto:5','分流规则','route',model.policy.rules.filter(x=>x.enabled).length+' 条')
  const activity=`<div class="desk-chunk"><div class="desk-heading"><h2>实时流量</h2><button data-act="goto:4">连接详情 ${i('chevron-right',15)}</button></div><div id="w-live">${deskTraffic()}</div></div>`
  const first=`<div class="desk-first"><div class="desk-tile">${i('layers',23)}</div><div><b>${model.profiles.length?'订阅分组尚未启用':'添加你的第一个订阅'}</b><small>${model.profiles.length?'在订阅管理中编辑并启用分组':'支持订阅地址、节点链接和配置文件'}</small></div><div class="w-actions">${model.profiles.length?mini('goto:2','订阅管理','layers','primary'):mini('import','导入订阅','plus','primary')}${mini('add','手动添加')}</div></div><div class="desk-migrate"><span>从旧版迁移</span><button data-act="restore">${i('upload',15)}恢复加密备份</button></div>`
@@ -19916,6 +20152,7 @@ function deskShell(){
 // Compiling an overlay only touches the effective policy. The editors and
 // subscription refresh continue to work on the original, reversible data.
 function modulePlatform(){
+ if(typeof serverMode!=='undefined'&&serverMode)return 'linux'
  if(nativeWindows)return 'windows'
  if(token==='android')return 'android'
  if(typeof navigator==='undefined')return ''
@@ -19942,7 +20179,7 @@ function moduleList(){
   }
   return '<div class="im-entry"><div><strong>'+esc((j+1)+' · '+item.name)+'</strong>'+note(parts.join(' · '))+
    (item.meta.desc?note(item.meta.desc):'')+'</div><div class="w-actions">'+
-   (item.hasLab?mini('mod-lab:'+j,'调试副本'):'')+mini('mod-toggle:'+j,rec.enabled?'停用':'启用')+mini('mod-edit:'+j,'编辑')+
+   (item.hasLab&&!(typeof serverMode!=='undefined'&&serverMode)?mini('mod-lab:'+j,'调试副本'):'')+mini('mod-toggle:'+j,rec.enabled?'停用':'启用')+mini('mod-edit:'+j,'编辑')+
    (rec.url?mini('mod-refresh:'+j,'检查更新'):'')+(j?mini('mod-up:'+j,'上移'):'')+
    (j+1<model.modules.length?mini('mod-down:'+j,'下移'):'')+mini('mod-remove:'+j,'移除','','danger')+'</div></div>'
  }).join('')
@@ -19985,8 +20222,8 @@ function previewModules(records,snapshot,reason){
  let previousDNS
  try{previousDNS=layeredPolicy(model).dnsProfile||''}catch{previousDNS=null}
  const changed=dns!==previousDNS
- const body=text+scheduled.map(rec=>note('定时更新 · '+InfinModules.scan(rec.text).name+' · '+new URL(rec.url).host+' · 每 '+rec.period+' 分钟'+(rec.live?' · 允许热更新':''))).join('')+(mixed?note(mixed+' 个模块含有 HTTP 调试段。保存不会执行改写，请在模块右侧点「调试副本」单独检查。'):'')+(changed?
-  note('变更后的 DNS 和域名映射')+'<pre class="w-source im-preview">'+esc(dns||'移除模块覆盖，恢复本机解析设置')+'</pre>'+
+ const body=text+scheduled.map(rec=>note('定时更新 · '+InfinModules.scan(rec.text).name+' · '+new URL(rec.url).host+' · 每 '+rec.period+' 分钟'+(rec.live?' · 允许热更新':''))).join('')+(mixed?note(typeof serverMode!=='undefined'&&serverMode?'服务器将忽略模块中的 HTTP 调试段。':mixed+' 个模块含有 HTTP 调试段。保存不会执行改写，请在模块右侧点「调试副本」单独检查。'):'')+(changed?
+  note(model.policy.smartDNS?'智能 DNS 分流已开启，模块规则会参与分流。以下 DNS 覆盖和主机映射在关闭智能分流后生效。':'变更后的 DNS 和域名映射')+'<pre class="w-source im-preview">'+esc(dns||'移除模块覆盖，恢复本机解析设置')+'</pre>'+
   checked('domain','已核对 DNS 和主机映射变化'):'')+
   (keep?'':note('此次配置超出版本快照上限，建议先导出加密备份。'))+
   (snapshot.pid?note('支持热更新时仅替换路由。若涉及 DNS、网络接入等变更，内核可能重启并中断现有连接。')+
@@ -20001,6 +20238,7 @@ function previewModules(records,snapshot,reason){
 function configureModule(candidate,j,snapshot){
  snapshot.check()
  const info=moduleTry(()=>InfinModules.scan(candidate.text))
+ if(typeof serverMode!=='undefined'&&serverMode&&!info.hasPolicy)issue('服务器模式不支持仅包含 HTTP 调试的模块。')
  const filled=info.params.map(({key,value},n)=>input('param'+n,key,candidate.args?.[key]??value,'required maxlength="300" autocomplete="off"')).join('')
  const desc=info.meta.desc?note(info.meta.desc):''
  const previous=model.modules?.[j]
@@ -20014,7 +20252,7 @@ function configureModule(candidate,j,snapshot){
  const oldText=previous&&previous.text!==candidate.text?'<details><summary>查看更新前的原文</summary><pre class="w-source im-preview">'+esc(previous.text)+'</pre></details>':''
  const form=oldText+'<details open><summary>查看模块原文</summary><pre class="w-source im-preview">'+esc(candidate.text)+'</pre></details>'
  const controls=openDialog(info.name,desc+form+(info.meta['arguments-desc']?note(info.meta['arguments-desc']):'')+filled+automatic+
-  (info.hasPolicy?checked('enabled','启用此模块',candidate.enabled):'')+(info.hasLab?note(info.hasPolicy?'HTTP 段不会随模块启用。保存后可单独打开调试副本。':'此文件仅含 HTTP 调试。下一步将生成独立草稿，原配置不变。'):'')+note('仅使用数据配置。不会运行脚本、修改系统证书或跟随文件内的下载地址。'),data=>{
+  (info.hasPolicy?checked('enabled','启用此模块',candidate.enabled):'')+(info.hasLab?note(typeof serverMode!=='undefined'&&serverMode?'服务器只启用策略部分，跳过 HTTP 调试段。':info.hasPolicy?'HTTP 段不会随模块启用。保存后可单独打开调试副本。':'此文件仅含 HTTP 调试。下一步将生成独立草稿，原配置不变。'):'')+note('仅使用数据配置。不会运行脚本、修改系统证书或跟随文件内的下载地址。'),data=>{
    const args=Object.fromEntries(info.params.map(({key},n)=>[key,String(data.get('param'+n)||'').trim()]))
    if(!info.hasPolicy){snapshot.check();return labDialog(moduleTry(()=>InfinModules.httpDraft({...candidate,args},modulePlatform())))}
    const enabled=data.has('enabled')
@@ -20381,6 +20619,7 @@ function diffHTML(previous,next){
   changes.push('配置模块将恢复到 '+(next.modules||[]).length+' 个，其中 '+count+' 个启用')
  }
  if((previous.policy.dnsProfile||'')!==(next.policy.dnsProfile||''))changes.push(next.policy.dnsProfile?'将使用所选版本的 DNS 覆盖':'移除配置的 DNS 覆盖')
+ if(!!previous.policy.smartDNS!==!!next.policy.smartDNS)changes.push(next.policy.smartDNS?'开启智能 DNS 分流':'关闭智能 DNS 分流')
  if(JSON.stringify(previous.policy.rules.map(r=>r.notice||null))!==JSON.stringify(next.policy.rules.map(r=>r.notice||null))&&
     [...previous.policy.rules,...next.policy.rules].some(r=>r.notice))changes.push('规则的提醒内容、间隔或位置有变化')
  if(JSON.stringify(previous.policy.finalNotice)!==JSON.stringify(next.policy.finalNotice))changes.push('默认出口的命中提醒有变化')
@@ -20431,7 +20670,7 @@ function diffHTML(previous,next){
 function versionScope(state){
  const {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe}=state
  const {rules,ruleSets,final,finalNotice,dnsFailed}=state.policy
- return {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe,rules,ruleSets,final,...(finalNotice?{finalNotice}:{}),...(dnsFailed!==undefined?{dnsFailed}:{}),...(state.modules?{modules:state.modules}:{}),dnsProfile:state.policy.dnsProfile??null}
+ return {profiles,groups,picked,auto,dynamic,evaluateBeforeUse,priority,mode,smartProbe,rules,ruleSets,final,...(finalNotice?{finalNotice}:{}),...(dnsFailed!==undefined?{dnsFailed}:{}),...(state.modules?{modules:state.modules}:{}),smartDNS:state.policy.smartDNS,dnsProfile:state.policy.dnsProfile??null}
 }
 function rememberVersion(state,next,reason){
  const text=JSON.stringify(versionScope(state))
@@ -20462,6 +20701,7 @@ function restoredVersion(state,index){
  if(old.modules||state.modules)next.modules=old.modules||[]
  if(old.smartProbe===undefined)delete next.smartProbe
  else next.smartProbe=old.smartProbe
+ if(typeof old.smartDNS==='boolean')next.policy.smartDNS=old.smartDNS
  if(old.dnsProfile===null)delete next.policy.dnsProfile
  else if(typeof old.dnsProfile==='string')next.policy.dnsProfile=old.dnsProfile
  for(const k of ['profiles','groups','picked','auto','dynamic','evaluateBeforeUse','priority','mode'])if(Object.hasOwn(old,k))next[k]=old[k]
@@ -20488,7 +20728,7 @@ function showVersions(){
     const restoreDNS=(next.modules?.length?layeredPolicy(next):next.policy).dnsProfile||''
     let currentDNS
     try{currentDNS=(model.modules?.length?layeredPolicy(model):model.policy).dnsProfile||''}catch{currentDNS=null}
-    const dnsChange=restoreDNS!==currentDNS
+    const dnsChange=restoreDNS!==currentDNS||!!next.policy.smartDNS!==!!model.policy.smartDNS
     const probeChange=JSON.stringify(next.smartProbe)!==JSON.stringify(model.smartProbe)
     const restoreProbe=probeChange?smartProbeDetails(next.smartProbe)+checked('probe','同意恢复以上 Smart 测速设置'):''
     openDialog('恢复此版本',info+restoreProbe+(next.modules?.length?moduleSummary(next).text:'')+(dnsChange?'<pre class="w-source">'+esc(restoreDNS||'恢复本机 DNS 设置')+'</pre>'+checked('dns','同意恢复上方 DNS 服务器与域名映射'):''),async data=>{
@@ -20721,7 +20961,7 @@ async function commitRuleUpdate(p,label,next,plan){
   // Only an explicitly imported, safe rules-only delta can go live from a
   // timer. The host enforces the same PID and *forbids* restart on this path.
   const hot=token&&!readIssues.status&&stat.running&&stat.enhanced&&stat.pid&&!dirty&&model.mode===0&&
-   !plan.allowTun&&!plan.allowSystemProxy&&!busy&&!switchingGroup&&p.live===true
+   !next.policy?.smartDNS&&!plan.allowTun&&!plan.allowSystemProxy&&!busy&&!switchingGroup&&p.live===true
   if(hot){
    const pid=stat.pid
    busy=true
@@ -20729,7 +20969,7 @@ async function commitRuleUpdate(p,label,next,plan){
     const nativeStore=nativeWindows&&!lockKey&&!vaultBlob
     const result=nativeStore?
      await api('desktop/apply',{record:deskWindowsRecord(next),expectedPID:pid,hotOnly:true}):
-     await api('start',{...plan,expectedPID:pid,hotOnly:true})
+     await api('start',{...plan,expectedPID:pid,hotOnly:true,...(serverMode?{model:next}:{})})
     if(!result?.running||result.pid!==pid)issue('运行状态已变化。')
     model=next;stat=result;dirty=false
     if(nativeStore){rev++;deskWriteError=false}else await save()
@@ -20861,6 +21101,57 @@ async function showResourceStatus(){
  }
  try{await load()}catch(e){dialogError(view,e)}
 }
+function dnsResolverLabel(tag){
+ const labels={system:'系统解析',internal:'当前内核',cloudflare:'Cloudflare 加密 DNS',custom:'自定义解析',static:'本机地址映射',virtual:'虚拟地址','smart-cn':'国内 DNS','smart-remote':'代理加密 DNS'}
+ return Object.hasOwn(labels,tag)?labels[tag]:String(tag||'未报告').replace(/^scope-(\d+)$/,'解析规则 $1')
+}
+function dnsLeakDialog(){
+ if(!token)issue('需要连接本机服务才能检测 DNS 泄露。')
+ const body='<label class="w-field"><span>测试域名 · 请选择走代理的后缀</span><select name="suffix"><option>example.org</option><option>google.com</option><option>github.com</option></select></label>'+
+  note('用随机子域名对照系统 DNS 记录和内核虚拟地址。外部解析器可能看到测试域名。')+
+  '<div data-report role="status"></div>'+note('通过 IPv4 也能查询 AAAA 记录。结果匹配不代表节点支持 IPv6。')+
+  note('仅检测本次系统查询，不涵盖浏览器自带的加密 DNS、并行外发或节点端解析。')
+ const form=openDialog('DNS 泄露检测',body,async (data,form,button)=>{
+  const report=form.querySelector('[data-report]')
+  report.textContent='正在对照系统 A 和 AAAA 记录…'
+  let answer
+  try{answer=await api('dns-check',{kind:'leak',name:data.get('suffix')})}
+  finally{report.textContent=''}
+  const checks=answer.checks
+  const mismatch=checks.some(c=>c.state==='mismatch')
+  const unprotected=checks.some(c=>c.state==='not-virtual'&&c.resolver==='system')
+  const matched=checks.find(c=>c.state==='match')
+  const pending=checks.find(c=>c.state==='inconclusive')
+  const verified=['A','AAAA'].every(type=>checks.some(c=>c.type===type&&c.state==='match'))
+  const title=mismatch?'有绕过风险，系统与内核结果不一致':
+   !answer.tun?'TUN 未开启，系统查询未受本机 TUN 保护':
+   unprotected?'测试域名使用系统解析，存在泄露风险':
+   verified?'本次系统 A 和 AAAA 查询均命中内核虚拟地址':
+   matched&&pending?matched.type+' 记录已匹配，'+pending.type+' 记录未能验证':
+   '未能完整验证系统 DNS 接管'
+  const info=checks.map(c=>{
+   const message={
+    match:'系统返回相同地址，内核已确认可还原域名',
+    mismatch:c.system==='missing'?'系统未找到域名，可能绕过内核':'系统返回不同地址，可能绕过内核',
+    'not-virtual':'未获得虚拟地址，已跳过系统对照',
+    'not-restored':'虚拟地址未确认还原，未发起系统查询',
+    blocked:'内核拒绝查询，已跳过系统查询',
+    inconclusive:c.system==='empty'?'系统未返回此类记录，请重试':'系统查询失败，请重试',
+    'core-error':'内核查询失败，请检查网络或规则'
+   }[c.state]||'无法判断'
+   return '<div class="w-split"><div class="w-grow"><b>'+esc(c.type)+' · '+esc(dnsResolverLabel(c.resolver))+'</b>'+
+    (c.lease?'<small>'+esc(c.lease)+'</small>':'')+'<small'+(c.state==='mismatch'?' class="w-bad"':'')+'>'+esc(message)+'</small></div></div>'
+  }).join('')
+  const hint=!answer.tun?'请开启 TUN 和智能 DNS 分流，应用更改后重测。':
+   mismatch?'请检查系统 DNS 接管及其他 VPN。':
+   checks.some(c=>c.state==='not-virtual'||c.state==='blocked')?'请确认智能 DNS 分流已应用，并选择走代理的测试后缀。':''
+  report.innerHTML='<div class="w-import-sub">'+esc(title)+'</div>'+info+note(answer.name+' · '+Number(answer.ms)+' ms')+(hint?note(hint):'')
+  if(button)button.textContent='重新检测'
+  dialogBottom(form)
+  return false
+ },'开始检测')
+ form.elements.suffix.onchange=()=>{form.querySelector('[data-report]').textContent=''}
+}
 function dnsCheckDialog(p=null){
  if(!token)issue('需要连接本机服务才能进行解析诊断。')
  const pinned=p?.url?new URL(p.url).hostname:''
@@ -20876,7 +21167,7 @@ function dnsCheckDialog(p=null){
   report.textContent=''
   if(!/^[a-zA-Z0-9.-]{1,253}$/.test(name))issue('只需输入域名，不要粘贴网址、路径或密钥。')
   const answer=await api('dns-check',{name,kind,...(kind==='business'?{type:data.get('rtype')}:{subscriptionDoH:data.has('doh')})})
-  const via=({system:'系统解析',internal:'当前内核',cloudflare:'Cloudflare 加密 DNS',custom:'自定义解析',static:'本机地址映射',virtual:'虚拟地址'}[answer.resolver]||String(answer.resolver||'未报告')).replace(/^scope-(\d+)$/,'解析规则 $1')
+  const via=dnsResolverLabel(answer.resolver)
   const status=answer.blocked?'已拒绝连接模拟地址，没有访问订阅。':answer.restored?'已核对虚拟地址，内核可还原到本次查询的域名。':answer.virtual?(kind==='subscription'?'系统返回模拟地址，本次已改用加密解析。':'收到虚拟地址，未确认还原。'):answer.status?'解析返回状态码 '+answer.status:answer.answers?.length?'取得地址。':'没有可用的地址记录。'
   report.innerHTML='<div class="w-import-sub">'+esc(via)+' · '+Number(answer.ms)+' ms</div><pre class="w-source">'+esc(answer.answers?.join('\n')||'无地址')+'</pre>'+note(status+(answer.network?' 网络 '+answer.network:''))
   return false
@@ -22092,7 +22383,8 @@ async function useStrategyChoice(index,name){
  switchingGroup=true
  try{
   if(live){
-   await api('select',{group:target,name},'PUT')
+   if(serverMode)await serverSelect(target,name,next)
+   else await api('select',{group:target,name},'PUT')
    if(model!==previous||stat.pid!==pid||!stat.running||dirty||(!root&&source!==model.groups[index])){
     dirty=true
     issue('运行状态已变化，请重新核对并应用策略。')
@@ -22263,7 +22555,7 @@ function importModel(batch,choice='',keep=false,localFirst=false,skipSchedule=fa
  const {added,merged,route}=batch
  if(choice&&!added.some(g=>g.tag===choice))issue('请选择有效的策略组。')
  const next={...base,groups:merged,...(batch.profiles?{profiles:batch.profiles}:{}),policy:{...base.policy,...(batch.sets?{ruleSets:batch.sets}:{})}}
- if(withDNS&&batch.dnsProfile?.text)next.policy.dnsProfile=batch.dnsProfile.text
+ if(withDNS&&batch.dnsProfile?.text){next.policy.smartDNS=false;next.policy.dnsProfile=batch.dnsProfile.text}
  if(withSmartProbe&&batch.smartProbe){
   next.smartProbe={...batch.smartProbe}
   if(batch.smartProbe.nodes)next.smartProbe.source=batch.updates.find(p=>p.proxyScope)?.proxyScope
@@ -22334,7 +22626,7 @@ async function applyPrepared(next,data,expectedPID,batch,description){
     if(!record.runtime)issue('无法生成运行方案，请检查配置。')
     await deskWriteTail
     result=await api('desktop/apply',{record,expectedPID,allowTun,allowSystemProxy})
-   }else result=await api('start',{...runtimePlan,expectedPID})
+   }else result=await api('start',{...runtimePlan,expectedPID,...(serverMode?{model:next}:{})})
    if(!result?.running||!result.pid)issue('没有收到新内核的运行确认，请刷新状态。')
   }else if(token&&status.available&&!allowTun&&!allowSystemProxy){
    // A stopped core stays stopped. Check without granting desktop permissions.
@@ -22381,7 +22673,7 @@ function importPreview(batch){
  if(batch.route?.rules?.some(r=>InfinPolicy.flatConditions(r).some(c=>c.extended)))lines.push(note('指定规则还会匹配 TLS SNI 或 HTTP Host。需要增强内核，仅识别首包里的可见信息。'))
  if(batch.dnsProfile?.text){
   lines.push('<div class="w-import-sub">业务 DNS · '+batch.dnsProfile.count+' 条域名映射与例外 · '+batch.dnsProfile.networks+' 个网络</div><pre class="w-source">'+esc(batch.dnsProfile.text)+'</pre>')
-  lines.push(note('选中后业务域名会交给这些解析器。[Host] 和 [SSID Setting] 也会影响代理服务器的地址。多服务器会并行查询。订阅下载的 DNS 设置不受影响。'+(batch.dnsProfile.extra?'此配置需要增强内核。':'')))
+  lines.push(note('选中后会关闭智能 DNS 分流，由这些解析器处理业务域名。[Host] 和 [SSID Setting] 也会影响代理服务器的地址。多服务器会并行查询。订阅下载的 DNS 设置不受影响。'+(batch.dnsProfile.extra?'此配置需要增强内核。':'')))
   lines.push(checked('withDNS','信任并使用上述 DNS 覆盖',false))
  }
  if(batch.newSets?.some(s=>s.url))lines.push(checked('liveSources','刷新后自动应用兼容的规则更新。不会启动或重启内核，不修改系统代理或 TUN。',true))
@@ -23001,6 +23293,56 @@ function verifiedExit(r){
  if(!d||d.multiple||!d.winner||!r.timeline||!r.chains?.includes(d.group))return ''
  return connectionLabel(d.winner)
 }
+// Only describe the saved observation. Re-resolving here would expose the
+// hostname and could replace a historical route with today's DNS settings.
+const flowResolvers=new Map([
+ ['smart-cn','阿里 DNS'],['smart-remote','Cloudflare DNS · 经代理'],
+ ['system','系统 DNS'],['static','DNS · 本地映射'],['custom','自定义 DNS']
+])
+function flowDNSAddress(provider){
+ return provider==='smart-cn'?'223.5.5.5 · DoH':provider==='smart-remote'?'1.1.1.1 · DoH':''
+}
+function flowDNS(row){
+ const path=row.timeline?.dnsPath||{},d=row.decision
+ let mode=path.mode,provider=path.resolver,resolver=flowResolvers.get(provider),exit=false
+ if((mode==='relay'||mode==='node')&&typeof d?.group==='string'&&d.group&&Array.isArray(row.chains)&&row.chains.includes(d.group)){
+  if(d.multiple)return {label:'DNS · 多目标',quiet:true,facts:[['目标 DNS','此会话包含多个目标，无法归入单一解析路径。']]}
+  if(['node','ip','exit'].includes(d.dnsMode)){
+   mode=d.dnsMode
+   exit=mode==='exit'
+   provider=d.dnsResolver
+   resolver=flowResolvers.get(provider)
+  }
+ }
+ const mapped=flowResolvers.get(path.mapped),rule=flowResolvers.get(path.ruleResolver)
+ let label='DNS · 未观测',detail='未观测到目标域名的解析路径。',quiet=false
+ if(mode==='node'&&row.timeline?.failed&&!d?.dnsMode){
+  label='DNS · 交接未确认'
+  detail='已选择向代理传递域名，连接建立失败，无法确认节点收到域名。'
+  quiet=true
+ }else if(mode==='node'){
+  label='DNS · 交给节点'
+  detail='域名交给节点解析，节点使用的 DNS 服务器不可见。'
+ }else if(exit){
+  label=resolver||'DNS · 出口校验'
+  detail=(resolver?resolver+'。':'')+'为校验出口解析域名，再将 IP 交给节点。'
+ }else if(mode==='lookup'){
+  label=resolver||'DNS · 内核解析'
+  detail=resolver||'内核解析了目标域名，未记录具体解析器。'
+ }else{
+  quiet=true
+  if(mode==='ip'){
+   label=mapped?mapped+' · 缓存关联':'DNS · 已有 IP'
+   detail='连接使用已有 IP，无法确定应用如何取得该地址。'
+  }else if(mode==='relay')detail='策略组尚未报告最终解析路径。'
+ }
+ const facts=[['目标 DNS',detail]]
+ if((mode==='lookup'||exit)&&flowDNSAddress(provider))facts.push(['解析服务',flowDNSAddress(provider)])
+ if(path.virtual===true)facts.push(['虚拟地址','内核已从虚拟地址还原目标域名。'])
+ if(rule)facts.push(['分流查询',[rule,flowDNSAddress(path.ruleResolver)].filter(Boolean).join(' · ')+'，用于匹配 IP 规则。'])
+ if(mapped)facts.push(['缓存关联','内核缓存中有来自'+[mapped,flowDNSAddress(path.mapped)].filter(Boolean).join(' · ')+' 的同域名、同 IP 记录，无法确认本次连接使用了这条记录。'])
+ return {label,quiet,facts}
+}
 function routeCompare(result,row){
  const chain=flowChain(row),winner=verifiedExit(row),t=row.timeline
  const actual=chain.concat(winner?[winner]:[]).join(' → ')||'未报告'
@@ -23049,6 +23391,7 @@ function flowFacts(row){
   ['协议 / 进程',[connectionLabel(md.network)?.toUpperCase(),flowProcess(row)].filter(Boolean).join(' · ')],
   ['开始时间',when(row.start)],['结束时间',row.closedAt?when(row.closedAt):'连接中'],
   ['内核规则',connectionLabel(row.rule)],['实际路径',compare.actual],
+  ...flowDNS(row).facts,
   ['当前配置推演',predicted?[predicted.why,predicted.path.map(connectionLabel).join(' → ')].filter(Boolean).join(' · '):'无法推演']]
  const block=(title,pairs)=>'<h3>'+esc(title)+'</h3><dl class="w-facts">'+pairs.map(([key,v])=>'<dt>'+esc(key)+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl>'
  let html=block('本次连接',fields)+note(compare.hint)
@@ -23073,7 +23416,7 @@ function inspectConnection(id){
 function resetFlows(){endedRows=null;flowRequest++}
 function connectionToolbar(){
  const past=endedRows!==null
- return '<div class="w-tools"><input id="conn-filter" aria-label="筛选连接" placeholder="域名、进程、节点或规则" value="'+esc(connectionFilter)+'">'+
+ return '<div class="w-tools"><input id="conn-filter" aria-label="筛选连接" placeholder="域名、DNS、进程、节点或规则" value="'+esc(connectionFilter)+'">'+
  (stat.enhanced&&stat.running?(past?mini('flow-live','返回实时')+mini('flow-history','刷新记录')+mini('flow-clear','清除记录','','danger'):mini('flow-history','最近结束')):'')+
  mini('flow-stats','流量统计')+mini('playback','视频诊断')+'</div>'+
  (past?note('本次运行最近结束的 1000 条连接，结束进程即清空。列表是打开或刷新时的快照。'):'')+
@@ -23344,7 +23687,7 @@ function studioShareButton(quick=false){
  return quick?mini('st-share',text,'radio-tower'):'<button data-act="st-share">'+i('radio-tower',15)+text+'</button>'
 }
 function studioOverview(){
- return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button>'+studioShareButton()+'<button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
+ return '<div class="st-traffic">'+studioTraffic()+'</div><div class="st-controls">'+studioModes()+'<div class="st-bottom"><button data-act="goto:7">'+i('ethernet-port',15)+'混合端口　'+esc(model.policy.port)+'</button>'+studioShareButton()+'<button data-act="goto:6">'+i('server',15)+'DNS　'+(model.policy.smartDNS?'智能分流':model.policy.dnsProfile?'配置覆盖':model.policy.dnsType==='local'?'系统解析':esc(model.policy.dnsType.toUpperCase()))+'</button></div></div>'
 }
 function studioSettings(){
  return '<div class="st-settings" aria-label="设置分类">'+studioSections.map(n=>'<button data-act="goto:'+n+'" aria-pressed="'+(n===tab)+'">'+i(symbols[n],16)+studioLabel(n)+'</button>').join('')+'</div>'
@@ -23509,7 +23852,7 @@ function studioAction(action){
  if(action==='st-share'&&inlineWindows)return studioShareDialog()
  if(action!=='st-dns'||tab!==6)return
  if(deskDraft())return say('请先保存当前 DNS 设置。')
- const template={dnsType:'local',dnsAddress:'',dnsSystemSuffixes:'',strategy:'',cache:true,lookupByRule:false,resolveIPs:false,fakeIP:false,dnsProfile:'',dnsHosts:'',dnsPolicies:[]}
+ const template={smartDNS:false,dnsType:'local',dnsAddress:'',dnsSystemSuffixes:'',strategy:'',cache:true,lookupByRule:false,resolveIPs:false,fakeIP:false,dnsProfile:'',dnsHosts:'',dnsPolicies:[]}
  const data=Object.fromEntries(Object.entries(template).map(([key,fallback])=>[key,model.policy[key]??fallback]))
  const form=openDialog('DNS 高级设置',note('编辑 infin 的 DNS 设置。保存前会校验服务器、解析规则和域名映射。')+
   '<textarea name="json" aria-label="DNS JSON" class="st-json" rows="16" spellcheck="false">'+esc(JSON.stringify(data,null,2))+'</textarea><button class="work-btn" type="button" data-pretty>格式化</button>',input=>{
@@ -24862,7 +25205,7 @@ function webImportEntry(source,raw){
 }
 function webImportOptions(next,batch,withDNS){
  if(!withDNS||!batch.dnsProfile?.text)return next
- const candidate={...next,policy:{...next.policy,dnsProfile:batch.dnsProfile.text}}
+ const candidate={...next,policy:{...next.policy,smartDNS:false,dnsProfile:batch.dnsProfile.text}}
  currentModel(candidate);spSize(candidate)
  return candidate
 }
@@ -24903,8 +25246,8 @@ function webPreviewInfo(source,next,batch,file,label){
   note('另存为新策略并启用。原策略文件及独立订阅会保留。'+(model.mode===0?'':'当前模式不变，切回规则模式后使用分流规则。'))+
   (batch.ignored?.length?note('未支持的配置段仅保留原文。'):'')+
   (batch.smartProbe?note('保留当前测速设置。'):'')+
-  (dns?'<div><pre class="w-source">'+esc(dns)+'</pre>'+checked('dns','同时使用上面的 DNS 和域名映射',true)+
-    note('此设置会影响整个工作区，切换策略后仍然生效。取消勾选可保留当前 DNS。')+'</div>':note('未指定 DNS，保留当前解析设置。'))+
+  (dns?'<div><pre class="w-source">'+esc(dns)+'</pre>'+checked('dns','同时使用上面的 DNS 和域名映射',!model.policy.smartDNS)+
+    note('选中会关闭智能 DNS 分流并影响整个工作区，切换策略后仍然生效。不勾选可保留当前 DNS。')+'</div>':note('未指定 DNS，保留当前解析设置。'))+
   (stat.running?note('应用会重启内核并中断现有连接。')+(allowTun?checked('tun','确认继续使用 TUN'):'')+
    (allowSystemProxy?checked('sys','确认继续使用系统代理'):''):'')+'</div>'
  return {next,batch,info,file}
@@ -25871,9 +26214,272 @@ async function studioAppUpdateAction(action){
 }
 
 ;
+// Both the sign-in page and the overview use this self-contained illustration.
+function serverDiagram(){
+ const unit=y=>`<g transform="translate(0 ${y})" stroke-linejoin="round">
+  <path d="M119 81 215 35 311 81 215 127Z" fill="url(#sv-lid)" stroke="#7c9bff"/>
+  <path d="M119 81 215 127V157L119 111Z" fill="url(#sv-front)" stroke="#889bff"/>
+  <path d="M215 127 311 81V111L215 157Z" fill="url(#sv-side)" stroke="#8399fa"/>
+  <g transform="matrix(1 .48 0 1 131 102)">
+   <rect y="-6" width="44" height="11" rx="3" fill="#0c1d5b"/>
+   <path d="M5 0h20" stroke="#8bafff" stroke-width="2"/>
+   <circle cx="60" r="2.6" fill="#92edff"/><circle cx="69" r="2.6" fill="#bcacff"/>
+  </g>
+  <path transform="matrix(1 -.48 0 1 229 130)" d="M0 0v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12m5-12v12" stroke="#0a195a" stroke-width="2"/>
+ </g>`
+ return `<svg class="sv-diagram" aria-hidden="true" viewBox="0 0 430 290" fill="none">
+  <defs>
+   <linearGradient id="sv-lid" x2="1" y2=".45"><stop stop-color="#3ad1fb"/><stop offset="1" stop-color="#7164ff"/></linearGradient>
+   <linearGradient id="sv-front"><stop stop-color="#315cbf"/><stop offset="1" stop-color="#29398a"/></linearGradient>
+   <linearGradient id="sv-side"><stop stop-color="#192e73"/><stop offset="1" stop-color="#453ea9"/></linearGradient>
+   <linearGradient id="sv-link"><stop stop-color="#42cafc"/><stop offset="1" stop-color="#aa95ff"/></linearGradient>
+  </defs>
+  <g stroke="url(#sv-link)" stroke-width="1.4">
+   <path opacity=".5" d="m98 189 117-56 117 56-117 56zM61 189l154-74 154 74-154 74Z"/>
+   <path d="m15 106 69 33v25l76 37m128-25 77-37v-26l49-24M338 204l43 21h34M92 204l-53 26M147 78l-51-25H57m229 19 42-20h38" stroke-dasharray="4 5"/>
+  </g>
+  <g fill="#91e7ff"><circle cx="39" cy="230" r="3"/><circle cx="84" cy="139" r="4"/><circle cx="57" cy="53" r="3"/></g>
+  <g fill="#beafff"><circle cx="365" cy="113" r="3"/><circle cx="381" cy="225" r="4"/><circle cx="366" cy="52" r="3"/></g>
+  ${unit(72)}${unit(36)}${unit(0)}
+  <path d="M215 81c-23-28-56-8-36 4 19 11 38-6 48-11 14-7 37-2 32 9-5 11-29 13-44-2Z" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+ </svg>`
+}
+
+function serverLogin(submit,message=''){
+ document.title='登录服务器 · infin'
+ const app=$('#app')
+ app.className=''
+ app.innerHTML=`<main class="sv-login">
+  <div class="sv-panel">
+   <div class="sv-cover">
+    <div class="brand">${brandMark('svLogin')}infin</div>
+    ${serverDiagram()}
+    <div class="sv-host">${i('server',16)}Linux 服务器<span>${esc(location.host)}</span></div>
+   </div>
+   <form class="sv-auth" autocomplete="off" method="post">
+    <h1>登录控制台</h1>
+    <p>在服务器的安装目录运行以下命令，复制输出的管理令牌。</p>
+    <code>${i('terminal',16)}./infin-server token</code>
+    <label for="sv-token">管理令牌</label>
+    <input id="sv-token" name="token" type="password" required placeholder="粘贴 64 位令牌" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="sv-error">
+    <div id="sv-error" role="alert">${esc(message)}</div>
+    <button type="submit">登录${i('arrow-right',17)}</button>
+    <details><summary>如何通过 SSH 隧道连接</summary>
+     <p>在这台电脑上运行下面的命令，将 user@host 换成服务器账号和地址。访问期间保持 SSH 窗口打开。</p>
+     <code>ssh -N -L 127.0.0.1:${esc(location.port||'18652')}:127.0.0.1:${esc(location.port||'18652')} user@host</code>
+    </details>
+   </form>
+  </div>
+ </main>`
+ const form=app.querySelector('form'),field=form.elements.token,button=form.querySelector('button'),error=form.querySelector('[role=alert]')
+ const reject=msg=>{
+  error.textContent=msg
+  field.setAttribute('aria-invalid','true')
+  field.focus()
+  field.select()
+ }
+ field.oninput=()=>{error.textContent='';field.removeAttribute('aria-invalid')}
+ form.onsubmit=async event=>{
+  event.preventDefault()
+  if(button.disabled)return
+  const value=field.value.trim()
+  if(!/^[0-9a-f]{64}$/i.test(value))return reject('请粘贴完整的 64 位十六进制令牌。')
+  button.disabled=field.readOnly=true
+  error.textContent=''
+  try{
+   if(await submit(value.toLowerCase())===false)reject('令牌不正确，请重新复制。')
+  }catch(e){
+   reject(e?.safe?e.message:'无法登录，请检查管理令牌和 SSH 连接。')
+  }finally{
+   button.disabled=field.readOnly=false
+  }
+ }
+}
+
+function serverSession(){
+ const online=connected&&!readIssues.status
+ const running=online&&stat.running
+ const missing=model.mode!==2&&!model.profiles.some(p=>p.enabled&&p.nodes.length)
+ const failed=online&&!running&&stat.serverRestoreFailed
+ const title=!online?'控制台连接中断':running?'代理运行中':failed?'代理恢复失败':!stat.available?'未找到内核':'代理已停止'
+ const meta=['Linux 服务器']
+ if(online&&stat.version)meta.push('sing-box '+stat.version)
+ if(running)meta.push('PID '+stat.pid)
+ let hint,actions=''
+ if(!online){
+  hint='暂时无法确认代理状态。请检查 SSH 隧道，页面会自动重试。'
+  actions=mini('help','连接说明','circle-help')
+ }else{
+  if(!stat.available)actions=mini('goto:11','检查内核','cpu','primary')
+  else if(missing)actions=model.profiles.length?mini('goto:2','管理订阅','layers','primary'):mini('import','导入订阅','plus','primary')
+  else actions=mini('start',running?(dirty?'应用更改':'重新启动'):failed?'重新应用':'启动代理',running?'refresh-cw':'play','primary')
+  if(running||stat.serverResume)actions+=mini('stop',running?'停止代理':'取消自动恢复','power')
+  else if(missing&&stat.available)actions+=mini('mode:2','切到直连')
+  if(running){
+   const endpoint=stat.port?'127.0.0.1:'+stat.port:'服务器本机'
+   hint=endpoint+' · 已运行 '+studioClock()+(dirty?' · 有配置尚未应用':'')
+  }else if(failed)hint='上次的运行方案未能启动。请检查运行日志，调整配置后重新应用。'
+  else if(!stat.available)hint='请在服务器上检查 sing-box 文件及执行权限。'
+  else if(stat.serverResume)hint='代理已退出。服务重启时仍会尝试恢复上次运行方案。'
+  else if(missing)hint='先添加或启用节点。也可以切到直连模式测试端口。'
+  else hint='启动后，服务器上的应用可通过 127.0.0.1:'+model.policy.port+' 使用代理。'
+ }
+ return `<div class="sv-status">
+  <p>${i('server',16)}${esc(meta.join('　·　'))}</p>
+  <h2><span class="${running?'live':!online||failed?'warning':''}"></span>${title}</h2>
+  <div>${esc(hint)}</div>
+  <div class="w-actions">${actions}</div>
+ </div>`
+}
+
+function serverOverview(){
+ const all=list(),count=model.profiles.length
+ const metrics=[[2,'订阅与分组',count],[1,'启用节点',all.length],[3,'策略组',model.groups.length]]
+ const inventory=`<div class="w-counters">${metrics.map(([n,label,value])=>`<button data-act="goto:${n}"><small>${label}${i('chevron-right',13)}</small><b>${value}</b></button>`).join('')}</div>`
+ const dns=model.policy.smartDNS?'智能分流':model.policy.dnsProfile?'已导入覆盖':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase()
+ const routing=`<div class="w-pref"><span>出站模式</span><div class="w-modes">${['规则','全局','直连'].map((v,k)=>mini('mode:'+k,v,'',model.mode===k?'selected':'')).join('')}</div></div>
+  ${policyRows()}
+  <div class="w-pref"><span>混合端口</span>${mini('goto:7','127.0.0.1:'+Number(model.policy.port),'ethernet-port')}</div>
+  <div class="w-pref"><span>DNS</span>${mini('goto:6',dns,'server')}</div>
+  <div class="w-pref"><span>分流规则</span>${mini('goto:5',model.policy.rules.filter(x=>x.enabled).length+' 条','route')}</div>`
+ return `<div class="w-stack sv-overview">
+  <section class="sv-banner">${serverDiagram()}<div id="w-session">${serverSession()}</div></section>
+  <div class="w-dashboard">
+   <div class="w-stack">
+    ${snippet('订阅与节点',inventory,mini('add','手动添加')+mini('import','导入订阅','plus'))}
+    ${snippet('实时流量','<div id="w-live">'+runtimeBody()+'</div>',mini('goto:4','查看连接','activity'))}
+   </div>
+   <div class="w-stack">
+    ${snippet('代理配置',routing,mini('check','校验配置','check'))}
+    <div class="sv-tip">${i('info',16)}<p>关闭网页不影响代理运行。服务重启时会恢复上次成功应用的方案，手动停止代理可取消恢复。</p></div>
+   </div>
+  </div>
+ </div>`
+}
+
+;
+// Server credentials live only in this tab's JS context. A new connection
+// through the same local SSH port may lead to a different machine.
+let serverRevision=0,serverStored='',serverTail=Promise.resolve(),serverWriting=0
+let serverError='',serverConflict=false,serverDiscard=false
+const serverBlocked=()=>!!(serverWriting||serverError||serverConflict)
+const serverUnsaved=()=>!serverDiscard&&(serverWriting>0||!!serverError||busy)
+function serverAuthenticate(){
+ history.replaceState(null,'',location.pathname)
+ return new Promise(resolve=>serverLogin(async value=>{
+  token=value
+  try{
+   const {model:record,...state}=await api('server/state')
+   if(!Number.isSafeInteger(state.revision)||typeof state.running!=='boolean')issue('服务器版本不匹配，请重新连接。')
+   try{model=record===null?blank():validateProfile(record)}
+   catch{issue('服务器上的配置无法读取。已停止登录以保护原存档，请检查 workspace.json 或从备份恢复。')}
+   serverRevision=state.revision
+   serverStored=JSON.stringify(model)
+   connected=true;stat=state
+   dirty=state.running&&state.serverPending
+   if(state.running)runKey=String(state.pid)
+   resolve()
+  }catch(e){token='';throw e}
+ }))
+}
+function serverIndicator(){
+ const el=$('#server-save')
+ if(!el)return
+ el.textContent=serverConflict?'配置已变更':serverWriting?'正在保存…':serverError?'保存失败':'已保存到服务器'
+ const warn=$('#server-warning')
+ if(!warn)return
+ warn.hidden=!serverConflict&&!serverError
+ warn.innerHTML=warn.hidden?'':'<span role="alert">'+esc(serverConflict?'另一页面已更新配置。请先导出需要保留的编辑内容，再重新登录。':serverError)+'</span>'+
+   '<div class="w-actions">'+mini('backup','导出备份')+(serverConflict?mini('server-logout','重新登录'):mini('server-retry','重试保存'))+'</div>'
+}
+function serverHeader(){
+ document.title=names[tab]+' · infin Server'
+ $('.w-head .w-label').outerHTML='<span class="w-label" id="server-save" role="status"></span>'+mini('server-logout','退出')
+ $('.w-main article').insertAdjacentHTML('afterbegin','<div id="server-warning" class="w-dirty" hidden></div>')
+ serverIndicator()
+}
+function serverObserve(next){
+ if(!serverWriting&&next.revision>serverRevision){
+  serverConflict=true
+  if(next.running)dirty=true
+  serverIndicator()
+ }
+}
+function serverChange(endpoint,data){
+ const payload=JSON.stringify(data.model||model)
+ const isSave=endpoint==='server/state'
+ const fields={...data}
+ delete fields.model
+ serverWriting++
+ serverIndicator()
+ const task=serverTail.then(async()=>{
+  if(serverConflict)issue('其他页面已保存更改，请重新登录后再操作。','server_conflict')
+  if(isSave&&payload===serverStored&&!serverError)return true
+  if(endpoint!=='stop')fields.model=JSON.parse(payload)
+  fields.revision=serverRevision
+  const result=await requestAPI(endpoint,fields,'POST',endpoint==='start'?100000:35000)
+  if(!Number.isSafeInteger(result.revision)||result.revision!==serverRevision+1)issue('配置版本无法确认，请重新登录。','server_conflict')
+  serverRevision=result.revision
+  if(endpoint!=='stop'){serverStored=payload;serverError=''}
+  return result
+ }).catch(e=>{
+  if(e.code==='server_conflict')serverConflict=true
+  if(isSave){
+   serverError=problem(e)
+   return false
+  }
+  throw e
+ }).finally(()=>{serverWriting--;serverIndicator()})
+ serverTail=task.catch(()=>{})
+ return task
+}
+function serverSave(){
+ rev++
+ return serverChange('server/state',stat.running&&!dirty&&stat.pid===Number(runKey)?{unchangedPID:stat.pid}:{})
+}
+async function serverRetry(){
+ if(await save())say('已保存到服务器')
+}
+function serverSelect(group,name,next){
+ studioProfilesSync(next)
+ return serverChange('server/selection',{group,name,model:next,expectedPID:stat.pid})
+}
+function serverLogout(){
+ if(serverWriting||busy)issue('操作尚未完成，请稍后退出。')
+ const exit=()=>{serverDiscard=true;token='';location.reload()}
+ if(serverError)return confirmAction('退出服务器','未保存的编辑内容会丢失，服务器仍会继续运行。',exit,'放弃编辑并退出')
+ exit()
+}
+function serverBackup(){
+ return '<div class="w-stack">'+snippet('服务器存档',note('订阅地址、节点凭据和策略保存在服务器的私有目录，文件为明文，仅限服务账号读取。管理令牌只在当前页面使用，退出或刷新后需重新登录。')+
+  note('关闭网页后代理继续运行。订阅和远程配置的定时刷新需要保持管理页打开。'))+
+  snippet('加密备份',note('下载到当前浏览器，用密码加密。恢复备份会覆盖服务器上的编辑内容，请在应用前检查端口和策略。')+
+  '<div class="w-actions">'+mini('backup','导出备份','download')+mini('restore','恢复备份','upload')+'</div>')+'</div>'
+}
+function serverKernel(){
+ const version=stat.versions?.app||'—'
+ return '<div class="w-stack">'+snippet('infin Server '+version,
+  '<p>'+esc(connected?(stat.available?'sing-box '+stat.version+(stat.enhanced?' · 增强内核':''):'未检测到内核'):'服务器未连接')+'</p>'+
+  note('使用安装目录内的 sing-box。升级前请导出备份，停止服务后再替换同架构的程序和内核。'),
+  mini('goto:10','备份管理','lock-keyhole'))+
+  snippet('管理连接',note('管理页和代理端口只监听服务器的回环地址。浏览器通过 SSH 隧道连接。'),mini('help','连接说明','circle-help'))+'</div>'
+}
+function serverHelp(){
+ const port=Number(stat.running?stat.port:model.policy.port)
+ const addr=esc(location.port)
+ openDialog('连接 Linux 服务器',note('在电脑终端建立 SSH 隧道。将 user@host 换成服务器账户和地址，保持窗口打开。')+
+  '<pre class="w-source">ssh -N -L 127.0.0.1:'+addr+':127.0.0.1:'+addr+' user@host</pre>'+
+  note('浏览器打开 '+location.origin+'。登录令牌可在服务器安装目录运行 ./infin-server token 查看。')+
+  note('启动代理后，在服务器上为需要代理的应用指定 HTTP 或 SOCKS5 代理。以下命令仅影响当前终端及它启动的程序。')+
+  '<pre class="w-source">export http_proxy=http://127.0.0.1:'+port+'\nexport https_proxy=$http_proxy\nexport no_proxy=localhost,127.0.0.1</pre>'+
+  note('退出网页和关闭 SSH 隧道不会停止后台服务。手工前台运行时，请保持运行服务的终端打开。'))
+}
+
+;
 // Enclosed in InfinConsole at build time. The preview has a separate data model.
 const query=new URLSearchParams(location.search)
-const hosted=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&(
+const serverMode=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&globalThis.document?.body?.dataset?.server!==undefined
+const hosted=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&(serverMode||
  /^#token=[\da-f]{64}$/i.test(location.hash)||(()=>{try{return !!sessionStorage.getItem('infin-session')}catch{return false}})())
 const active=hosted||query.has('console')||(document.body.dataset.start==='auto'&&!query.has('demo')&&!query.has('logo')&&!family(location.hash.slice(1)))
 const desktop=hosted&&query.get('desktop')==='1'
@@ -25895,7 +26501,7 @@ const snippet=(label,body,tools='')=>`<section class="w-block"><div class="w-tit
 const note=text=>`<p class="w-note">${esc(text)}</p>`
 const when=v=>v?new Date(v).toLocaleString('zh-CN',{hour12:false}):'从未更新'
 const parse=txt=>InfinCodec.parse(txt)
-const blank=()=>({schema:1,profiles:[],groups:[],policy:InfinPolicy.defaults(),picked:'',auto:false,dynamic:'',priority:'',evaluateBeforeUse:false,probe:false,interval:180,tolerance:50,mode:0,system:false})
+const blank=()=>({schema:1,profiles:[],groups:[],policy:{...InfinPolicy.defaults(),smartDNS:inlineWindows},picked:'',auto:false,dynamic:'',priority:'',evaluateBeforeUse:false,probe:false,interval:180,tolerance:50,mode:0,system:false})
 const dynamicLabels={smart:'Smart 智能选路',fallback:'按序故障转移','load-balance':'轮询负载均衡'}
 const rates=new Map(),warmDelays=new Map()
 const probeTimingHelp='首响包含建连、TLS 握手和首次响应。复用是沿用同一 TLS 连接再发一次 HEAD 请求的耗时。'
@@ -26557,6 +27163,10 @@ function say(msg){log(msg);notifyUI(msg)}
 function issue(message,code){throw Object.assign(new Error(message),{safe:true,code})}
 const problem=e=>e?.safe?e.message:'操作未完成，请核对输入和运行状态。'
 async function api(endpoint,data,method=data?'POST':'GET',timeout=['start','desktop/apply'].includes(endpoint)?100000:35000){
+ if(serverMode&&['start','stop'].includes(endpoint))return serverChange(endpoint,data)
+ return requestAPI(endpoint,data,method,timeout)
+}
+async function requestAPI(endpoint,data,method,timeout){
  if(!token)issue('请使用 infin-console 输出的本机地址。')
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeout)
  try{
@@ -26664,6 +27274,7 @@ async function protect(key,s,state){
 }
 function save(){
  if(typeof studioProfilesSync==='function')studioProfilesSync(model)
+ if(serverMode)return serverSave()
  if(desktop)return deskSave()
  if(!lockKey)return
  const generation=++rev
@@ -26731,6 +27342,10 @@ function validateProfile(next){
  const policy=next.policy
  // Older workspaces predate the TUN domain-routing preference.
  if(policy.tunDomains===undefined)policy.tunDomains=InfinPolicy.defaults().tunDomains
+ // Upgrade only uncustomized Windows system DNS. An explicit off stays off.
+ if(policy.smartDNS===undefined)policy.smartDNS=inlineWindows&&policy.dnsType==='local'&&
+  !policy.fakeIP&&!policy.dnsProfile&&!policy.dnsPolicies?.length&&!policy.lookupByRule&&
+  !policy.dnsHosts&&!policy.dnsSystemSuffixes&&!next.modules?.some(x=>x.enabled&&/^\s*\[(?:general|host|ssid setting)\]/im.test(x.text))
  ensure(Array.isArray(policy.ruleSets))
  for(const s of policy.ruleSets)if(['surge','domains'].includes(s.format)){
   ensure(s.seconds===0||range(s.seconds,60,2592000))
@@ -26771,7 +27386,7 @@ function protectDialog(action){
   })
  }else{
   const restore=action==='restore'
-  openDialog(restore?'恢复加密备份':'打开本机工作区',(restore?input('file','备份文件','','required type="file"'):'')+field+note(desktop&&restore?'确认恢复后，备份将替换当前配置。'+(deskReady()?'本机自动保存将同步更新。':'本次仅在内存中使用。')+'不会自动启动或重启内核。':'验证成功后替换当前编辑内容，不会自动启动或重启内核。'),async (data,form)=>{
+  openDialog(restore?'恢复加密备份':'打开本机工作区',(restore?input('file','备份文件','','required type="file"'):'')+field+note(desktop&&restore?'确认恢复后，备份将替换当前配置。'+(deskReady()?'本机自动保存将同步更新。':'本次仅在内存中使用。')+'不会自动启动或重启内核。':serverMode?'恢复会替换服务器上的编辑内容，自动关闭备份中的系统代理和 TUN。正在运行的方案不变。':'验证成功后替换当前编辑内容，不会自动启动或重启内核。'),async (data,form)=>{
    let blob=vaultBlob
    if(restore){
     const f=data.get('file')
@@ -26793,13 +27408,14 @@ function protectDialog(action){
      await deskWriteWindows(null)
     }
    }
+   if(serverMode){next.system=false;next.policy.tun=false}
    model=next;rev++
    if(!restore){lockKey=key;salt=s}
    else if(!desktop)lockKey=salt=null
    lastFetch.clear();groupFilter=-1;filter=''
    if(studioDesktop)deskResetPages()
    tab=desktop&&!restore?(studioDesktop?tab:deskInitialTab()):0
-   markChanged(restore?desktop?'已恢复备份':vaultBlob?'已恢复到临时会话，原加密存档仍保留。':'已恢复到当前会话，可开启加密保存。':'已解锁',true)
+   markChanged(restore?desktop||serverMode?'已恢复备份':vaultBlob?'已恢复到临时会话，原加密存档仍保留。':'已恢复到当前会话，可开启加密保存。':'已解锁',true)
   },restore?'恢复':'解锁')
  }
 }
@@ -27161,7 +27777,10 @@ async function pickNode(n){
 async function selectManual(r){
  if(!list().some(n=>n.tag===r.tag))issue('节点已更新，请重新选择。')
  if(stat.running&&(model.dynamic||model.auto))dirty=true
- if(stat.running&&!dirty)await api('select',{group:'PROXY',name:r.tag},'PUT')
+ if(stat.running&&!dirty){
+  if(serverMode)await serverSelect('PROXY',r.tag,{...model,picked:r.tag,auto:false,dynamic:''})
+  else await api('select',{group:'PROXY',name:r.tag},'PUT')
+ }
  model.picked=r.tag;model.auto=false;model.dynamic=''
  save();say(stat.running?(dirty?'已设为默认节点，请应用更改':'运行节点已切换'):'已设为默认节点');render()
 }
@@ -27194,6 +27813,7 @@ function fmt(bytes){
 const liveTag=()=>readIssues.proxies?'暂不可用':model.dynamic&&!dirty?dynamicLabels[model.dynamic]:runtime.PROXY?.now==='AUTO'?runtime.AUTO?.now||'自动优选':runtime.PROXY?.now||''
 const liveRows=()=>Array.isArray(traffic.connections)?traffic.connections:[]
 function session(){
+ if(serverMode)return serverSession()
  const title=hosted?(connected?(stat.running?'运行中':stat.available?'已停止':'未找到 sing-box'):'本机服务未连接'):'离线配置'
  const detail=stat.running?`PID ${stat.pid} · 127.0.0.1:${stat.port||'—'}`:connected?(stat.version?'sing-box '+stat.version:'查看内核管理或使用 --core 指定路径'):'可导入、编辑和导出，不会接管网络'
  const state=`<div class="w-runtime"><div class="w-grow"><b><span class="w-led ${stat.running?'running':''}"></span>${esc(title)}</b><small>${esc(detail)}</small></div>`
@@ -27201,12 +27821,13 @@ function session(){
  return state+`<div class="w-actions">${action}</div></div>`+(stat.running&&dirty?note('当前编辑内容与运行配置可能不同，点击「应用更改」后生效。'):'')
 }
 function overview(){
+ if(serverMode)return serverOverview()
  if(desktop)return deskOverview()
  const all=list(),count=model.profiles.length
  const group=`<div class="w-pref"><span>出站模式</span><div class="w-modes">${['规则','全局','直连'].map((v,k)=>mini('mode:'+k,v,'',model.mode===k?'selected':'')).join('')}</div></div>
  ${policyRows()}
  <div class="w-pref"><span>本地监听</span>${mini('goto:7','127.0.0.1:'+Number(model.policy.port),'network')}</div>
- <div class="w-pref"><span>DNS</span>${mini('goto:6',model.policy.dnsProfile?'已导入覆盖':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase(),'server')}</div>
+ <div class="w-pref"><span>DNS</span>${mini('goto:6',model.policy.smartDNS?'智能分流':model.policy.dnsProfile?'已导入覆盖':model.policy.dnsType==='local'?'系统解析':model.policy.dnsType.toUpperCase(),'server')}</div>
  <div class="w-pref"><span>分流规则</span>${mini('goto:5',model.policy.rules.filter(x=>x.enabled).length+' 条','route')}</div>`
  const explainer=hosted?'只有当前服务启动的内核会显示在这里。':'启动本机控制台后，可在这里查看真实连接。'
  return `<div class="w-stack"><section class="w-block" id="w-session">${session()}</section>
@@ -27252,14 +27873,16 @@ function connectionRows(){
   const ip=connectionLabel(m.destinationIP),name=connectionLabel(m.host)||ip||'—'
   const port=/^\d{1,5}$/.test(m.destinationPort)?':'+m.destinationPort:''
   const host=port&&name.includes(':')&&!name.startsWith('[')?'['+name+']':name
-  if(term&&![host+port,ip,detail].join(' ').toLowerCase().includes(term))continue
-  all.push({r,host,port,detail})
+  const dns=typeof flowDNS==='function'?flowDNS(r):null
+  if(term&&![host+port,ip,detail,dns?.label,dns?.facts.flat().join(' ')].join(' ').toLowerCase().includes(term))continue
+  all.push({r,host,port,detail,dns})
   if(all.length>400)break
  }
  const hint=!past&&traffic.tunIssue?note('近期 TUN 错误 · '+connectionLabel(traffic.tunIssue)):''
- return hint+(all.slice(0,400).map(({r,host,port,detail})=>{
+ return hint+(all.slice(0,400).map(({r,host,port,detail,dns})=>{
   const close=typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(r.id)?mini('flow-detail:'+r.id,'详情')+(past?'':mini('close:'+r.id,'断开','','danger')):''
-  return `<div class="w-split"><div class="w-grow"><b>${esc(host+port)}</b><small>${esc(detail)}</small></div><span>↓ ${fmt(r.download)}　↑ ${fmt(r.upload)}</span>${close}</div>`
+  const badge=dns?'<span class="w-flow-dns'+(dns.quiet?' quiet':'')+'">'+esc(dns.label)+'</span>':''
+  return `<div class="w-split"><div class="w-grow"><div class="w-flow-target"><b>${esc(host+port)}</b>${badge}</div><small>${esc(detail)}</small></div><span>↓ ${fmt(r.download)}　↑ ${fmt(r.upload)}</span>${close}</div>`
  }).join('')+(all.length>400?note('显示前 400 条，请缩小筛选范围。'):'')||note(stat.running?'暂无匹配的连接。':'尚未启动本机内核。'))
 }
 function configPage(){
@@ -27269,9 +27892,10 @@ function configPage(){
   const masked=JSON.stringify(config,(k,v)=>/(password|uuid|key|token|secret|authorization|client_id|short_id|headers|username|auth_str|private|path|certificate|session|psk|plugin_opts|url|service_name|early_data|auth|ticket)/i.test(k)?'••••••':v,2)
   body=note('当前模式为'+labels[model.mode]+'，预览隐藏常见凭据。导出配置给独立 sing-box，导出运行方案给 infin（保留 Smart、故障转移和轮询）。两者都含明文凭据。')+`<pre class="w-source">${esc(masked)}</pre>`
  }catch(e){body=note(problem(e))}
- return strategyConfigPanel()+modulePanel()+snippet('HTTP 调试与脚本',note('HTTP 可测试脚本和改写。HTTPS 仅处理你授权的域名，支持有限的调试头规则。'),mini('lab',stat.lab?'调试运行中':'HTTP 调试')+mini('https-debug',stat.httpsDebug?'查看 HTTPS 调试':'HTTPS 调试'))+snippet('sing-box JSON',body,mini('check','内核校验','check')+mini('runtime-export','导出运行方案','download')+mini('export','导出配置','download','primary'))
+ return strategyConfigPanel()+modulePanel()+(serverMode?'':snippet('HTTP 调试与脚本',note('HTTP 可测试脚本和改写。HTTPS 仅处理你授权的域名，支持有限的调试头规则。'),mini('lab',stat.lab?'调试运行中':'HTTP 调试')+mini('https-debug',stat.httpsDebug?'查看 HTTPS 调试':'HTTPS 调试')))+snippet('sing-box JSON',body,mini('check','内核校验','check')+mini('runtime-export','导出运行方案','download')+mini('export','导出配置','download','primary'))
 }
 function backupPage(){
+ if(serverMode)return serverBackup()
  if(desktop)return deskBackup()
  return `<div class="w-stack">${snippet('本机加密保存',note('默认只在内存中编辑。开启后，当前浏览器在相同地址和端口下可解锁本地配置。命令行请固定 --port。清除站点数据或更换浏览器会失去本地副本。')+
  `<div class="w-actions">${vaultBlob?(lockKey?mini('lock','锁定配置','lock-keyhole'):mini('unlock','解锁','lock-keyhole','primary')):''}${!vaultBlob||lockKey?mini('enable',lockKey?'更换密码':'启用加密保存'):''}${vaultBlob?mini('forget','清除本地保存','','danger'):''}</div>`)}
@@ -27291,6 +27915,7 @@ async function checkVersion(){
  finally{queryingRelease=false;if(tab===11)render()}
 }
 function kernelPage(){
+ if(serverMode)return serverKernel()
  if(desktop)return deskKernel()
  const source=stat.managed?(stat.autoUpdate?'受管 · 启动时检查更新':'受管 · 使用本地版本'):'外部程序'
  const windows=/Win/i.test(navigator.platform)
@@ -27321,8 +27946,8 @@ function body(){
   }
  case 3:return strategyPage()
  case 4:return snippet(endedRows?'最近结束':'实时连接',connectionToolbar())
-  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!studioDesktop?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
- case 8:return `<div class="w-stack">${snippet('HTTP 调试',note('检查本机测试请求、调试模块和脱敏会话。'),mini('lab-archive','调试摘要')+mini('lab',stat.lab?'调试运行中':'打开调试'))}${snippet('本机服务事件','<pre class="w-source" id="w-log">'+esc(logReport())+'</pre>')}${snippet('工作区操作',events.map(([t,msg])=>`<div class="w-event"><time>${esc(t)}</time>${esc(msg)}</div>`).join('')||note('暂无操作。'),mini('clear-log','清空操作记录'))}</div>`
+  case 5:case 6:case 7:return `<div class="w-stack">${tab===7&&!studioDesktop&&!serverMode?snippet('系统代理',note('由 sing-box 的 mixed 入站设置，正常停止时恢复。异常退出后请核对系统代理。')+mini('system',model.system?'已勾选，点击取消':'选择系统代理','globe',model.system?'selected':'')):''}<div id="w-policy"></div></div>`
+ case 8:return `<div class="w-stack">${serverMode?'':snippet('HTTP 调试',note('检查本机测试请求、调试模块和脱敏会话。'),mini('lab-archive','调试摘要')+mini('lab',stat.lab?'调试运行中':'打开调试'))}${snippet('本机服务事件','<pre class="w-source" id="w-log">'+esc(logReport())+'</pre>')}${snippet('工作区操作',events.map(([t,msg])=>`<div class="w-event"><time>${esc(t)}</time>${esc(msg)}</div>`).join('')||note('暂无操作。'),mini('clear-log','清空操作记录'))}</div>`
  case 9:return configPage()
  case 10:return backupPage()
  case 11:return kernelPage()
@@ -27339,6 +27964,7 @@ function render(){
  else app.innerHTML=desktop?deskShell():`<nav class="w-side"><button class="w-brand" data-act="goto:0">${brandMark('work')}infin</button>${navigation}<div class="w-grow"></div><button class="w-nav" data-act="help">${i('circle-help',17)}运行说明</button></nav><button class="w-mask" aria-label="关闭菜单" data-act="menu"></button>
  <main class="w-main"><header class="w-head"><button class="w-menu ico" data-act="menu" aria-label="菜单">${i('menu')}</button><h1>${names[tab]}</h1><div class="w-grow"></div><span class="w-label">${hosted?'本机控制台':'离线编辑'} · ${lockKey?'加密保存':vaultBlob?'待解锁':'临时会话'}</span>${hosted?'':mini('demo','演示','monitor-smartphone')}${mini('theme','',isNight()?'sun':'moon','w-theme')}</header>
  <article>${vaultBlob&&!lockKey&&tab===0?`<div class="w-dirty w-unlock"><span>本机有加密存档，解锁后可继续使用原有节点和规则。</span>${mini('unlock','解锁工作区','lock-keyhole','primary')}</div>`:''}${dirty&&stat.running&&tab!==0?`<div class="w-dirty"><span>有尚未应用的配置</span>${mini('start','应用更改')}</div>`:''}${body()}</article></main>`
+ if(serverMode)serverHeader()
  if(desktop)deskStorageStatus()
  const target=$('#w-policy')
  const groups=$('#w-groups')
@@ -27357,7 +27983,7 @@ function render(){
    if(inlineWindows&&tab===7&&$('#desk-system'))model.system=$('#desk-system').checked
    if(typeof rememberVersion==='function'){rememberVersion(model,candidate,'调整配置之前');model.versions=candidate.versions||model.versions}
    model.groups=candidate.groups;model.policy=candidate.policy;markChanged(studioDesktop?'设置已保存':'已保存到工作区')
-  },typeof studioEnabled==='function'&&studioEnabled(),tab===5?{tags:list().map(r=>r.tag),groups:model.groups}:null))
+  },typeof studioEnabled==='function'&&studioEnabled(),tab===5?{tags:list().map(r=>r.tag),groups:model.groups}:null,serverMode))
   if(tab===5)target.querySelector('.ip-title').insertAdjacentHTML('beforeend',mini('rule-notices','命中提醒')+mini('resources','来源')+mini('versions','撤销与版本')+mini('trace-route','分流测试')+mini('config-groups','从配置添加','file-text'))
   if((tab===5||tab===6)&&model.modules?.some(m=>m.enabled)){
    const count=model.modules.filter(m=>m.enabled).length
@@ -27421,6 +28047,7 @@ async function refreshRuntime(){
  if(stat.running&&next.running&&next.pid!==stat.pid)resetRuntime()
  const switched=stat.network!==undefined&&next.network!==stat.network
  stat=next
+ if(serverMode)serverObserve(next)
  connected=true;readIssues.status=false
  void readRuleNotices()
  if(switched){clearMeasurements();refreshNodes();say('网络已切换，旧测速结果已清除。')}
@@ -27493,6 +28120,7 @@ async function poll(){
  if($('#w-log'))$('#w-log').textContent=logReport()
 }
 function showHelp(){
+ if(serverMode)return serverHelp()
  openDialog('启动本机控制台',`<p>离线文件可导入、编辑和导出。真实启停、订阅网址更新、延迟与连接需要本机服务。</p><ol><li>解压对应平台的 infin-console 包，准备带 Clash API 的 sing-box。也可在「内核管理」查看自动安装命令。</li><li>在终端中指定内核路径，保持终端运行。</li></ol>
  <pre class="w-source">.\\infin-console.exe --core .\\sing-box.exe --port 18652 --open\n\n./infin-console --core ./sing-box --port 18652 --open</pre>
  <p>浏览器打开后导入并校验配置。离线工作区可以用加密备份迁移。控制台地址含有访问令牌，请勿分享。关闭网页不会停止内核。</p>`)
@@ -27506,6 +28134,7 @@ async function apply(kind){
  const sys=config.inbounds.some(x=>x.set_system_proxy)
  const execute=async()=>{
   if(busy)issue('正在处理上一个请求。')
+  if(serverMode&&(startRev!==rev||startPID!==(stat.running?stat.pid:0)))issue('配置或运行状态已变化，请重新确认。')
   busy=true
   try{
    const pid=stat.pid
@@ -27544,6 +28173,8 @@ async function apply(kind){
 }
 async function dispatch(code){
  const [action,arg]=code.split(':'),j=Number(arg)
+ if(serverMode&&action==='server-logout')return serverLogout()
+ if(serverMode&&action==='server-retry')return serverRetry()
  const p=model.profiles[j]
  if(action.startsWith('mod-'))return moduleAction(action,j)
  if(action.startsWith('sp-'))return studioProfilesAction(action,arg)
@@ -27625,6 +28256,7 @@ async function dispatch(code){
  case 'mesh':await meshDialog();break
  case 'https-debug':await httpsDebugDialog();break
  case 'dns-check':dnsCheckDialog(p);break
+ case 'dns-leak':dnsLeakDialog();break
  case 'resources':await showResourceStatus();break
  case 'versions':showVersions();break
  case 'config-groups':strategyImport();break
@@ -27686,9 +28318,12 @@ async function dispatch(code){
   const conf=currentModel()
   confirmAction('导出明文配置',(selectionPlan().length?'动态策略将在独立核心中变为手动选择。':'')+'含完整连接凭据。运行此文件时会启用其中的监听和路由，请勿公开分享。'+(model.system||model.policy.tun?'当前包含系统代理或 TUN。':''),()=>download('infin-config.json',JSON.stringify(conf,null,2)),'导出');break
  }
- case 'stop':confirmAction('停止内核',desktop?'当前代理连接将断开。':'当前控制台管理的连接将断开。',async()=>{
-  stat=await api('stop',{});resetRuntime();runKey='';dirty=false;say('内核已停止');render()
- },'停止');break
+ case 'stop':{
+  const expectedPID=stat.running?stat.pid:0
+  confirmAction('停止内核',serverMode?'停止服务器代理并取消下次自动恢复。编辑内容仍会保留。':desktop?'当前代理连接将断开。':'当前控制台管理的连接将断开。',async()=>{
+   stat=await api('stop',serverMode?{expectedPID}:{});resetRuntime();runKey='';dirty=false;say('内核已停止');render()
+  },'停止');break
+ }
  case 'playback':playbackDialog();break
  case 'flow-stats':await showMeter();break
  case 'flow-detail':inspectConnection(arg);break
@@ -27701,6 +28336,7 @@ async function dispatch(code){
 }
 let scheduleActive=false
 async function schedule(limit=Infinity){
+ if(serverMode&&serverBlocked())return
  if(scheduleActive||!token||refreshing.size||(!inlineWindows&&(document.querySelector('dialog[open]')||busy)))return
  scheduleActive=true
  try{
@@ -27722,17 +28358,19 @@ async function schedule(limit=Infinity){
 }
 async function init(){
  if(hosted){
-  const t=new URLSearchParams(location.hash.slice(1)).get('token')
+  const t=serverMode?null:new URLSearchParams(location.hash.slice(1)).get('token')
   if(t&&/^[a-f0-9]{64}$/.test(t)){
    token=t
    history.replaceState(null,'',location.pathname+(desktop?'?desktop=1':''))
    try{sessionStorage.setItem('infin-session',token)}catch{}
-  }else try{token=sessionStorage.getItem('infin-session')||''}catch{}
+  }else if(!serverMode)try{token=sessionStorage.getItem('infin-session')||''}catch{}
  }
  document.body.dataset.device='workspace'
  document.body.classList.toggle('dark',storeGet(uiKey)==='dark')
  model=blank()
- if(desktop){
+ if(serverMode){
+  await serverAuthenticate()
+ }else if(desktop){
   document.title='infin'
   document.body.classList.add('desktop-app')
   if(typeof studioEnabled==='function'&&studioEnabled()){
@@ -27791,7 +28429,7 @@ async function init(){
   }
  })
  window.addEventListener('keydown',e=>{if(e.key==='Escape'){drawer=false;$('#app').classList.remove('open')}})
- window.addEventListener('beforeunload',e=>{if(desktop?!window.infinCanClose():!lockKey&&JSON.stringify(model)!==JSON.stringify(blank())){e.preventDefault();e.returnValue=true}})
+ window.addEventListener('beforeunload',e=>{if(serverMode?serverUnsaved():desktop?!window.infinCanClose():!lockKey&&JSON.stringify(model)!==JSON.stringify(blank())){e.preventDefault();e.returnValue=true}})
  render()
  if(!inlineWindows||[0,3,4,8].includes(tab))poll()
  if(studioDesktop)schedule()

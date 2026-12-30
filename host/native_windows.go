@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -896,17 +897,56 @@ func (rec *nativeRecord) changeMode(mode int) error {
 	if final == "" || restricted(route) || mode == 1 && final != "PROXY" || mode == 2 && final != "DIRECT" {
 		return errNativeData
 	}
+	// Native/tray switches may be requested without a live editor. Keep the
+	// resolver plan paired with its route and the saved snapshots reusable.
+	smart := asMap(rec.Model["policy"])["smartDNS"] == true
+	dns, hasDNS := route["infin_mode_dns"]
+	if hasDNS != smart || hasDNS && len(asMap(dns)) == 0 {
+		return errNativeData
+	}
 	if mode != 0 {
-		// Non-rule modes may sniff, but never apply arbitrary routing rules.
+		// Non-rule modes may sniff or intercept DNS, but never apply
+		// arbitrary routing rules, ports or redirects.
 		for _, rule := range arr(route["rules"]) {
-			if asMap(rule)["action"] != "sniff" {
+			if asMap(rule)["action"] != "sniff" && !nativeDNSIntercept(asMap(rule)) {
 				return errNativeData
 			}
 		}
 	}
+	if hasDNS {
+		route = maps.Clone(route)
+		delete(route, "infin_mode_dns")
+		rec.Runtime.Config["dns"] = dns
+	}
 	rec.Runtime.Config["route"] = route
 	rec.Mode = mode
 	rec.Model["mode"] = mode
+	return nil
+}
+
+func nativeDNSIntercept(rule map[string]any) bool {
+	ports := arr(rule["port"])
+	return len(rule) == 2 && rule["action"] == "hijack-dns" && len(ports) == 1 && ports[0] == json.Number("53")
+}
+
+// A cached launch must not silently run an older TUN configuration when
+// the editor already promises DNS interception.
+func (rec *nativeRecord) checkSmartDNS() error {
+	if asMap(rec.Model["policy"])["smartDNS"] != true {
+		return nil
+	}
+	cfg := rec.Runtime.Config
+	route := asMap(cfg["route"])
+	if route["infin_smart_dns"] != true || len(arr(asMap(cfg["dns"])["servers"])) == 0 {
+		return errors.New("智能 DNS 与运行方案不一致，请从概览重新应用配置")
+	}
+	for _, raw := range arr(cfg["inbounds"]) {
+		ib := asMap(raw)
+		if ib["type"] == "tun" && (ib["dns_mode"] != "hijack" || ib["tag"] != "infin-tun-web" ||
+			!slices.ContainsFunc(arr(route["rules"]), func(v any) bool { return nativeDNSIntercept(asMap(v)) })) {
+			return errors.New("智能 DNS 接管配置不完整，请从概览重新应用 TUN 设置")
+		}
+	}
 	return nil
 }
 
@@ -1067,6 +1107,9 @@ func (rec *nativeRecord) start(ctx context.Context, c *console, req nativeAction
 }
 
 func (rec *nativeRecord) startChecked(ctx context.Context, c *console, req nativeAction, expectedPID int, commit func() error) error {
+	if err := rec.checkSmartDNS(); err != nil {
+		return err
+	}
 	// prepare modifies the configuration in place. Only pass it a deep copy
 	// without any consent flags from disk, using fresh caller permissions.
 	encoded, err := json.Marshal(rec.Runtime)

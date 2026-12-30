@@ -13,6 +13,56 @@ function verifiedExit(r){
  if(!d||d.multiple||!d.winner||!r.timeline||!r.chains?.includes(d.group))return ''
  return connectionLabel(d.winner)
 }
+// Only describe the saved observation. Re-resolving here would expose the
+// hostname and could replace a historical route with today's DNS settings.
+const flowResolvers=new Map([
+ ['smart-cn','阿里 DNS'],['smart-remote','Cloudflare DNS · 经代理'],
+ ['system','系统 DNS'],['static','DNS · 本地映射'],['custom','自定义 DNS']
+])
+function flowDNSAddress(provider){
+ return provider==='smart-cn'?'223.5.5.5 · DoH':provider==='smart-remote'?'1.1.1.1 · DoH':''
+}
+function flowDNS(row){
+ const path=row.timeline?.dnsPath||{},d=row.decision
+ let mode=path.mode,provider=path.resolver,resolver=flowResolvers.get(provider),exit=false
+ if((mode==='relay'||mode==='node')&&typeof d?.group==='string'&&d.group&&Array.isArray(row.chains)&&row.chains.includes(d.group)){
+  if(d.multiple)return {label:'DNS · 多目标',quiet:true,facts:[['目标 DNS','此会话包含多个目标，无法归入单一解析路径。']]}
+  if(['node','ip','exit'].includes(d.dnsMode)){
+   mode=d.dnsMode
+   exit=mode==='exit'
+   provider=d.dnsResolver
+   resolver=flowResolvers.get(provider)
+  }
+ }
+ const mapped=flowResolvers.get(path.mapped),rule=flowResolvers.get(path.ruleResolver)
+ let label='DNS · 未观测',detail='未观测到目标域名的解析路径。',quiet=false
+ if(mode==='node'&&row.timeline?.failed&&!d?.dnsMode){
+  label='DNS · 交接未确认'
+  detail='已选择向代理传递域名，连接建立失败，无法确认节点收到域名。'
+  quiet=true
+ }else if(mode==='node'){
+  label='DNS · 交给节点'
+  detail='域名交给节点解析，节点使用的 DNS 服务器不可见。'
+ }else if(exit){
+  label=resolver||'DNS · 出口校验'
+  detail=(resolver?resolver+'。':'')+'为校验出口解析域名，再将 IP 交给节点。'
+ }else if(mode==='lookup'){
+  label=resolver||'DNS · 内核解析'
+  detail=resolver||'内核解析了目标域名，未记录具体解析器。'
+ }else{
+  quiet=true
+  if(mode==='ip'){
+   label=mapped?mapped+' · 缓存关联':'DNS · 已有 IP'
+   detail='连接使用已有 IP，无法确定应用如何取得该地址。'
+  }else if(mode==='relay')detail='策略组尚未报告最终解析路径。'
+ }
+ const facts=[['目标 DNS',detail]]
+ if((mode==='lookup'||exit)&&flowDNSAddress(provider))facts.push(['解析服务',flowDNSAddress(provider)])
+ if(path.virtual===true)facts.push(['虚拟地址','内核已从虚拟地址还原目标域名。'])
+ if(rule)facts.push(['分流查询',[rule,flowDNSAddress(path.ruleResolver)].filter(Boolean).join(' · ')+'，用于匹配 IP 规则。'])
+ if(mapped)facts.push(['缓存关联','内核缓存中有来自'+[mapped,flowDNSAddress(path.mapped)].filter(Boolean).join(' · ')+' 的同域名、同 IP 记录，无法确认本次连接使用了这条记录。'])
+ return {label,quiet,facts}
+}
 function routeCompare(result,row){
  const chain=flowChain(row),winner=verifiedExit(row),t=row.timeline
  const actual=chain.concat(winner?[winner]:[]).join(' → ')||'未报告'
@@ -61,6 +111,7 @@ function flowFacts(row){
   ['协议 / 进程',[connectionLabel(md.network)?.toUpperCase(),flowProcess(row)].filter(Boolean).join(' · ')],
   ['开始时间',when(row.start)],['结束时间',row.closedAt?when(row.closedAt):'连接中'],
   ['内核规则',connectionLabel(row.rule)],['实际路径',compare.actual],
+  ...flowDNS(row).facts,
   ['当前配置推演',predicted?[predicted.why,predicted.path.map(connectionLabel).join(' → ')].filter(Boolean).join(' · '):'无法推演']]
  const block=(title,pairs)=>'<h3>'+esc(title)+'</h3><dl class="w-facts">'+pairs.map(([key,v])=>'<dt>'+esc(key)+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl>'
  let html=block('本次连接',fields)+note(compare.hint)
@@ -85,7 +136,7 @@ function inspectConnection(id){
 function resetFlows(){endedRows=null;flowRequest++}
 function connectionToolbar(){
  const past=endedRows!==null
- return '<div class="w-tools"><input id="conn-filter" aria-label="筛选连接" placeholder="域名、进程、节点或规则" value="'+esc(connectionFilter)+'">'+
+ return '<div class="w-tools"><input id="conn-filter" aria-label="筛选连接" placeholder="域名、DNS、进程、节点或规则" value="'+esc(connectionFilter)+'">'+
  (stat.enhanced&&stat.running?(past?mini('flow-live','返回实时')+mini('flow-history','刷新记录')+mini('flow-clear','清除记录','','danger'):mini('flow-history','最近结束')):'')+
  mini('flow-stats','流量统计')+mini('playback','视频诊断')+'</div>'+
  (past?note('本次运行最近结束的 1000 条连接，结束进程即清空。列表是打开或刷新时的快照。'):'')+

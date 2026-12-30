@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strconv"
 	"strings"
@@ -252,7 +254,7 @@ func TestFlowSameSite(t *testing.T) {
 			id := r["id"]
 			k := asMap(r["metadata"])["sourcePort"].(string)
 			d, ok := r["decision"].(flowEvidence)
-			if seen[id] || !ok || d.Winner != expected[k] || d.Group != "Parallel" {
+			if seen[id] || !ok || d.Winner != expected[k] || d.Group != "Parallel" || d.DNSMode != "node" {
 				t.Fatalf("bad match %v %v", expected[k], r)
 			}
 			seen[id] = true
@@ -285,6 +287,11 @@ func TestFlowSameSite(t *testing.T) {
 	}
 }
 func TestUDPTrace(t *testing.T) {
+	t.Run("IPv4", func(t *testing.T) { testUDPTrace(t, "203.0.113.17:443", "ip") })
+	t.Run("Domain", func(t *testing.T) { testUDPTrace(t, "stable.example.org:443", "node") })
+}
+
+func testUDPTrace(t *testing.T, address, want string) {
 	core, _ := traceCore(t, true)
 	p := core.current()
 	c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", p.port))
@@ -307,7 +314,7 @@ func TestUDPTrace(t *testing.T) {
 	}
 	s.SetDeadline(time.Now().Add(5 * time.Second))
 	defer s.Close()
-	dst, _ := encodeDest("203.0.113.17:443")
+	dst, _ := encodeDest(address)
 	s.Write(append(append([]byte{0, 0, 0}, dst...), "echo-test"...))
 	msg := make([]byte, 1000)
 	if n, err := s.Read(msg); err != nil || !bytes.HasSuffix(msg[:n], []byte("echo-test")) {
@@ -319,7 +326,79 @@ func TestUDPTrace(t *testing.T) {
 	}
 	row := asMap(arr(stats["connections"])[0])
 	d, ok := row["decision"].(flowEvidence)
-	if !ok || d.Winner == "" || d.Attempts[0].State != "answered" {
+	if !ok || d.Winner == "" || d.Attempts[0].State != "answered" || d.DNSMode != want {
 		t.Fatalf("UDP: %v", row)
+	}
+}
+
+func TestFlowDNSHandoff(t *testing.T) {
+	p := newPool()
+	defer p.cancel()
+	cfg := map[string]any{"outbounds": []any{
+		map[string]any{"tag": "A", "type": "socks", "version": "5"},
+		map[string]any{"tag": "B", "type": "socks", "version": "4"},
+	}}
+	if err := p.configure(cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		node, target, want string
+		exit               bool
+	}{
+		{"A", "example.org", "node", false},
+		{"A", "203.0.113.5", "ip", false},
+		{"A", "example.org", "exit", true},
+		{"A", "2001:db8::2", "ip", true},
+		{"B", "example.org", "", false},
+		{"unknown", "example.org", "", false},
+	} {
+		if got := p.relayDNSMode(c.node, c.target, c.exit); got != c.want {
+			t.Errorf("%s %s got %q, want %q", c.node, c.target, got, c.want)
+		}
+	}
+	row := p.flows.start("a", newEngine(GroupPlan{Tag: "group", Type: "smart"}))
+	row.udp("first")
+	row.step("A", "forwarded", false)
+	row.sentTo("A", "node")
+	row.sentTo("B", "ip")
+	if snapshot, _ := p.flows.snapshot("a"); snapshot.DNSMode != "node" {
+		t.Fatal("unrelated attempt replaced winner evidence")
+	}
+	row.udp("second")
+	row.step("B", "forwarded", false)
+	row.sentTo("B", "ip")
+	if snapshot, _ := p.flows.snapshot("a"); !snapshot.Multiple || snapshot.DNSMode != "" || snapshot.Winner != "" {
+		t.Fatal("ambiguous datagram destinations kept a single DNS mode")
+	}
+}
+
+func TestFlowDNSInternalRelay(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		var rows []any
+		for _, tag := range []string{"Smart", "chain", "external"} {
+			rows = append(rows, result{
+				"chains":   []string{tag, "selector"},
+				"timeline": result{"dnsPath": result{"mode": "node"}},
+			})
+		}
+		reply(w, 200, result{"connections": rows})
+	}))
+	defer srv.Close()
+	p := newPool()
+	defer p.cancel()
+	p.engines = []*engine{newEngine(GroupPlan{Tag: "Smart", Type: "smart"})}
+	p.chainIngress = map[string]*engine{"private": newEngine(GroupPlan{Tag: "chain", Type: "chain"})}
+	proc := &process{target: &target{pool: p, address: strings.TrimPrefix(srv.URL, "http://"), secret: "test"}}
+	for _, closed := range []bool{false, true} {
+		stats, err := proc.connections(t.Context(), closed)
+		if err != nil || len(arr(stats["connections"])) != 3 {
+			t.Fatal("missing records", err)
+		}
+		for i, raw := range arr(stats["connections"]) {
+			mode := asMap(asMap(asMap(raw)["timeline"])["dnsPath"])["mode"]
+			if mode != []string{"relay", "relay", "node"}[i] {
+				t.Fatalf("row %d: %v", i, mode)
+			}
+		}
 	}
 }

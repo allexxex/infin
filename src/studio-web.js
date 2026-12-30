@@ -78,7 +78,7 @@ function webImportEntry(source,raw){
 }
 function webImportOptions(next,batch,withDNS){
  if(!withDNS||!batch.dnsProfile?.text)return next
- const candidate={...next,policy:{...next.policy,dnsProfile:batch.dnsProfile.text}}
+ const candidate={...next,policy:{...next.policy,smartDNS:false,dnsProfile:batch.dnsProfile.text}}
  currentModel(candidate);spSize(candidate)
  return candidate
 }
@@ -119,8 +119,8 @@ function webPreviewInfo(source,next,batch,file,label){
   note('另存为新策略并启用。原策略文件及独立订阅会保留。'+(model.mode===0?'':'当前模式不变，切回规则模式后使用分流规则。'))+
   (batch.ignored?.length?note('未支持的配置段仅保留原文。'):'')+
   (batch.smartProbe?note('保留当前测速设置。'):'')+
-  (dns?'<div><pre class="w-source">'+esc(dns)+'</pre>'+checked('dns','同时使用上面的 DNS 和域名映射',true)+
-    note('此设置会影响整个工作区，切换策略后仍然生效。取消勾选可保留当前 DNS。')+'</div>':note('未指定 DNS，保留当前解析设置。'))+
+  (dns?'<div><pre class="w-source">'+esc(dns)+'</pre>'+checked('dns','同时使用上面的 DNS 和域名映射',!model.policy.smartDNS)+
+    note('选中会关闭智能 DNS 分流并影响整个工作区，切换策略后仍然生效。不勾选可保留当前 DNS。')+'</div>':note('未指定 DNS，保留当前解析设置。'))+
   (stat.running?note('应用会重启内核并中断现有连接。')+(allowTun?checked('tun','确认继续使用 TUN'):'')+
    (allowSystemProxy?checked('sys','确认继续使用系统代理'):''):'')+'</div>'
  return {next,batch,info,file}

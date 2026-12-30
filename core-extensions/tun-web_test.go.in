@@ -11,6 +11,31 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 )
 
+func TestInfinTunSmartDNS(t *testing.T) {
+	ip := netip.MustParseAddr("203.0.113.10")
+	base := adapter.InboundContext{Destination: M.Socksaddr{Fqdn: "example.org", Port: 443}, DestinationAddresses: []netip.Addr{ip}}
+	for _, typ := range []string{C.TypeDirect, C.TypeHTTP, C.TypeSOCKS, C.TypeVLESS, C.TypeHysteria2} {
+		m := base
+		infinSmartDestination(&m, typ)
+		if len(m.DestinationAddresses) != 0 || m.Destination != base.Destination {
+			t.Fatal("classification address reached dialer", typ)
+		}
+	}
+	literal := M.Socksaddr{Addr: ip, Port: 443}
+	for _, override := range []bool{true, false} {
+		m := base
+		if override {
+			m.RouteOriginalDestination = literal
+		} else {
+			m.Destination = literal
+		}
+		infinSmartDestination(&m, C.TypeSOCKS)
+		if len(m.DestinationAddresses) != 1 {
+			t.Fatal("explicit target lost")
+		}
+	}
+}
+
 func TestInfinTunWebDestination(t *testing.T) {
 	ip := netip.MustParseAddr("203.0.113.10")
 	original := M.Socksaddr{Addr: ip, Port: 443}

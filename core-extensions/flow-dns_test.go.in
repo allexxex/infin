@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package adapter
+
+import (
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func TestInfinFlowDNS(t *testing.T) {
+	trace := NewInfinTrace("")
+	trace.InfinRestored("WWW.example.org.")
+	trace.InfinResolved("bootstrap.example.com", "smart-cn")
+	trace.InfinResolved("www.example.org", "smart-remote")
+	trace.InfinDispatched("www.example.org", "node", true, "")
+	trace.InfinResolved("upstream.example", "system")
+	first := trace.dnsSnapshot()
+	if first.Mode != "node" || first.Resolver != "" || first.RuleResolver != "smart-remote" || !first.Virtual {
+		t.Fatal(first)
+	}
+	// A manual server with a built-in name must not acquire a provider label.
+	manual := NewInfinTrace("private.example")
+	manual.InfinDispatched("private.example", "unknown", false, "")
+	manual.InfinResolved("private.example", "smart-cn")
+	raw, err := json.Marshal(manual.Snapshot())
+	if err != nil || strings.Contains(string(raw), "private.example") || manual.dnsSnapshot().Resolver != "custom" {
+		t.Fatalf("manual provider was not isolated: %s", raw)
+	}
+}
+
+func TestInfinFlowDNSConcurrent(t *testing.T) {
+	trace := NewInfinTrace("site.example")
+	trace.InfinDispatched("site.example", "unknown", true, "")
+	var wg sync.WaitGroup
+	for _, resolver := range []string{"system", "smart-cn"} {
+		wg.Go(func() {
+			for range 32 {
+				trace.InfinResolved("site.example", resolver)
+				trace.Snapshot()
+			}
+		})
+	}
+	wg.Wait()
+	if path := trace.dnsSnapshot(); path.Mode != "lookup" || path.Resolver != "custom" {
+		t.Fatalf("ambiguous answers were attributed to one provider: %+v", path)
+	}
+}

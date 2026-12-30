@@ -294,6 +294,10 @@
 .w-proof.match{border-color:var(--teal)}
 .w-proof.different{border-color:#d97706}
 #w-conns .w-split{flex-wrap:wrap}#w-conns .w-grow{flex-basis:200px;overflow-wrap:anywhere}
+.w-flow-target{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}
+.w-flow-target b{min-width:0}
+.w-flow-dns{max-width:100%;font-size:12px;font-weight:500;line-height:1.5;padding:1px 7px;border-radius:5px;color:var(--blue);background:var(--soft)}
+.w-flow-dns.quiet{color:var(--muted);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .w-meter-block{margin-top:14px}
 .w-meter-ranges,.w-meter-key,.w-meter-axis{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .w-meter-ranges .work-btn{padding:5px 10px;flex:1;white-space:nowrap}

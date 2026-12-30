@@ -23,6 +23,7 @@ type datagramFlow struct {
 	p                        *pool
 	e                        *engine
 	site, node               string
+	pendingDNS               string
 }
 
 func (f *datagramFlow) close() {
@@ -81,6 +82,9 @@ func (f *datagramFlow) send(b []byte) bool {
 	f.data.SetWriteDeadline(time.Now().Add(time.Second))
 	if _, err := f.data.Write(b); err != nil {
 		f.retire(true)
+	} else if f.pendingDNS != "" {
+		f.trace.sentTo(f.node, f.pendingDNS)
+		f.pendingDNS = ""
 	}
 	return true
 }
@@ -217,6 +221,9 @@ func (p *pool) packetFlow(c net.Conn, e *engine, trace *flowRecord) {
 			}
 			trace.step(node, "forwarded", false)
 			f := &datagramFlow{trace: trace, control: ctrl, data: upstream, p: p, e: e, site: site, node: node}
+			if trace != nil {
+				f.pendingDNS = p.relayDNSMode(node, host, false)
+			}
 			flows[k] = f
 			f.send(buf[:n])
 			go f.read(sock, peer)

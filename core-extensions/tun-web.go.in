@@ -10,6 +10,50 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 )
 
+// The dispatcher has resolved selector groups and applied any destination
+// rewrite before reaching this point. IP cache associations are deliberately
+// weaker evidence than a target lookup on the connection itself.
+func (r *Router) infinFlowDNS(m *adapter.InboundContext, outbound string) {
+	if m.InfinTrace == nil { return }
+	mode, mapped := "unknown", ""
+	if m.Destination.IsDomain() {
+		if len(m.DestinationAddresses) != 0 {
+			mode = "lookup"
+		} else if infinDomainProxy(outbound) {
+			mode = "node"
+		}
+	} else if m.Destination.Addr.IsValid() {
+		mode = "ip"
+		if !m.RouteOriginalDestination.IsValid() && m.Domain != "" {
+			if cache, ok := r.dns.(interface{ InfinMappedProvider(netip.Addr,string) string }); ok {
+				mapped = cache.InfinMappedProvider(m.Destination.Addr,m.Domain)
+			}
+		}
+	}
+	m.InfinTrace.InfinDispatched(m.Destination.Fqdn, mode, r.infinSmartDNS, mapped)
+}
+
+func infinDomainProxy(outbound string) bool {
+	switch outbound {
+	case C.TypeSOCKS, C.TypeHTTP, C.TypeVMess, C.TypeVLESS, C.TypeTrojan, C.TypeShadowsocks,
+		C.TypeHysteria, C.TypeHysteria2, C.TypeTUIC, C.TypeAnyTLS, C.TypeSnell, C.TypeNaive, C.TypeSSH:
+		return true
+	}
+	return false
+}
+
+// A domain may have been resolved through the proxy just to evaluate IP
+// rules. Let the chosen node resolve it, or let DIRECT use its own resolver.
+// Never convert an original IP literal or override an explicit destination.
+func infinSmartDestination(m *adapter.InboundContext, outbound string) {
+	if !m.Destination.IsDomain() || m.RouteOriginalDestination.IsValid() || len(m.DestinationAddresses) == 0 {
+		return
+	}
+	if outbound == C.TypeDirect || infinDomainProxy(outbound) {
+		m.DestinationAddresses = nil
+	}
+}
+
 // Decide only after route matching and selector resolution. For a proxy that
 // takes a domain destination, send the observed web hostname just as a browser
 // would via CONNECT. Keep the packet destination for UDP reply translation.
@@ -19,10 +63,7 @@ func infinTunWebDestination(m *adapter.InboundContext, outbound string) bool {
 		m.SniffError != nil || m.InfinWebHost == "" || m.InfinWebHost != m.Domain {
 		return false
 	}
-	switch outbound {
-	case C.TypeSOCKS, C.TypeHTTP, C.TypeVMess, C.TypeVLESS, C.TypeTrojan, C.TypeShadowsocks,
-		C.TypeHysteria, C.TypeHysteria2, C.TypeTUIC, C.TypeAnyTLS, C.TypeSnell, C.TypeNaive, C.TypeSSH:
-	default:
+	if !infinDomainProxy(outbound) {
 		return false
 	}
 	switch m.Protocol {

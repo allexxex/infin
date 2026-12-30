@@ -11,7 +11,7 @@ import (
 )
 
 // This value identifies the console application. A core update must not change it.
-const appVersion = "0.3.18"
+const appVersion = "0.3.22"
 
 var previewVersion = regexp.MustCompile(`^(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})$`)
 
@@ -84,6 +84,13 @@ func (s *server) serviceState(state map[string]any) {
 
 func (s *server) status() result {
 	state := s.core.status()
+	if s.headless != nil {
+		record := s.headless.current.Load()
+		state["revision"] = record.Revision
+		state["serverResume"] = len(record.Runtime) > 0
+		state["serverRestoreFailed"] = s.headless.restoreFailed.Load() && state["running"] == false
+		state["serverPending"] = record.Pending
+	}
 	s.serviceState(state)
 	state["versions"] = s.versions
 	if s.studioSharing() {

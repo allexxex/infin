@@ -196,7 +196,7 @@ async function commitRuleUpdate(p,label,next,plan){
   // Only an explicitly imported, safe rules-only delta can go live from a
   // timer. The host enforces the same PID and *forbids* restart on this path.
   const hot=token&&!readIssues.status&&stat.running&&stat.enhanced&&stat.pid&&!dirty&&model.mode===0&&
-   !plan.allowTun&&!plan.allowSystemProxy&&!busy&&!switchingGroup&&p.live===true
+   !next.policy?.smartDNS&&!plan.allowTun&&!plan.allowSystemProxy&&!busy&&!switchingGroup&&p.live===true
   if(hot){
    const pid=stat.pid
    busy=true
@@ -204,7 +204,7 @@ async function commitRuleUpdate(p,label,next,plan){
     const nativeStore=nativeWindows&&!lockKey&&!vaultBlob
     const result=nativeStore?
      await api('desktop/apply',{record:deskWindowsRecord(next),expectedPID:pid,hotOnly:true}):
-     await api('start',{...plan,expectedPID:pid,hotOnly:true})
+     await api('start',{...plan,expectedPID:pid,hotOnly:true,...(serverMode?{model:next}:{})})
     if(!result?.running||result.pid!==pid)issue('运行状态已变化。')
     model=next;stat=result;dirty=false
     if(nativeStore){rev++;deskWriteError=false}else await save()
@@ -336,6 +336,57 @@ async function showResourceStatus(){
  }
  try{await load()}catch(e){dialogError(view,e)}
 }
+function dnsResolverLabel(tag){
+ const labels={system:'系统解析',internal:'当前内核',cloudflare:'Cloudflare 加密 DNS',custom:'自定义解析',static:'本机地址映射',virtual:'虚拟地址','smart-cn':'国内 DNS','smart-remote':'代理加密 DNS'}
+ return Object.hasOwn(labels,tag)?labels[tag]:String(tag||'未报告').replace(/^scope-(\d+)$/,'解析规则 $1')
+}
+function dnsLeakDialog(){
+ if(!token)issue('需要连接本机服务才能检测 DNS 泄露。')
+ const body='<label class="w-field"><span>测试域名 · 请选择走代理的后缀</span><select name="suffix"><option>example.org</option><option>google.com</option><option>github.com</option></select></label>'+
+  note('用随机子域名对照系统 DNS 记录和内核虚拟地址。外部解析器可能看到测试域名。')+
+  '<div data-report role="status"></div>'+note('通过 IPv4 也能查询 AAAA 记录。结果匹配不代表节点支持 IPv6。')+
+  note('仅检测本次系统查询，不涵盖浏览器自带的加密 DNS、并行外发或节点端解析。')
+ const form=openDialog('DNS 泄露检测',body,async (data,form,button)=>{
+  const report=form.querySelector('[data-report]')
+  report.textContent='正在对照系统 A 和 AAAA 记录…'
+  let answer
+  try{answer=await api('dns-check',{kind:'leak',name:data.get('suffix')})}
+  finally{report.textContent=''}
+  const checks=answer.checks
+  const mismatch=checks.some(c=>c.state==='mismatch')
+  const unprotected=checks.some(c=>c.state==='not-virtual'&&c.resolver==='system')
+  const matched=checks.find(c=>c.state==='match')
+  const pending=checks.find(c=>c.state==='inconclusive')
+  const verified=['A','AAAA'].every(type=>checks.some(c=>c.type===type&&c.state==='match'))
+  const title=mismatch?'有绕过风险，系统与内核结果不一致':
+   !answer.tun?'TUN 未开启，系统查询未受本机 TUN 保护':
+   unprotected?'测试域名使用系统解析，存在泄露风险':
+   verified?'本次系统 A 和 AAAA 查询均命中内核虚拟地址':
+   matched&&pending?matched.type+' 记录已匹配，'+pending.type+' 记录未能验证':
+   '未能完整验证系统 DNS 接管'
+  const info=checks.map(c=>{
+   const message={
+    match:'系统返回相同地址，内核已确认可还原域名',
+    mismatch:c.system==='missing'?'系统未找到域名，可能绕过内核':'系统返回不同地址，可能绕过内核',
+    'not-virtual':'未获得虚拟地址，已跳过系统对照',
+    'not-restored':'虚拟地址未确认还原，未发起系统查询',
+    blocked:'内核拒绝查询，已跳过系统查询',
+    inconclusive:c.system==='empty'?'系统未返回此类记录，请重试':'系统查询失败，请重试',
+    'core-error':'内核查询失败，请检查网络或规则'
+   }[c.state]||'无法判断'
+   return '<div class="w-split"><div class="w-grow"><b>'+esc(c.type)+' · '+esc(dnsResolverLabel(c.resolver))+'</b>'+
+    (c.lease?'<small>'+esc(c.lease)+'</small>':'')+'<small'+(c.state==='mismatch'?' class="w-bad"':'')+'>'+esc(message)+'</small></div></div>'
+  }).join('')
+  const hint=!answer.tun?'请开启 TUN 和智能 DNS 分流，应用更改后重测。':
+   mismatch?'请检查系统 DNS 接管及其他 VPN。':
+   checks.some(c=>c.state==='not-virtual'||c.state==='blocked')?'请确认智能 DNS 分流已应用，并选择走代理的测试后缀。':''
+  report.innerHTML='<div class="w-import-sub">'+esc(title)+'</div>'+info+note(answer.name+' · '+Number(answer.ms)+' ms')+(hint?note(hint):'')
+  if(button)button.textContent='重新检测'
+  dialogBottom(form)
+  return false
+ },'开始检测')
+ form.elements.suffix.onchange=()=>{form.querySelector('[data-report]').textContent=''}
+}
 function dnsCheckDialog(p=null){
  if(!token)issue('需要连接本机服务才能进行解析诊断。')
  const pinned=p?.url?new URL(p.url).hostname:''
@@ -351,7 +402,7 @@ function dnsCheckDialog(p=null){
   report.textContent=''
   if(!/^[a-zA-Z0-9.-]{1,253}$/.test(name))issue('只需输入域名，不要粘贴网址、路径或密钥。')
   const answer=await api('dns-check',{name,kind,...(kind==='business'?{type:data.get('rtype')}:{subscriptionDoH:data.has('doh')})})
-  const via=({system:'系统解析',internal:'当前内核',cloudflare:'Cloudflare 加密 DNS',custom:'自定义解析',static:'本机地址映射',virtual:'虚拟地址'}[answer.resolver]||String(answer.resolver||'未报告')).replace(/^scope-(\d+)$/,'解析规则 $1')
+  const via=dnsResolverLabel(answer.resolver)
   const status=answer.blocked?'已拒绝连接模拟地址，没有访问订阅。':answer.restored?'已核对虚拟地址，内核可还原到本次查询的域名。':answer.virtual?(kind==='subscription'?'系统返回模拟地址，本次已改用加密解析。':'收到虚拟地址，未确认还原。'):answer.status?'解析返回状态码 '+answer.status:answer.answers?.length?'取得地址。':'没有可用的地址记录。'
   report.innerHTML='<div class="w-import-sub">'+esc(via)+' · '+Number(answer.ms)+' ms</div><pre class="w-source">'+esc(answer.answers?.join('\n')||'无地址')+'</pre>'+note(status+(answer.network?' 网络 '+answer.network:''))
   return false
