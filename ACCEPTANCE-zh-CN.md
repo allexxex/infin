@@ -1,5 +1,14 @@
 # infin 验收记录
 
+## v0.3.30 · 订阅兼容与多平台发布
+
+[更新日志](docs/0.3.30.md) · [客户端构建](https://github.com/allexxex/infin/actions/runs/52885395631) · [Apple 预览构建](https://github.com/allexxex/infin/actions/runs/52889398956) · [Server 构建](https://github.com/allexxex/infin/actions/runs/52883791679)
+
+- 逐项核对 GitHub 发布附件的 SHA-256 与清单。含清单在内，客户端 24 个附件，Apple 预览 5 个，Linux Server 7 个。
+- 使用离线样例验证 Clash VMess 的 TCP、gRPC、WS 等传输，检查不同架构的自动加密、显式算法和原生 sing-box 设置。使用本机测试内核校验 36 个转换后的配置。
+- Android 三个架构的增强内核经独立重建，与 Actions 产物的摘要一致。检查四种 APK 的原生库、DEX、资源、签名和 16 KiB 对齐。
+- Apple 预览为未签名构建。iPhone、iPad 和 Apple TV 上的 VPN 授权、真实流量和切网恢复尚未真机验证。
+
 ## v0.3.18 · 应用更新与手动迁移
 
 [正式版](https://github.com/allexxex/infin/releases/tag/v0.3.18) · [主构建](https://github.com/allexxex/infin/actions/runs/51810193200) · [Apple 预览构建](https://github.com/allexxex/infin/actions/runs/51808949443) · [升级步骤](docs/0.3.18.md)

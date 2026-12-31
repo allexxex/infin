@@ -4,7 +4,7 @@
 
 ## 从官网导入普通订阅
 
-[在线订阅导入器](https://allexxex.github.io/infin/generator/) 可以将普通订阅、分流策略和 DNS 一起交给支持订阅草稿的客户端。Windows v0.3.19 试用版支持这一路径。v0.3.18 及更早版本的网页导入仍需完整 HTTPS 配置地址。
+[在线订阅导入器](https://allexxex.github.io/infin/generator/) 可以将普通订阅、分流策略和 DNS 一起交给支持订阅草稿的客户端。Windows v0.3.30 支持这一路径。v0.3.18 及更早版本的网页导入仍需完整 HTTPS 配置地址。
 
 1. 在 Windows 客户端的「订阅 → 网页导入」开启网页唤起。移到新目录后请改用当前版本。
 2. 在官网填写公网 HTTPS 订阅地址。可直接交给 infin 解析 Clash YAML 或 Shadowrocket 分享链接列表，也可以先点「解析预览」，由浏览器向订阅方请求。浏览器跨域限制不影响客户端自行读取。
