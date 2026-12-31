@@ -1745,13 +1745,15 @@ body.studio{--studio-subs-tone-0:#99520e}body.studio.dark{--studio-subs-tone-0:#
 .studio .ss-dialog .ss-pair{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}
 .studio .ss-dialog .ss-pair>:first-child:last-of-type:has(+ [hidden]){grid-column:1/-1}
 .studio .ss-dialog .w-field{min-width:0;margin:4px 0 9px;gap:5px}
-.studio .ss-dialog .w-field :is(input,select),.studio .ss-dialog #ss-code{border-radius:9px;border:1px solid var(--line);background:var(--pale);color:var(--text);width:100%;box-sizing:border-box}
+.studio .ss-dialog .w-field :is(input,select),.studio .ss-dialog :is(#ss-code,#ss-entry){border-radius:9px;border:1px solid var(--line);background:var(--pale);color:var(--text);width:100%;box-sizing:border-box}
 .studio .ss-dialog .ss-read{align-items:flex-end}
 .studio .ss-dialog .ss-read label{flex:1}
 .studio .ss-dialog .ss-read button{margin-bottom:9px;min-height:39px}
 .studio .ss-dialog .ss-codebar{gap:7px;margin:8px 0;font-size:14px;font-weight:550}
-.studio .ss-dialog .ss-codebar button{margin-left:auto}
-.studio .ss-dialog #ss-code{font:13px/1.7 Consolas,monospace;min-height:100px;height:clamp(138px,28dvh,320px);tab-size:2;cursor:text}
+.studio .ss-dialog .ss-codebar [data-node-view]{margin-left:auto}
+.studio .ss-dialog :is(#ss-code,#ss-entry){font:13px/1.7 Consolas,monospace;min-height:100px;height:clamp(138px,28dvh,320px);tab-size:2;cursor:text}
+.studio .ss-dialog #ss-entry{height:clamp(180px,34dvh,420px)}
+.studio .ss-dialog [data-decoded]{scroll-margin-block:112px 88px}
 .studio .ss-dialog .ss-feedback{font-size:13px;color:var(--green);padding:5px 0;overflow-wrap:anywhere;scroll-margin-block:72px}
 .studio .ss-dialog .ss-pair>small{align-self:center}
 .studio .ss-dialog .ss-feedback:empty{display:none}
@@ -1774,6 +1776,8 @@ body.studio{--studio-subs-tone-0:#99520e}body.studio.dark{--studio-subs-tone-0:#
  .studio .ss-create button{flex-direction:row;align-items:center;min-height:60px;gap:12px}
 }
 @media(max-width:530px){
+ .studio .ss-dialog .ss-codebar .work-btn{padding-inline:8px}
+ .studio .ss-dialog .ss-codebar>svg{display:none}
  .studio .ss-dialog .ss-pair{grid-template-columns:minmax(0,1fr);gap:0}
  .studio .ss-dialog .ss-tabs button svg{display:none}
  .studio .ss-dialog .ss-read{gap:6px}
@@ -16823,18 +16827,46 @@ const InfinCodec=(()=>{
    }
    return conf
  }
- function transportFor(o,native){
-   const t=native?o.transport?.type:o.network
+ // V2Ray-format links use a query parameter for WebSocket early data.
+ // Keep the exact spelling/order of other parameters, including signed paths.
+ function wsEarlyData(out){
+   if(!out.path?.includes('?'))return
+   const mark=out.path.indexOf('?'),parts=out.path.slice(mark+1).split('&')
+   const early=parts.filter(p=>p.startsWith('ed='))
+   if(!early.length)return
+   guard(early.length===1)
+   const limit=num(early[0].slice(3))
+   guard(out.max_early_data===undefined||out.max_early_data===limit)
+   out.max_early_data=limit
+   if(limit&&!out.early_data_header_name)out.early_data_header_name='Sec-WebSocket-Protocol'
+   const query=parts.filter(p=>!p.startsWith('ed=')).join('&')
+   out.path=(out.path.slice(0,mark)||'/')+(query?'?'+query:'')
+ }
+ function transportFor(o,native,warn){
+   const legacy=!native&&(o['ws-path']!=null||o['ws-headers']!=null)
+   const t=native?o.transport?.type:o.network||(legacy||o['ws-opts']?'ws':'')
+   if(native&&o.transport!=null)guard(object(o.transport)&&t)
+   if(legacy&&t!=='ws')warn('网络类型不是 WebSocket，已忽略旧版 WS 参数。')
    if(!t||t==='tcp'||t==='raw'||t==='none')return undefined
    const type=t==='h2'?'http':t
    guard(['ws','http','httpupgrade','grpc','quic'].includes(type))
    const opts=(native?o.transport:o[t+'-opts'])||{}
    guard(object(opts))
    const out={type}
+   if(native){
+     const extra={ws:['path','headers','max_early_data','early_data_header_name'],http:['host','headers','path','method'],
+       grpc:['service_name'],httpupgrade:['headers','host','path'],quic:[]}
+     if(Object.keys(opts).some(k=>k!=='type'&&!extra[type].includes(k)))
+       warn('传输配置含未适配的附加选项，请核对导入后的节点。')
+   }
    if(type==='grpc'){
+     guard(!flag(opts['grpc-multi-mode'])&&!flag(opts.multiMode)&&!opts.authority)
      out.service_name=optional(opts.service_name||opts['grpc-service-name']||o.serviceName||o.path)
    }else if(type!=='quic'){
-     const path=opts.path||o.path
+     const path=opts.path??(legacy&&type==='ws'?o['ws-path']:undefined)??o.path
+     if(legacy&&type==='ws'&&opts.path!=null&&o['ws-path']!=null&&opts.path!==o['ws-path'])
+       warn('新旧 WebSocket 路径不一致，已采用 ws-opts.path。')
+     if(Array.isArray(path)&&path.length>1)warn('多个传输路径仅采用第一个。')
      if(path)out.path=str(Array.isArray(path)?path[0]:path)
      const domain=opts.host||o.host
      if(domain&&type==='http'){
@@ -16843,18 +16875,31 @@ const InfinCodec=(()=>{
        out.host=domains.map(h=>str(h,255))
      }else if(domain&&type==='httpupgrade')out.host=str(domain,255)
      if(type==='http'&&opts.method)out.method=str(opts.method,16)
-     if(opts.headers||type==='ws'&&domain){
-       const source=opts.headers||{Host:domain}
-       guard(object(source))
+     const previous=legacy&&type==='ws'?o['ws-headers']:undefined
+     if(opts.headers||previous||type==='ws'&&domain){
        const headers=Object.create(null)
-       let headerBytes=0
-       for(const [key,value] of Object.entries(source)){
-         guard(/^[A-Za-z0-9-]{1,64}$/.test(key)&&Object.keys(headers).length<32)
-         guard(!Array.isArray(value)||value.length<=16)
-         headers[key]=Array.isArray(value)?value.map(v=>str(v)):str(value)
-         headerBytes+=JSON.stringify(headers[key]).length
-         guard(headerBytes<=32768)
+       const names=new Map()
+       for(const source of [previous,opts.headers]){
+         if(source==null)continue
+         guard(object(source))
+         const seen=new Set()
+         for(const [key,value] of Object.entries(source)){
+           const lower=key.toLowerCase()
+           guard(/^[A-Za-z0-9-]{1,64}$/.test(key)&&!seen.has(lower))
+           seen.add(lower)
+           guard(!Array.isArray(value)||value.length<=16)
+           const clean=Array.isArray(value)?value.map(v=>str(v)):str(value)
+           if(names.has(lower)){
+             const old=names.get(lower)
+             if(JSON.stringify(headers[old])!==JSON.stringify(clean))warn('新旧 WebSocket 请求头不一致，已采用 ws-opts.headers 中的同名项。')
+             delete headers[old]
+           }
+           const name=lower==='host'?'Host':key
+           headers[name]=clean;names.set(lower,name)
+         }
        }
+       if(type==='ws'&&domain&&!headers.Host)headers.Host=str(domain)
+       guard(Object.keys(headers).length<=32&&JSON.stringify(headers).length<=32768)
        out.headers=headers
      }
      if(type==='ws'){
@@ -16862,6 +16907,16 @@ const InfinCodec=(()=>{
        if(early!=null)out.max_early_data=num(early)
        const header=opts.early_data_header_name||opts['early-data-header-name']
        if(header)out.early_data_header_name=str(header,64)
+       if(!native)wsEarlyData(out)
+       if(flag(opts['v2ray-http-upgrade'])){
+         guard(!out.max_early_data&&!out.early_data_header_name&&!flag(opts['v2ray-http-upgrade-fast-open']))
+         out.type='httpupgrade'
+         if(out.headers?.Host){
+           out.host=str(out.headers.Host,255)
+           delete out.headers.Host
+           if(!Object.keys(out.headers).length)delete out.headers
+         }
+       }
      }
    }
    return out
@@ -17029,7 +17084,14 @@ const InfinCodec=(()=>{
    if(o.type==='http'&&o.tls?.enabled)return 'HTTPS'
    return o.type.toUpperCase()
  }
- function node(o,native,warn){
+ function hopSeconds(v){
+   const m=/^(\d+)(s|m|h)?$/.exec(str(v,16))
+   guard(m)
+   const seconds=Number(m[1])*({h:3600,m:60}[m[2]]||1)
+   guard(seconds===0||seconds>=5&&seconds<=2147483647)
+   return seconds
+ }
+ function node(o,native,warn,restore,link){
    guard(object(o))
    guard(!native||(!o.transport||object(o.transport)&&typeof o.transport.type==='string')&&(!o.tls||object(o.tls)))
    const proto=str(o.type,20).toLowerCase(),type=aliases.get(proto)||proto
@@ -17069,9 +17131,13 @@ const InfinCodec=(()=>{
    }
    if(type==='vless'&&o.encryption)guard(o.encryption==='none')
    if(type==='vmess'){
-     n.security=o.security||o.cipher||'auto'
-     guard(['auto','none','zero','aes-128-gcm','chacha20-poly1305','aes-128-ctr'].includes(n.security))
-     n.alter_id=num(o.alter_id??o.alterId??0)
+     n.security=str(o.security||o.cipher||'auto',32).toLowerCase()
+     guard(['auto','none','zero','aes-128-gcm','chacha20-poly1305','aes-128-cfb'].includes(n.security)||restore&&n.security==='aes-128-ctr')
+     n.alter_id=num(o.alter_id??o.alterId??o['alter-id']??0)
+     for(const key of ['global_padding','authenticated_length']){
+       const v=o[key]??o[key.replace('_','-')]
+       if(v!=null){guard(flag(v)||disabled(v));n[key]=flag(v)}
+     }
    }
    if(type==='vless'&&o.flow!=null&&o.flow!==''){guard(o.flow==='xtls-rprx-vision');n.flow=o.flow}
    if(type==='vless'||type==='vmess'){
@@ -17079,14 +17145,14 @@ const InfinCodec=(()=>{
      if(enc){guard(['xudp','packetaddr'].includes(enc));n.packet_encoding=enc}
    }
    if(['vless','vmess','trojan'].includes(type)){
-     const transport=transportFor(o,native)
+     const transport=transportFor(o,native,warn)
      if(transport)n.transport=transport
    }
    if(['shadowsocks','trojan','hysteria2','tuic'].includes(type))n.password=str(o.password)
    if(type==='shadowsocks'){
      n.method=str(o.method||o.cipher,64).toLowerCase()
      if(n.method==='chacha20-poly1305')n.method='chacha20-ietf-poly1305'
-     guard(/^(?:2022-blake3-(?:aes-(?:128|256)-gcm|chacha20-poly1305)|none|aes-(?:128|192|256)-(?:gcm|cfb|ctr)|x?chacha20-ietf-poly1305|rc4-md5|chacha20(-ietf)?|xchacha20)$/.test(n.method))
+     guard(/^(?:2022-blake3-(?:aes-(?:128|256)-gcm|chacha20-poly1305)|none|aes-(?:128|192|256)-(?:gcm|cfb|ctr)|x?chacha20-ietf-poly1305|rc4-md5|chacha20-ietf|xchacha20)$/.test(n.method)||restore&&n.method==='chacha20')
      if(o.plugin){
        guard(['obfs','obfs-local','v2ray-plugin'].includes(o.plugin))
        n.plugin=o.plugin==='obfs'?'obfs-local':o.plugin
@@ -17102,8 +17168,20 @@ const InfinCodec=(()=>{
      if(c){guard(['new_reno','cubic','bbr'].includes(c));n.congestion_control=c}
      const udp=o.udp_relay_mode||o['udp-relay-mode']
      if(udp){guard(['native','quic'].includes(udp));n.udp_relay_mode=udp}
+     for(const k of ['udp_over_stream','zero_rtt_handshake']){
+       const v=o[k]??o[k.replaceAll('_','-')]
+       if(v!=null){guard(flag(v)||disabled(v));n[k]=flag(v)}
+     }
+     guard(!n.udp_over_stream||!udp)
    }
    if(type==='hysteria2'){
+     const interval=o.hop_interval??o['hop-interval'],maximum=o.hop_interval_max??o['hop-interval-max']
+     if(interval!=null||maximum!=null){
+       const min=hopSeconds(interval),max=maximum==null?0:hopSeconds(maximum)
+       guard(!max||min&&min<=max)
+       n.hop_interval=min+'s'
+       if(max)n.hop_interval_max=max+'s'
+     }
      if(o.obfs){
        const alg=object(o.obfs)?o.obfs.type:o.obfs
        guard(alg==='salamander')
@@ -17123,8 +17201,18 @@ const InfinCodec=(()=>{
      }
    }
    const tls=tlsFor(o,type,native,warn)
+   if(!native&&!link&&tls&&!tls.server_name&&!tls.disable_sni&&n.transport?.type==='ws'&&n.transport.headers?.Host){
+     const h=n.transport.headers.Host
+     const value=Array.isArray(h)?h[0]:h
+     if(value)tls.server_name=host(value.replace(/^([^:]+):\d+$/,'$1'))
+   }
    if(tls)n.tls=tls
    if(type==='http')httpTransport(n,o,httpMode,warn)
+   if(native&&Array.isArray(o.network)){
+     const networks=o.network
+     guard(networks.length>=1&&networks.length<=2&&new Set(networks).size===networks.length&&networks.every(v=>['tcp','udp'].includes(v)))
+     if(networks.length===1)o={...o,network:networks[0]}
+   }
    if(type==='socks'&&tls){
      tlsGuard(n.version==='5'&&!tls.reality,warn)
      const both=Array.isArray(o.network)&&o.network.length===2&&o.network.includes('tcp')&&o.network.includes('udp')
@@ -17134,9 +17222,16 @@ const InfinCodec=(()=>{
      n.network=both||flag(o.udp)?['tcp','udp']:'tcp'
      if(both||flag(o.udp))warn('SOCKS5 的 TLS 只加密控制连接和 TCP，已显式开启的 UDP 数据报不受这层 TLS 保护。')
    }else if(native&&o.network&&type!=='http'){
-     guard(['tcp','udp'].includes(o.network))
+     guard(Array.isArray(o.network)||['tcp','udp'].includes(o.network))
      n.network=o.network
    }else if((o.udp===false||o.udp==='false')&&type!=='http')n.network='tcp'
+   if(type==='anytls'&&n.network&&!restore){
+     if(!Array.isArray(n.network)){
+       warn('当前内核不支持 AnyTLS 单独限制 TCP 或 UDP，已跳过该节点。')
+       guard(false)
+     }
+     delete n.network
+   }
    if(o.multiplex||o.smux||o.mux||o.headers&&!n.headers||o.tfo||o.bind_interface||o.tls?.fragment||o.domain_resolver)
      warn('仅保留节点常用参数，复用、拨号等附加设置未导入。')
    return n
@@ -17159,6 +17254,8 @@ const InfinCodec=(()=>{
    if(!detail.server_ports&&!detail.ports&&(!['string','number'].includes(typeof port)||!/^\d{1,10}$/.test(port)||+port<1||+port>65535))return label+'端口应为 1 至 65535'
    if(['vmess','vless','tuic'].includes(kind)&&(typeof detail.uuid!=='string'||!/^(?:[\da-f]{32}|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i.test(detail.uuid)))return label+'请核对 UUID'
    if(kind==='ssh')return label+'请核对主机公钥、用户名和登录方式'
+   if(kind==='vmess'&&String(detail.security||detail.cipher).toLowerCase()==='aes-128-ctr')return label+'内核不支持 aes-128-ctr，请向服务商核对加密方式'
+   if(kind==='shadowsocks'&&String(detail.method||detail.cipher).toLowerCase()==='chacha20')return label+'内核不支持旧版 chacha20，请向服务商核对加密方式'
    if(detail.plugin||detail.plugin_opts)return label+'请核对插件及其参数'
    return label+'请核对地址、凭据、TLS 和传输参数'
  }
@@ -17182,14 +17279,138 @@ const InfinCodec=(()=>{
      }
    }})
  }
- function parse(text){
+ // Xray uses both flat settings and the older vnext/users or servers arrays.
+ // Import a single independent endpoint only. Reject ambiguous or unsupported
+ // transport and TLS options before handing off to the native node validator.
+ function fromXray(row,warn){
+   const fields=(o,keys)=>{
+     const allowed=keys.split(' ')
+     guard(object(o)&&Object.keys(o).every(k=>allowed.includes(k)||o[k]==null||o[k]===''||Array.isArray(o[k])&&!o[k].length))
+     return o
+   }
+   const one=list=>{guard(Array.isArray(list)&&list.length===1&&object(list[0]));return list[0]}
+   fields(row,'protocol tag settings streamSettings mux remarks')
+   const type=row.protocol,settings=row.settings,hy=type==='hysteria'
+   guard(['vmess','vless','trojan','shadowsocks','hysteria'].includes(type)&&object(settings))
+   const n={type:hy?'hysteria2':type,tag:row.tag||row.remarks},vm=type==='vmess',uuid=vm||type==='vless'
+   let server=settings,user=settings
+   if(uuid&&settings.vnext!=null){
+     fields(settings,'vnext multiplex packetEncoding')
+     server=fields(one(settings.vnext),'address port users')
+     user=one(server.users)
+   }else if(!uuid&&!hy&&settings.servers!=null){
+     fields(settings,'servers multiplex')
+     server=user=one(settings.servers)
+   }
+   const common=(server===user?'address port ':'')+'email level multiplex '
+   fields(user,common+(hy?'version':vm?'id alterId security experiments globalPadding authenticatedLength packetEncoding':
+     uuid?'id encryption flow packetEncoding':type==='trojan'?'password':'password method ota uot'))
+   n.server=server.address;n.server_port=server.port
+   if(uuid){
+     n.uuid=user.id
+     const packet=user.packetEncoding||settings.packetEncoding
+     if(packet){
+       guard(!user.packetEncoding||!settings.packetEncoding||user.packetEncoding===settings.packetEncoding)
+       n.packet_encoding=packet
+     }
+     if(vm){
+       n.security=user.security||'auto';n.alter_id=user.alterId??0
+       if(user.experiments){
+         guard(/^AuthenticatedLength\|?$/.test(str(user.experiments))&&user.authenticatedLength!==false)
+         n.authenticated_length=true
+       }
+       if(user.authenticatedLength!=null)n.authenticated_length=user.authenticatedLength
+       if(user.globalPadding!=null)n.global_padding=user.globalPadding
+     }else{
+       guard(!user.encryption||user.encryption==='none')
+       if(user.flow)n.flow=user.flow
+     }
+   }else if(!hy){
+     n.password=user.password
+     if(type==='shadowsocks'){
+       guard(!user.ota&&!user.uot)
+       n.method=user.method
+     }
+   }
+   const s=row.streamSettings??{},network=s.network||'tcp',security=s.security||'none'
+   const tcp=network==='tcp'||network==='raw'
+   guard(hy?network==='hysteria'&&security==='tls':tcp||['ws','grpc','httpupgrade'].includes(network))
+   guard(['none','tls','reality'].includes(security))
+   guard(type!=='shadowsocks'||tcp&&security==='none')
+   guard(type!=='trojan'||security!=='none')
+   const active=tcp?'tcpSettings rawSettings':network+'Settings'
+   fields(s,'network security finalmask '+active+(security==='none'?'':' '+security+'Settings'))
+   if(s.finalmask!=null)fields(s.finalmask,'')
+   if(hy){
+     const h=fields(s.hysteriaSettings,'version auth')
+     guard(num(settings.version)===2&&num(h.version)===2)
+     n.password=str(h.auth)
+   }else if(tcp){
+     guard(!s.tcpSettings||!s.rawSettings)
+     const conf=fields(s.tcpSettings??s.rawSettings??{},'header acceptProxyProtocol')
+     guard(!conf.acceptProxyProtocol)
+     if(conf.header!=null)guard(fields(conf.header,'type').type==='none')
+   }else if(network==='grpc'){
+     const g=fields(s.grpcSettings??{},'serviceName multiMode authority idle_timeout health_check_timeout permit_without_stream initial_windows_size')
+     guard(!g.multiMode&&!g.authority&&!g.idle_timeout&&!g.health_check_timeout&&!g.permit_without_stream&&!g.initial_windows_size)
+     n.transport={type:'grpc',service_name:g.serviceName||''}
+   }else{
+     const w=fields(s[network+'Settings']??{},'host path headers acceptProxyProtocol heartbeatPeriod')
+     guard(!w.acceptProxyProtocol&&!w.heartbeatPeriod&&object(w.headers??{}))
+     const headers={...w.headers},keys=Object.keys(headers).filter(k=>k.toLowerCase()==='host')
+     guard(keys.length<=1)
+     const header=keys.length?headers[keys[0]]:undefined
+     if(keys.length){
+       guard(typeof header==='string'&&header&&(!w.host||w.host===header))
+       delete headers[keys[0]]
+     }
+     const transport={type:network,path:w.path||'/'},domain=w.host||header
+     if(network==='ws'){
+       if(domain)headers.Host=domain
+       wsEarlyData(transport)
+     }else if(domain)transport.host=domain
+     if(Object.keys(headers).length)transport.headers=headers
+     n.transport=transport
+   }
+   if(security!=='none'){
+     const reality=security==='reality',t=fields(s[security+'Settings']??{},'serverName fingerprint '+(reality?
+       'publicKey password shortId show spiderX':'alpn allowInsecure minVersion maxVersion'))
+     const tls={enabled:true}
+     if(t.serverName)tls.server_name=t.serverName
+     if(t.fingerprint&&t.fingerprint!=='none')tls.utls={enabled:true,fingerprint:t.fingerprint}
+     if(reality){
+       guard(t.fingerprint!=='none'&&(!t.password||!t.publicKey||t.password===t.publicKey))
+       tls.reality={enabled:true,public_key:t.publicKey||t.password,short_id:t.shortId??''}
+       if(t.spiderX)warn('当前内核不支持 Reality 的 spiderX，已略过该选项。')
+     }else{
+       if(t.allowInsecure!=null)tls.insecure=t.allowInsecure
+       if(t.alpn)tls.alpn=t.alpn
+       if(t.minVersion)tls.min_version=t.minVersion
+       if(t.maxVersion)tls.max_version=t.maxVersion
+     }
+     n.tls=tls
+   }
+   if([row.mux,settings.multiplex,user.multiplex].some(m=>m&&m.enabled!==false))warn('已提取独立节点，未导入 Xray 的多路复用设置。')
+   return n
+ }
+ // Match Mihomo on the core's architecture, even for a remote web console.
+ let clashVMessCipher='aes-128-gcm'
+ function setCoreArch(arch){
+   if(typeof arch==='string'&&arch)clashVMessCipher=['amd64','arm64','s390x'].includes(arch)?'aes-128-gcm':'chacha20-poly1305'
+ }
+ function resolveClashVMess(node){
+   if(node.type!=='vmess'||node.security!=='auto')return false
+   node.security=clashVMessCipher
+   return true
+ }
+ function parse(text,options){
    const outbounds=[],warnings=new Set(),names=new Set(),count=new Map()
    const warn=note=>warnings.add(note)
    let format='未知',failed=0,ignored=0,size=0,nodesOnly=false
    const positions=[],notes=[]
    try{
      guard(typeof text==='string'&&text.length<=4*1024*1024)
-     let input=text.trim(),native=false,rows,source=text
+     let input=text.trim(),native=false,rows,source=text,xray=false
      guard(input)
      if(!input.includes('://')&&/^[\da-zA-Z+/=_\s-]+$/.test(input)){
        source=b64(input);input=source.trim();format='Base64'
@@ -17224,7 +17445,24 @@ const InfinCodec=(()=>{
        let obj
        try{obj=JSON.parse(input)}
        catch{obj=loadYAML(input)}
-       if(object(obj)&&(Array.isArray(obj.outbounds)||Array.isArray(obj.endpoints))){native=true;rows=[...(obj.outbounds||[]),...(obj.endpoints||[])]}
+       const docs=Array.isArray(obj)?obj:[obj]
+       // 3X-UI may return one Xray profile per endpoint. Do not dispatch
+       // arbitrary Xray settings as sing-box nodes, even in mixed documents.
+       xray=docs.some(d=>object(d)&&(typeof d.protocol==='string'||Array.isArray(d.outbounds)&&d.outbounds.some(r=>object(r)&&typeof r.protocol==='string')))
+       if(xray){
+         native=true;nodesOnly=true;rows=[]
+         for(const doc of docs){
+           const items=Array.isArray(doc?.outbounds)?doc.outbounds:[doc]
+           const limit=Math.min(items.length,5000-rows.length)
+           failed+=items.length-limit
+           for(let j=0;j<limit;j++){
+             const r=items[j]
+             rows.push(object(r)&&doc.remarks&&(!r.tag||r.tag==='proxy')?{...r,tag:doc.remarks}:r)
+           }
+         }
+         if(failed)warn('节点数量超过 5000，仅处理前 5000 项。')
+       }
+       else if(object(obj)&&(Array.isArray(obj.outbounds)||Array.isArray(obj.endpoints))){native=true;rows=[...(obj.outbounds||[]),...(obj.endpoints||[])]}
        else if(object(obj)&&(Array.isArray(obj.proxies)||Array.isArray(obj.Proxy)||object(obj['proxy-providers']))){
          const local=obj.proxies||obj.Proxy||[]
          guard(Array.isArray(local)&&!(obj.proxies&&obj.Proxy))
@@ -17246,7 +17484,7 @@ const InfinCodec=(()=>{
        else if(object(obj)&&obj.type){native=!!(obj.server_port||obj.server_ports);rows=[obj]}
        else if(Array.isArray(obj)){rows=obj;native=rows.some(o=>object(o)&&(o.server_port||o.server_ports))}
        guard(rows)
-       format=native?'sing-box JSON':'Clash YAML'
+       format=xray?'Xray JSON':native?'sing-box JSON':'Clash YAML'
        if(obj?.route||obj?.rules||obj?.inbounds||obj?.dns||obj?.['proxy-groups'])nodesOnly=true
        if(nodesOnly)warn('仅提取独立节点，不载入原配置的入站、DNS、路由和策略组。')
      }
@@ -17255,6 +17493,10 @@ const InfinCodec=(()=>{
      for(const [index,raw] of rows.slice(0,5000).entries()){
        let detail=raw
        try{
+         if(xray){
+           if(['freedom','blackhole','dns','loopback'].includes(raw?.protocol)){ignored++;continue}
+           detail=fromXray(raw,warn)
+         }
          if(object(raw)&&(native?['selector','urltest','block','direct','dns']:['direct','reject','reject-drop','pass','compatible']).includes(raw.type)){
            ignored++
            nodesOnly=true
@@ -17263,7 +17505,8 @@ const InfinCodec=(()=>{
          }
          const local=typeof raw==='string'&&raw.startsWith('infin://node/')
          if(typeof raw==='string')detail=local?JSON.parse(b64(raw.slice(13))):unpack(raw,warn)
-         const parsed=node(detail,typeof raw==='string'?local:native,warn)
+         const parsed=node(detail,typeof raw==='string'?local:native,warn,options?.restore===true&&native&&!xray,typeof raw==='string')
+         if(format==='Clash YAML'&&object(raw)&&!options?.proxyProfile)resolveClashVMess(parsed)
          const key=parsed.tag
          let id=count.get(key)||1
          while(names.has(parsed.tag)){
@@ -17278,7 +17521,7 @@ const InfinCodec=(()=>{
          failed++
          if(notes.length<6){
            const place=positions.length?'第 '+positions[index]+' 行':'第 '+(index+1)+' 项'
-           notes.push(place+' · '+explainEntry(raw,detail))
+           notes.push(place+' · '+(xray?'Xray 出站不兼容，请检查协议、传输、TLS 或上游代理依赖':explainEntry(raw,detail)))
          }
        }
      }
@@ -17353,7 +17596,7 @@ const InfinCodec=(()=>{
      return JSON.stringify(canonical(restored))===JSON.stringify(canonical(o))?uri:''
    }catch{return ''}
  }
- return {parse,share,protocolName,rocketOptions,subscriptionURL,canonical}
+ return {parse,share,protocolName,rocketOptions,subscriptionURL,canonical,resolveClashVMess,setCoreArch}
 
 })()
 
@@ -17585,6 +17828,8 @@ const InfinProxyProfile=(()=>{
     headers[key]=part.slice(colon+1).trim()
    }
    n['ws-opts']={path:args['ws-path'],headers:Object.keys(headers).length?headers:undefined}
+   delete n['ws-path']
+   delete n['ws-headers']
   }else check(!args['ws-path']&&!args['ws-headers'],'使用 ws-path 或 ws-headers 时请指定 ws=true')
   if(useGRPC){n.network='grpc';n.serviceName=args['grpc-service-name']}
   else check(!args['grpc-service-name'],'使用 grpc-service-name 时请指定 grpc=true')
@@ -17614,7 +17859,7 @@ const InfinProxyProfile=(()=>{
    try{
     const [name,data,detour,shadowrocket]=proxy(line,blocks,subscription)
     if(shadowrocket)format='Shadowrocket'
-    const r=InfinCodec.parse(JSON.stringify(data))
+    const r=InfinCodec.parse(JSON.stringify(data),{proxyProfile:true})
     check(r.outbounds.length===1&&!r.skipped,'节点参数无效，请核对协议、端口、密钥和传输选项')
     const node=r.outbounds[0]
     check(node.tag===name&&!names.has(name),'节点名称重复或与内置策略冲突')
@@ -19673,6 +19918,7 @@ function deskCanClose(){
 }
 async function deskLoadWindows(){
  const encrypted=localStorage.getItem(deskPasswordKey)
+ const changes={}
  if(encrypted!==null){
   const value=JSON.parse(encrypted)
   if(value?.type!=='infin-v1'||!value.salt||!value.iv||!value.data)throw new Error()
@@ -19684,16 +19930,18 @@ async function deskLoadWindows(){
   if(ok!==true)throw new Error()
   if(record!==null){
    if(!record?.model||![0,1,2].includes(record.mode)||typeof record.system!=='boolean')throw new Error()
-   const next=validateProfile(record.model)
+   const next=validateProfile(record.model,changes)
    next.mode=record.mode;next.system=record.system
    model=next
    // A running core alone does not tell us whether this saved model is live.
-   if(inlineWindows&&stat.running&&Number.isInteger(appliedPid)&&appliedPid>0&&appliedPid===stat.pid){
+   if(!changes.clashVMess&&inlineWindows&&stat.running&&Number.isInteger(appliedPid)&&appliedPid>0&&appliedPid===stat.pid){
     runKey=String(appliedPid)
    }
   }
  }
  deskWinReady=true
+ // Keep the native tray configuration in sync without restarting a live core.
+ if(changes.clashVMess)await deskSave()
 }
 // Keep navigation, refresh jobs and autosave inactive until the saved model
 // has been validated. Only an explicit null record means a new workspace.
@@ -24928,7 +25176,7 @@ function studioSubText(p){
  if(typeof p.sourceText==='string'&&p.sourceText&&p.sourceNodes===sourceStamp(p.nodes))return p.sourceText
  return p.nodes.length?JSON.stringify({outbounds:p.nodes},null,2):''
 }
-function studioSubDecode(text,allowBlank=false){
+function studioSubDecode(text,allowBlank=false,preview=false){
  if(typeof text!=='string'||encoder.encode(text).length>4194304)issue('源文件不能超过 4 MiB。')
  if(!text.trim()&&allowBlank)return {format:'手动编写',warnings:[],outbounds:[],skipped:0}
  // An older subscription may only hold the validated node model. As in
@@ -24948,7 +25196,8 @@ function studioSubDecode(text,allowBlank=false){
   })
   return parsed
  }
- return requireSubscriptionNodes(parse(text))
+ const result=parse(text)
+ return preview&&result.outbounds.length?result:requireSubscriptionNodes(result)
 }
 function studioSubFrequency(p,raw){
  const j=model.profiles.indexOf(p)
@@ -25036,7 +25285,7 @@ async function studioSubsAction(code){
 // Work against a candidate so bad input can never replace a working feed.
 // A timer only owns remote nodes. A user-edited document owns its entire set
 // until explicitly restored, including deletions, additions and renames.
-function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downloaded,subscriptionClient=savedFeedClient(p)}){
+function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downloaded,subscriptionClient=savedFeedClient(p),view,confirmPartial}){
  if(p&&!model.profiles.includes(p))issue('订阅已变化，请重新打开。')
  const remote=kind==='url'
  const address=remote?subscriptionAddress(url):'',client=remote?feedClient(subscriptionClient):''
@@ -25046,8 +25295,12 @@ function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downlo
  const label=String(name||'').trim()||(address?new URL(address).hostname:'订阅 '+(model.profiles.length+1))
  if(label.length>64||/[\u0000-\u001f\u007f]/.test(label))issue('请将订阅名称缩短至 64 个字符以内。')
  let next={...p}
- if(!same){
-  const parsed=studioSubDecode(text,!remote&&kind==='blank')
+ if(same&&view?.reparsed){
+  next.nodes=view.nodes
+  studioSubSource(next,text)
+ }else if(!same){
+  const parsed=studioSubDecode(text,!remote&&kind==='blank',!!confirmPartial)
+  if(parsed.skipped&&!confirmPartial(parsed))return null
   if(remote&&downloaded!==undefined&&p){
    const reset=address!==p.url||localEdit||!!p.sourceEdited
    next=refreshedProfile(p,parsed,reset,text).profiles[model.profiles.indexOf(p)]
@@ -25061,6 +25314,11 @@ function studioSubCandidate(p,{kind,text,name,url,minutes,enabled,consent,downlo
   next.sourceEdited=localEdit
  }
  Object.assign(next,{name:label,url:address,sourceKind:kind,enabled})
+ // Keep the source intact. Only the edited nodes override a later refresh.
+ if(view)for(const [index,node] of view.edits){
+  if(next.nodes[index]?.tag!==view.nodes[index].tag)issue('节点已变化，请重新检查订阅。')
+  next=editSourceNode(next,index,node)
+ }
  setFeedClient(next,client)
  studioSubPeriod(next,remote?minutes:0)
  setDoh(next,!!consent&&remote)
@@ -25084,11 +25342,14 @@ function studioSubEditor(p,kind){
   '<div class="ss-file" data-file>'+input('file','选择本地文件或二维码图片','','type="file" accept=".txt,.yaml,.yml,.json,.conf,.ini,.list,.png,.webp,.jpg,.jpeg,text/plain"')+'</div>'+
   '<div class="ss-feedback" role="status" data-feedback></div>'+
   '<div class="ss-codebar">'+i('file-text',16)+'<label for="ss-code">源文件</label>'+
+  '<button data-node-view type="button" class="work-btn">编辑节点</button>'+
   '<button data-check type="button" class="work-btn">'+i('check',15)+'检查</button></div>'+
-  '<textarea name="source" id="ss-code" spellcheck="false" autocapitalize="off" autocomplete="off" rows="8" placeholder="粘贴 Clash YAML、Shadowrocket 订阅、节点分享链接或 sing-box JSON。只导入节点，忽略策略组和规则。"></textarea>'+
+  '<div data-decoded hidden><label class="w-field"><select data-node-picker aria-label="选择节点"></select></label>'+
+  '<textarea id="ss-entry" spellcheck="false" autocapitalize="off" autocomplete="off" rows="10" aria-label="节点配置"></textarea></div>'+
+  '<textarea name="source" id="ss-code" spellcheck="false" autocapitalize="off" autocomplete="off" rows="8" placeholder="粘贴 Clash YAML、Base64、节点分享链接、sing-box 或 Xray JSON。只导入独立节点。"></textarea>'+
   '<div class="ss-foot">'+checked('enabled','启用此订阅',p?.enabled??true)+
   '<small data-help></small></div>'
- let downloaded,loadedURL='',loadedClient='',loading=false,reading=false,hasChanges=false,loadVersion=0
+ let downloaded,loadedURL='',loadedClient='',loading=false,reading=false,hasChanges=false,loadVersion=0,view
  const current=()=>{
   if(owner!==model||rev!==version||p&&(!model.profiles.includes(p)||JSON.stringify(p)!==original))
    issue('工作区已变化，请重新打开订阅。')
@@ -25102,8 +25363,8 @@ function studioSubEditor(p,kind){
   const retry=trigger&&trigger!==submit
   const matching=downloaded!==undefined?loadedURL===url&&loadedClient===client:p?.url===url&&savedFeedClient(p)===client
   if(remote&&(reading||retry||!matching)){
-   if(!retry&&(source.value!==base||p?.sourceEdited||p?.overrides?.length)&&
-    source.value!==downloaded&&!window.confirm('重新读取将替换编辑框中的内容。保存前不会改动订阅，继续读取吗？'))return false
+   if((nodeChanges()||!retry&&(source.value!==base||p?.sourceEdited||p?.overrides?.length)&&
+    source.value!==downloaded)&&!window.confirm('重新读取将替换编辑框中的内容。保存前不会改动订阅，继续读取吗？'))return false
    const answer=await dns.read(url,trigger,client)
    if(!answer)return false
    current()
@@ -25111,6 +25372,7 @@ function studioSubEditor(p,kind){
    if(!answer.text.trim())issue('来源为空，已保留当前内容。')
    loadedURL=url;loadedClient=client
    dns.reset(url)
+   closeNodes()
    source.value=answer.text
    downloaded=source.value
    hasChanges=true
@@ -25118,14 +25380,19 @@ function studioSubEditor(p,kind){
    inspect()
    return false
   }
+  if(!captureNode())return false
   const text=source.value
   if(p?.nodes.length&&!text.trim()&&!window.confirm('这会清空此订阅中的节点，仍要保存吗？'))return false
-  const {candidate,runtime,next}=studioSubCandidate(p,{
+  const result=studioSubCandidate(p,{
    kind,text,name:data.get('label'),url,subscriptionClient:client,enabled:data.has('enabled'),consent:remote&&dns.remember(url),
    minutes:data.get('frequency')==='custom'?data.get('minutes'):data.get('frequency'),
-   downloaded:remote?downloaded:undefined
+   downloaded:remote?downloaded:undefined,view,
+   confirmPartial:r=>window.confirm([subscriptionSummary(r),...r.warnings.slice(0,3),'只保存可用节点吗？自动刷新遇到不完整结果时仍会保留原订阅。'].join('\n'))
   })
-  if(p?.overrides?.length&&!next.overrides?.length&&!window.confirm('保存将用编辑框中的节点替代原有的本机节点覆盖。继续吗？'))return false
+  if(!result)return false
+  const {candidate,runtime,next}=result
+  const kept=new Set(next.overrides?.map(o=>o.source))
+  if(p?.overrides?.some(o=>!kept.has(o.source))&&!window.confirm('保存将用编辑框中的节点替代原有的本机节点覆盖。继续吗？'))return false
   const drop=remote&&subscriptionDrop(p,next.nodes.length)
   if(drop&&!window.confirm(drop+'确认用这些节点替换原订阅吗？'))return false
   if(runtime&&next.enabled&&list(candidate).length)await checkSourceModel(candidate)
@@ -25143,6 +25410,7 @@ function studioSubEditor(p,kind){
  dialog.classList.add('ss-dialog')
  const get=s=>form.querySelector(s),fields=form.elements,source=fields.source
  const submit=get('footer [type=submit]'),feedback=get('[data-feedback]')
+ const entry=get('#ss-entry'),picker=get('[data-node-picker]'),switcher=get('[data-node-view]'),caption=get('.ss-codebar label')
  const error=get('.w-error')
  source.value=base
  fields.url.value=p?.url||''
@@ -25152,16 +25420,79 @@ function studioSubEditor(p,kind){
   const remote=kind==='url'
   const local=remote&&(downloaded===undefined?p?.sourceEdited||source.value!==base:source.value!==downloaded)
   get('[data-help]').textContent=local?'本地修改仅保存在本机，自动更新将暂停。':
+   view?remote?'以 JSON 编辑节点。刷新时保留本机修改，可在「还原来源」中清除。':'以 JSON 编辑节点。点击「保存订阅」一起保存。':
    p?.nodes.length&&base&&!p.sourceText&&downloaded===undefined?'原文未留存，已从当前节点生成可编辑的 JSON。':
    remote?'仅同步节点。请妥善保管地址和源文件中的凭据。':kind==='file'?'只保存本地副本，不会改写原文件。':'可以先保存空订阅，稍后添加节点。'
  }
- const inspect=()=>{
+ // Keep decoded drafts separate from the source text. Merely inspecting
+ // Base64 must never suspend updates or cause another subscription request.
+ const nodeChanges=()=>view&&(view.reparsed||view.edits.size||entry.value!==view.text)
+ const closeNodes=()=>{
+  view=undefined
+  picker.innerHTML='';entry.value=''
+  get('[data-decoded]').hidden=true;source.hidden=false
+  caption.htmlFor='ss-code';caption.textContent='源文件'
+  switcher.textContent='编辑节点'
+ }
+ const showNode=index=>{
+  view.index=index;picker.value=String(index)
+  entry.value=view.text=JSON.stringify(view.edits.get(index)||view.nodes[index],null,2)
+ }
+ const openNodes=nodes=>{
+  if(!nodes.length)issue('请先读取或粘贴节点。')
+  view={nodes,edits:new Map()}
+  picker.innerHTML=nodes.map((n,i)=>'<option value="'+i+'">'+(i+1)+' · '+esc(n.tag)+'</option>').join('')
+  source.hidden=true;get('[data-decoded]').hidden=false
+  caption.htmlFor='ss-entry';caption.textContent='节点配置'
+  switcher.textContent='源文件'
+  showNode(0);updateHelp()
+  get('[data-decoded]').scrollIntoView?.({block:'nearest'})
+ }
+ const captureNode=()=>{
+  if(!view||entry.value===view.text)return true
+  const {index,nodes,edits}=view,original=nodes[index]
+  const node=parseNodeEdit(entry.value,edits.get(index)||original)
+  if(!node)return false
+  if(nodes.some((n,j)=>j!==index&&(edits.get(j)||n).tag===node.tag))issue('本组已有同名节点。')
+  if(JSON.stringify(InfinCodec.canonical(node))===JSON.stringify(InfinCodec.canonical(original)))edits.delete(index)
+  else edits.set(index,node)
+  view.text=entry.value
+  if(picker.options)picker.options[index].textContent=(index+1)+' · '+node.tag+(edits.has(index)?' *':'')
+  return true
+ }
+ picker.onchange=()=>{
+  const index=Number(picker.value)
+  picker.value=String(view.index)
+  try{
+   if(!captureNode())return
+   error.hidden=true;showNode(index)
+  }catch(ex){dialogError(form,ex)}
+ }
+ const encoded=()=>!!source.value.trim()&&/^[\da-zA-Z+/=_\s-]+$/.test(source.value)
+ const inspect=(edit=false)=>{
+  if(!captureNode())return
   error.hidden=true
   updateHelp()
   feedback.textContent=''
-  const result=studioSubDecode(source.value,kind==='blank')
+  const result=studioSubDecode(source.value,kind==='blank',true)
   const retain=p?.url===loadedURL&&source.value===downloaded&&!p?.sourceEdited
-  const nodes=retain?overridesFor(p,result.outbounds):result.outbounds
+  let nodes=result.outbounds
+  if(p&&downloaded===undefined&&source.value===base){
+   // Old decoders could discard WS options. Only offer an offline rebuild
+   // for the original, unmodified source and the same set of endpoints.
+   const canReparse=!nodeChanges()&&!p.sourceEdited&&!p.overrides?.length&&p.sourceText===base&&
+    p.sourceNodes===sourceStamp(p.nodes)&&!result.skipped&&nodes.length===p.nodes.length&&nodes.length&&
+    nodes.every((n,k)=>['type','tag','server','server_port'].every(key=>n[key]===p.nodes[k][key]))&&
+    JSON.stringify(InfinCodec.canonical(nodes))!==JSON.stringify(InfinCodec.canonical(p.nodes))
+   if(canReparse&&window.confirm('新版从本机保存的原文中解析出了不同的节点参数。预览新版结果吗？保存后才会替换，无需重新下载。')){
+    openNodes(nodes);view.reparsed=true;hasChanges=true
+   }else nodes=p.nodes
+  }
+  else if(p&&downloaded!==undefined&&(p.sourceID||p.externalPrefix||p.externalRelay||p.proxyAlias))
+   nodes=refreshedProfile(p,result,!retain,source.value).profiles[model.profiles.indexOf(p)].nodes
+  else if(retain)nodes=overridesFor(p,nodes)
+  if(!view&&(edit||encoded()))openNodes(nodes)
+  if(view)nodes=view.nodes.map((node,index)=>view.edits.get(index)||node)
   const warnings=result.warnings.filter(w=>!result.ignored||!w.startsWith('已略过内置出站'))
   feedback.textContent=[subscriptionSummary(result),subscriptionDrop(p,nodes.length),...warnings].filter(Boolean).join(' ')
   feedback.scrollIntoView?.({block:'nearest'})
@@ -25177,6 +25508,8 @@ function studioSubEditor(p,kind){
   fields.minutes.disabled=!active
  }
  const select=mode=>{
+  if(nodeChanges()&&!window.confirm('切换导入方式将放弃本次节点修改，继续吗？'))return
+  closeNodes()
   drafts[kind]=source.value
   kind=mode
   loadVersion++;loading=false
@@ -25204,6 +25537,13 @@ function studioSubEditor(p,kind){
   return true
  }
  select(kind)
+ if(p?.nodes.length&&(encoded()||p.format==='Base64'||p.overrides?.length))openNodes(p.nodes)
+ switcher.onclick=()=>{
+  if(view){
+   if(nodeChanges()&&!window.confirm('返回源文件将放弃本次节点修改，继续吗？'))return
+   closeNodes();error.hidden=true;feedback.textContent='';updateHelp()
+  }else try{if(!offerSubscription())inspect(true)}catch(ex){dialogError(form,ex)}
+ }
  for(const choice of form.querySelectorAll('[data-origin]'))choice.onclick=()=>select(choice.dataset.origin)
  fields.frequency.onchange=custom
  fields.url.oninput=()=>{dns.reset(fields.url.value);feedback.textContent=''}
@@ -25222,10 +25562,10 @@ function studioSubEditor(p,kind){
   const id=++loadVersion
   loading=true
   try{
-   if(source.value&&source.value!==base&&!window.confirm('用新文件覆盖编辑框中的内容吗？'))return
+   if((nodeChanges()||source.value&&source.value!==base)&&!window.confirm('用新文件覆盖编辑框中的内容吗？'))return
    const text=await readFile(file)
    if(!dialog.open||id!==loadVersion)return
-   source.value=text
+   closeNodes();source.value=text
    if(offerSubscription())return
    if(!fields.label.value.trim())fields.label.value=file.name.replace(/\.[^.]+$/,'').slice(0,64)
    inspect()
@@ -25234,7 +25574,7 @@ function studioSubEditor(p,kind){
  }
  form.addEventListener('input',e=>{
   hasChanges=true
-  if(e.target===source){
+  if(e.target===source||e.target===entry){
    ++loadVersion;loading=false
    feedback.textContent='';error.hidden=true;updateHelp()
   }
@@ -25242,7 +25582,7 @@ function studioSubEditor(p,kind){
  const discard=()=>!hasChanges||window.confirm('放弃本次未保存的订阅编辑吗？')
  for(const b of form.querySelectorAll('[data-cancel]'))b.onclick=()=>{if(discard())dialog.close()}
  dialog.oncancel=e=>{if(form.dataset.busy||!discard())e.preventDefault()}
- dialog.addEventListener('close',()=>{++loadVersion;source.value='';fields.url.value='';downloaded=undefined},{once:true})
+ dialog.addEventListener('close',()=>{++loadVersion;closeNodes();source.value='';fields.url.value='';downloaded=undefined},{once:true})
  return form
 }
 
@@ -26603,13 +26943,16 @@ function serverAuthenticate(){
   try{
    const {model:record,...state}=await api('server/state')
    if(!Number.isSafeInteger(state.revision)||typeof state.running!=='boolean')issue('服务器版本不匹配，请重新连接。')
-   try{model=record===null?blank():validateProfile(record)}
+   InfinCodec.setCoreArch(state.coreArch)
+   const changes={}
+   try{model=record===null?blank():validateProfile(record,changes)}
    catch{issue('服务器上的配置无法读取。已停止登录以保护原存档，请检查 workspace.json 或从备份恢复。')}
    serverRevision=state.revision
-   serverStored=JSON.stringify(model)
+   serverStored=changes.clashVMess?'':JSON.stringify(model)
    connected=true;stat=state
-   dirty=state.running&&state.serverPending
+   dirty=state.running&&!!(state.serverPending||changes.clashVMess)
    if(state.running)runKey=String(state.pid)
+   if(changes.clashVMess)await serverSave()
    resolve()
   }catch(e){token='';throw e}
  }))
@@ -26764,7 +27107,16 @@ const checked=(key,title,value=false)=>`<label class="w-check"><input type="chec
 const snippet=(label,body,tools='')=>`<section class="w-block"><div class="w-title"><h2>${esc(label)}</h2><div class="w-actions">${tools}</div></div>${body}</section>`
 const note=text=>`<p class="w-note">${esc(text)}</p>`
 const when=v=>v?new Date(v).toLocaleString('zh-CN',{hour12:false}):'从未更新'
-const parse=txt=>InfinCodec.parse(txt)
+function parse(txt){
+ const result=InfinCodec.parse(txt)
+ // The console rejects external plugins in both saved and isolated configs.
+ // Never remove just the plugin and attempt an unprotected connection.
+ const nodes=result.outbounds.filter(n=>!n.plugin&&!n.plugin_opts)
+ const count=result.outbounds.length-nodes.length
+ if(!count)return result
+ return {...result,outbounds:nodes,skipped:(result.skipped||0)+count,
+  warnings:['当前客户端不加载 Shadowsocks 外部插件，已跳过 '+count+' 个插件节点。',...result.warnings]}
+}
 const blank=()=>({schema:1,profiles:[],groups:[],policy:{...InfinPolicy.defaults(),smartDNS:inlineWindows},picked:'',auto:false,dynamic:'',priority:'',evaluateBeforeUse:false,probe:false,interval:180,tolerance:50,mode:0,system:false})
 const dynamicLabels={smart:'Smart 智能选路',fallback:'按序故障转移','load-balance':'轮询负载均衡'}
 const rates=new Map(),warmDelays=new Map()
@@ -27255,7 +27607,7 @@ const uploads=new Map(),udpChecks=new Map(),measured=new Map()
 const probeNames={delay:'延迟',bandwidth:'下载',upload:'上传',udp:'UDP 应答'}
 const delayTTL=5*60*1000,delayRetention=7*86400000,delayLimit=8192
 const expiredDelays=new Set(),delayRetries=new Map()
-const delayFailures={timeout:'超时',connect:'连接未建立',tls:'TLS 握手未通过',response:'未取得有效响应',status:'目标站未返回 204',failed:'检测未通过'}
+const delayFailures={timeout:'超时',connect:'连接未建立',tls:'TLS 握手未通过',closed:'握手时连接被关闭',certificate:'测速站证书验证失败',response:'未取得有效响应',status:'目标站未返回 204',failed:'检测未通过'}
 const delayExpired=tag=>expiredDelays.has(tag)
 function removeDelay(tag){
  delays.delete(tag);warmDelays.delete(tag);expiredDelays.delete(tag);pendingReuse.delete(tag)
@@ -27901,7 +28253,7 @@ function save(){
   return true
  }).catch(()=>{say('无法保存，请导出备份。');return false})
 }
-function validateProfile(next){
+function validateProfile(next,changes){
  const ensure=ok=>{if(!ok)throw Error()}
  const range=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max
  ensure(next.schema===1&&Array.isArray(next.profiles)&&[0,1,2].includes(next.mode)&&next.policy)
@@ -27931,15 +28283,28 @@ function validateProfile(next){
   }
   // An older editor may have changed the URL while keeping unknown fields.
   if(!dohAllowed(profile))setDoh(profile,false)
+  // The stored format records the decoded content. A Clash request header
+  // can also return native JSON, Xray profiles or Base64 share links.
+  const oldClash=profile.format==='Clash YAML'&&profile.nodes.some(n=>n?.type==='vmess'&&n.security==='auto')
+  const edited=oldClash&&new Set(profile.overrides?.map(o=>o.node.tag))
+  const sourceMatches=oldClash&&profile.sourceText&&typeof sourceStamp==='function'&&profile.sourceNodes===sourceStamp(profile.nodes)
+  let upgraded=false
   profile.nodes=profile.nodes.map(node=>{
    ensure(node&&typeof node.tag==='string'&&typeof node.type==='string')
    // The standalone importer must still reject outbounds with dependencies.
    // Only a workspace can restore a detour and validate its complete graph.
    const {detour,...independent}=node
-   const parsed=parse(JSON.stringify({outbounds:[independent]}))
+   // Keep formerly accepted nodes editable in old backups even when the
+   // installed core cannot use them. New imports still use strict validation.
+   const parsed=InfinCodec.parse(JSON.stringify({outbounds:[independent]}),{restore:true})
    ensure(parsed.outbounds.length===1&&!parsed.skipped)
+   if(oldClash&&!edited.has(node.tag)&&InfinCodec.resolveClashVMess(parsed.outbounds[0]))upgraded=true
    return detour===undefined?parsed.outbounds[0]:InfinProxyProfile.withDetour(parsed.outbounds[0],detour)
   })
+  if(upgraded){
+   if(sourceMatches)profile.sourceNodes=sourceStamp(profile.nodes)
+   if(changes)changes.clashVMess=true
+  }
  }
  next.dynamic??='';next.probe??=false;next.policy.ruleSets??=[]
  if(next.smartProbe!==undefined)validateSmartProbe(next.smartProbe)
@@ -28362,36 +28727,44 @@ function drawSecretQR(f,text){
   f.querySelector('.w-qr').append(c)
  }catch{f.querySelector('.w-qr').textContent='内容过长，请直接复制。'}
 }
+function parseNodeEdit(raw,previous){
+ raw=raw.trim()
+ let value=raw,detour
+ if(raw.startsWith('{')){
+  try{
+   const parsed=JSON.parse(raw)
+   if(parsed.type){detour=parsed.detour;delete parsed.detour;value=JSON.stringify({outbounds:[parsed]})}
+  }catch{issue('JSON 格式错误。')}
+ }
+ const r=parse(value)
+ if(r.outbounds.length!==1||r.skipped)issue('需要一个可完整解析的节点。'+(r.warnings[0]||''))
+ const node=r.outbounds[0]
+ if(detour!==undefined)try{return InfinProxyProfile.withDetour(node,detour)}catch(e){issue(e.message)}
+ if(previous?.detour&&!node.detour&&!window.confirm('这将移除节点的前置代理。确认改为直接连接该节点吗？'))return null
+ return node
+}
 function editNode(k){
  const row=k>=0?list()[k]:null
+ const owner=row&&model.profiles[row.j],original=owner?.nodes[row.k]
  const f=openDialog(row?'编辑节点':'手动添加节点',note('填写单个 sing-box 出站 JSON 或分享链接。手工修改保存在本机，优先于后续更新。可在订阅管理中还原来源。')+`<label class="w-field">节点配置<textarea name="entry" rows="11" required spellcheck="false"></textarea></label>`,d=>{
-  const raw=d.get('entry').trim()
-  let value=raw,detour
-  if(raw.startsWith('{')){
-   try{
-    const parsed=JSON.parse(raw)
-    if(parsed.type){detour=parsed.detour;delete parsed.detour;value=JSON.stringify({outbounds:[parsed]})}
-   }catch{issue('JSON 格式错误。')}
-  }
-  const r=parse(value)
-  if(r.outbounds.length!==1||r.skipped)issue('需要一个可完整解析的节点。'+(r.warnings[0]||''))
-  if(detour!==undefined)try{r.outbounds[0]=InfinProxyProfile.withDetour(r.outbounds[0],detour)}catch(e){issue(e.message)}
-  if(row?.node.detour&&!r.outbounds[0].detour&&!window.confirm('这将移除节点的前置代理。确认改为直接连接该节点吗？'))return false
+  const node=parseNodeEdit(d.get('entry'),original)
+  if(!node)return false
   if(row){
    const p=model.profiles[row.j]
-   const candidate=checkedSourceProfile(p,editSourceNode(p,row.k,r.outbounds[0]))
+   if(p!==owner||p.nodes[row.k]!==original)issue('节点已变化，请重新打开。')
+   const candidate=checkedSourceProfile(p,editSourceNode(p,row.k,node))
    rememberVersion(model,candidate,'编辑节点之前')
    model=candidate
   }
   else{
    let p=model.profiles.find(p=>p.manual&&p.enabled)
-   if(r.outbounds[0].detour)currentModel({...model,profiles:[...model.profiles,{enabled:true,nodes:r.outbounds}]})
+   if(node.detour)currentModel({...model,profiles:[...model.profiles,{enabled:true,nodes:[node]}]})
    if(!p){p={name:'手动添加',manual:true,nodes:[],enabled:true,format:'sing-box',url:'',period:0,at:Date.now()};model.profiles.push(p)}
-   p.nodes.push(r.outbounds[0]);filter='';groupFilter=-1
+   p.nodes.push(node);filter='';groupFilter=-1
   }
   markChanged('节点已保存',true)
  })
- f.elements.entry.value=JSON.stringify(row?row.node:{type:'socks',tag:'本地 SOCKS',server:'127.0.0.1',server_port:1080,version:'5'},null,2)
+ f.elements.entry.value=JSON.stringify(original||{type:'socks',tag:'本地 SOCKS',server:'127.0.0.1',server_port:1080,version:'5'},null,2)
 }
 function profileRows(){
  return model.profiles.map((p,j)=>{
@@ -28734,6 +29107,7 @@ async function refreshRuntime(){
  if(restarted)resetRuntime()
  const switched=stat.network!==undefined&&next.network!==stat.network
  stat=next
+ if(stat.coreArch)InfinCodec.setCoreArch(stat.coreArch)
  if(serverMode)serverObserve(next)
  connected=true;readIssues.status=false
  void readRuleNotices()
@@ -29079,6 +29453,7 @@ async function init(){
    try{
     stat=await api('status')
     if(stat.ok!==true||typeof stat.running!=='boolean'||typeof stat.available!=='boolean')throw new Error()
+    if(stat.coreArch)InfinCodec.setCoreArch(stat.coreArch)
     connected=true
    }catch{
     $('#app').innerHTML='<div class="w-empty"><h3>本机服务暂未连接</h3><p>'+(inlineWindows?'正在自动重试…':'请重新打开 infin，或稍后重试。')+'</p><button class="work-btn">重试</button></div>'

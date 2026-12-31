@@ -225,6 +225,8 @@ const InfinProxyProfile=(()=>{
     headers[key]=part.slice(colon+1).trim()
    }
    n['ws-opts']={path:args['ws-path'],headers:Object.keys(headers).length?headers:undefined}
+   delete n['ws-path']
+   delete n['ws-headers']
   }else check(!args['ws-path']&&!args['ws-headers'],'使用 ws-path 或 ws-headers 时请指定 ws=true')
   if(useGRPC){n.network='grpc';n.serviceName=args['grpc-service-name']}
   else check(!args['grpc-service-name'],'使用 grpc-service-name 时请指定 grpc=true')
@@ -254,7 +256,7 @@ const InfinProxyProfile=(()=>{
    try{
     const [name,data,detour,shadowrocket]=proxy(line,blocks,subscription)
     if(shadowrocket)format='Shadowrocket'
-    const r=InfinCodec.parse(JSON.stringify(data))
+    const r=InfinCodec.parse(JSON.stringify(data),{proxyProfile:true})
     check(r.outbounds.length===1&&!r.skipped,'节点参数无效，请核对协议、端口、密钥和传输选项')
     const node=r.outbounds[0]
     check(node.tag===name&&!names.has(name),'节点名称重复或与内置策略冲突')

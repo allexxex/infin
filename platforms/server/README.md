@@ -1,6 +1,12 @@
-# infin Server · Linux 0.3.24
+# infin Server · Linux 0.3.30
 
 让无桌面的 Linux 服务器运行代理，在另一台电脑的浏览器里管理订阅、节点、Smart 选路、分流规则、DNS 和连接。包内含增强版 sing-box 1.14.12，无需桌面环境或另装内核。默认只代理明确使用本机端口的应用，不改服务器路由、系统代理或 SSH，不开放公网管理或局域网代理。
+
+## 0.3.30 订阅兼容性
+
+在 amd64 和 arm64 上，Clash YAML 的 VMess `cipher: auto` 在导入时转换为 `aes-128-gcm`，适用于 WebSocket、gRPC、TCP 等传输。原生 sing-box JSON 的 `security: auto` 仍由内核处理。检测依据是订阅返回的内容，切换请求标识不会强制改变加密方式。
+
+已有 Clash 订阅可在打开控制台时离线适配。单独编辑过的节点保留本机覆盖，明确指定的其他加密方式保持不变。检查配置并应用后，新连接使用更新后的参数。
 
 ## 安装到普通用户账户
 
@@ -8,9 +14,9 @@
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS.txt
-mkdir infin-server-0.3.24
-tar -xzf infin-server-linux-amd64.tar.gz -C infin-server-0.3.24
-cd infin-server-0.3.24
+mkdir infin-server-0.3.30
+tar -xzf infin-server-linux-amd64.tar.gz -C infin-server-0.3.30
+cd infin-server-0.3.30
 ./install-user.sh
 systemctl --user status infin-server.service --no-pager
 ~/.local/opt/infin-server/infin-server token

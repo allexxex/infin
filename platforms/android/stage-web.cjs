@@ -17,7 +17,7 @@ function edit(a,b) {
 edit(/const hosted=location\.protocol===.*?\nconst active=/s,'const hosted=true\nconst active=')
 edit(/async function api\(endpoint,[\s\S]+?\n\}\nfunction list\(/,local('api.js')+'\nfunction list(')
 edit(/function download\(file,text\)\{[\s\S]+?\n\}/,"function download(file,text){ NativeInfin.save(file,text) }")
-edit(/function init\(\)\{\n if\(hosted\)\{[\s\S]+?\n document\.body\.dataset\.device=/,"function init(){\n token='android'\n document.body.dataset.device=")
+edit(/function init\(\)\{\n if\(hosted\)\{[\s\S]+?\n document\.body\.dataset\.device=/,"function init(){\n token='android'\n InfinCodec.setCoreArch(NativeInfin.coreArch?.()||'arm64')\n document.body.dataset.device=")
 edit("f.querySelector('textarea').value=text","f.querySelector('textarea').value=text\n const share=document.createElement('button');share.type='button';share.className='work-btn';share.textContent='系统分享';share.onclick=()=>NativeInfin.share(text);f.querySelector('.copytext').after(share)")
 edit('const sys=config.inbounds.some(x=>x.set_system_proxy)',"const sys=config.inbounds.some(x=>x.set_system_proxy)\n if(sys||hasTun)issue('请先关闭桌面系统代理和 TUN。启动后，可在概览授权 Android VPN。')")
 edit(/function kernelPage\(\)\{[\s\S]+?\n\}/,[

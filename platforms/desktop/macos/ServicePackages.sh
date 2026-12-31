@@ -2,9 +2,10 @@
 # Build local Installer packages. No installation or system changes at build time.
 set -eu
 umask 022
-[ "$#" -eq 2 ] && [ "$(id -u)" != 0 ] || exit 1
+[ "$#" -eq 3 ] && [ "$(id -u)" != 0 ] || exit 1
 app=$1
 work=$2
+version=$3
 label=local.infin.menu.tun.local
 payload="$work/local-payload"
 install="$work/install-scripts"
@@ -86,7 +87,7 @@ fi
 REMOVE
 chmod 755 "$install/preinstall" "$install/postinstall" "$remove/postinstall"
 for f in "$install/preinstall" "$install/postinstall" "$remove/postinstall"; do /bin/sh -n "$f"; done
-/usr/bin/pkgbuild --identifier "$label" --version 0.3.18.0 --root "$payload" \
+/usr/bin/pkgbuild --identifier "$label" --version "$version.0" --root "$payload" \
     --install-location / --ownership recommended --scripts "$install" "$resources/Install-TUN.pkg"
-/usr/bin/pkgbuild --identifier "$label.remove" --version 0.3.18.0 --nopayload \
+/usr/bin/pkgbuild --identifier "$label.remove" --version "$version.0" --nopayload \
     --scripts "$remove" "$resources/Remove-TUN.pkg"

@@ -102,6 +102,13 @@ enum DecoderService {
             context.evaluateScript(try String(contentsOf: resource, encoding: .utf8))
             guard context.exception == nil else { throw Problem("离线解析组件未能加载。") }
         }
+        #if arch(x86_64)
+        let coreArch = "amd64"
+        #else
+        let coreArch = "arm64"
+        #endif
+        context.evaluateScript("InfinCodec.setCoreArch")?.call(withArguments: [coreArch])
+        guard context.exception == nil else { throw Problem("离线解析组件未能初始化。") }
         return context
     }
 

@@ -22,7 +22,16 @@ const checked=(key,title,value=false)=>`<label class="w-check"><input type="chec
 const snippet=(label,body,tools='')=>`<section class="w-block"><div class="w-title"><h2>${esc(label)}</h2><div class="w-actions">${tools}</div></div>${body}</section>`
 const note=text=>`<p class="w-note">${esc(text)}</p>`
 const when=v=>v?new Date(v).toLocaleString('zh-CN',{hour12:false}):'从未更新'
-const parse=txt=>InfinCodec.parse(txt)
+function parse(txt){
+ const result=InfinCodec.parse(txt)
+ // The console rejects external plugins in both saved and isolated configs.
+ // Never remove just the plugin and attempt an unprotected connection.
+ const nodes=result.outbounds.filter(n=>!n.plugin&&!n.plugin_opts)
+ const count=result.outbounds.length-nodes.length
+ if(!count)return result
+ return {...result,outbounds:nodes,skipped:(result.skipped||0)+count,
+  warnings:['当前客户端不加载 Shadowsocks 外部插件，已跳过 '+count+' 个插件节点。',...result.warnings]}
+}
 const blank=()=>({schema:1,profiles:[],groups:[],policy:{...InfinPolicy.defaults(),smartDNS:inlineWindows},picked:'',auto:false,dynamic:'',priority:'',evaluateBeforeUse:false,probe:false,interval:180,tolerance:50,mode:0,system:false})
 const dynamicLabels={smart:'Smart 智能选路',fallback:'按序故障转移','load-balance':'轮询负载均衡'}
 const rates=new Map(),warmDelays=new Map()
@@ -513,7 +522,7 @@ const uploads=new Map(),udpChecks=new Map(),measured=new Map()
 const probeNames={delay:'延迟',bandwidth:'下载',upload:'上传',udp:'UDP 应答'}
 const delayTTL=5*60*1000,delayRetention=7*86400000,delayLimit=8192
 const expiredDelays=new Set(),delayRetries=new Map()
-const delayFailures={timeout:'超时',connect:'连接未建立',tls:'TLS 握手未通过',response:'未取得有效响应',status:'目标站未返回 204',failed:'检测未通过'}
+const delayFailures={timeout:'超时',connect:'连接未建立',tls:'TLS 握手未通过',closed:'握手时连接被关闭',certificate:'测速站证书验证失败',response:'未取得有效响应',status:'目标站未返回 204',failed:'检测未通过'}
 const delayExpired=tag=>expiredDelays.has(tag)
 function removeDelay(tag){
  delays.delete(tag);warmDelays.delete(tag);expiredDelays.delete(tag);pendingReuse.delete(tag)
@@ -1159,7 +1168,7 @@ function save(){
   return true
  }).catch(()=>{say('无法保存，请导出备份。');return false})
 }
-function validateProfile(next){
+function validateProfile(next,changes){
  const ensure=ok=>{if(!ok)throw Error()}
  const range=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max
  ensure(next.schema===1&&Array.isArray(next.profiles)&&[0,1,2].includes(next.mode)&&next.policy)
@@ -1189,15 +1198,28 @@ function validateProfile(next){
   }
   // An older editor may have changed the URL while keeping unknown fields.
   if(!dohAllowed(profile))setDoh(profile,false)
+  // The stored format records the decoded content. A Clash request header
+  // can also return native JSON, Xray profiles or Base64 share links.
+  const oldClash=profile.format==='Clash YAML'&&profile.nodes.some(n=>n?.type==='vmess'&&n.security==='auto')
+  const edited=oldClash&&new Set(profile.overrides?.map(o=>o.node.tag))
+  const sourceMatches=oldClash&&profile.sourceText&&typeof sourceStamp==='function'&&profile.sourceNodes===sourceStamp(profile.nodes)
+  let upgraded=false
   profile.nodes=profile.nodes.map(node=>{
    ensure(node&&typeof node.tag==='string'&&typeof node.type==='string')
    // The standalone importer must still reject outbounds with dependencies.
    // Only a workspace can restore a detour and validate its complete graph.
    const {detour,...independent}=node
-   const parsed=parse(JSON.stringify({outbounds:[independent]}))
+   // Keep formerly accepted nodes editable in old backups even when the
+   // installed core cannot use them. New imports still use strict validation.
+   const parsed=InfinCodec.parse(JSON.stringify({outbounds:[independent]}),{restore:true})
    ensure(parsed.outbounds.length===1&&!parsed.skipped)
+   if(oldClash&&!edited.has(node.tag)&&InfinCodec.resolveClashVMess(parsed.outbounds[0]))upgraded=true
    return detour===undefined?parsed.outbounds[0]:InfinProxyProfile.withDetour(parsed.outbounds[0],detour)
   })
+  if(upgraded){
+   if(sourceMatches)profile.sourceNodes=sourceStamp(profile.nodes)
+   if(changes)changes.clashVMess=true
+  }
  }
  next.dynamic??='';next.probe??=false;next.policy.ruleSets??=[]
  if(next.smartProbe!==undefined)validateSmartProbe(next.smartProbe)
@@ -1620,36 +1642,44 @@ function drawSecretQR(f,text){
   f.querySelector('.w-qr').append(c)
  }catch{f.querySelector('.w-qr').textContent='内容过长，请直接复制。'}
 }
+function parseNodeEdit(raw,previous){
+ raw=raw.trim()
+ let value=raw,detour
+ if(raw.startsWith('{')){
+  try{
+   const parsed=JSON.parse(raw)
+   if(parsed.type){detour=parsed.detour;delete parsed.detour;value=JSON.stringify({outbounds:[parsed]})}
+  }catch{issue('JSON 格式错误。')}
+ }
+ const r=parse(value)
+ if(r.outbounds.length!==1||r.skipped)issue('需要一个可完整解析的节点。'+(r.warnings[0]||''))
+ const node=r.outbounds[0]
+ if(detour!==undefined)try{return InfinProxyProfile.withDetour(node,detour)}catch(e){issue(e.message)}
+ if(previous?.detour&&!node.detour&&!window.confirm('这将移除节点的前置代理。确认改为直接连接该节点吗？'))return null
+ return node
+}
 function editNode(k){
  const row=k>=0?list()[k]:null
+ const owner=row&&model.profiles[row.j],original=owner?.nodes[row.k]
  const f=openDialog(row?'编辑节点':'手动添加节点',note('填写单个 sing-box 出站 JSON 或分享链接。手工修改保存在本机，优先于后续更新。可在订阅管理中还原来源。')+`<label class="w-field">节点配置<textarea name="entry" rows="11" required spellcheck="false"></textarea></label>`,d=>{
-  const raw=d.get('entry').trim()
-  let value=raw,detour
-  if(raw.startsWith('{')){
-   try{
-    const parsed=JSON.parse(raw)
-    if(parsed.type){detour=parsed.detour;delete parsed.detour;value=JSON.stringify({outbounds:[parsed]})}
-   }catch{issue('JSON 格式错误。')}
-  }
-  const r=parse(value)
-  if(r.outbounds.length!==1||r.skipped)issue('需要一个可完整解析的节点。'+(r.warnings[0]||''))
-  if(detour!==undefined)try{r.outbounds[0]=InfinProxyProfile.withDetour(r.outbounds[0],detour)}catch(e){issue(e.message)}
-  if(row?.node.detour&&!r.outbounds[0].detour&&!window.confirm('这将移除节点的前置代理。确认改为直接连接该节点吗？'))return false
+  const node=parseNodeEdit(d.get('entry'),original)
+  if(!node)return false
   if(row){
    const p=model.profiles[row.j]
-   const candidate=checkedSourceProfile(p,editSourceNode(p,row.k,r.outbounds[0]))
+   if(p!==owner||p.nodes[row.k]!==original)issue('节点已变化，请重新打开。')
+   const candidate=checkedSourceProfile(p,editSourceNode(p,row.k,node))
    rememberVersion(model,candidate,'编辑节点之前')
    model=candidate
   }
   else{
    let p=model.profiles.find(p=>p.manual&&p.enabled)
-   if(r.outbounds[0].detour)currentModel({...model,profiles:[...model.profiles,{enabled:true,nodes:r.outbounds}]})
+   if(node.detour)currentModel({...model,profiles:[...model.profiles,{enabled:true,nodes:[node]}]})
    if(!p){p={name:'手动添加',manual:true,nodes:[],enabled:true,format:'sing-box',url:'',period:0,at:Date.now()};model.profiles.push(p)}
-   p.nodes.push(r.outbounds[0]);filter='';groupFilter=-1
+   p.nodes.push(node);filter='';groupFilter=-1
   }
   markChanged('节点已保存',true)
  })
- f.elements.entry.value=JSON.stringify(row?row.node:{type:'socks',tag:'本地 SOCKS',server:'127.0.0.1',server_port:1080,version:'5'},null,2)
+ f.elements.entry.value=JSON.stringify(original||{type:'socks',tag:'本地 SOCKS',server:'127.0.0.1',server_port:1080,version:'5'},null,2)
 }
 function profileRows(){
  return model.profiles.map((p,j)=>{
@@ -1992,6 +2022,7 @@ async function refreshRuntime(){
  if(restarted)resetRuntime()
  const switched=stat.network!==undefined&&next.network!==stat.network
  stat=next
+ if(stat.coreArch)InfinCodec.setCoreArch(stat.coreArch)
  if(serverMode)serverObserve(next)
  connected=true;readIssues.status=false
  void readRuleNotices()
@@ -2337,6 +2368,7 @@ async function init(){
    try{
     stat=await api('status')
     if(stat.ok!==true||typeof stat.running!=='boolean'||typeof stat.available!=='boolean')throw new Error()
+    if(stat.coreArch)InfinCodec.setCoreArch(stat.coreArch)
     connected=true
    }catch{
     $('#app').innerHTML='<div class="w-empty"><h3>本机服务暂未连接</h3><p>'+(inlineWindows?'正在自动重试…':'请重新打开 infin，或稍后重试。')+'</p><button class="work-btn">重试</button></div>'

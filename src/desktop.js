@@ -8,6 +8,7 @@ function deskCanClose(){
 }
 async function deskLoadWindows(){
  const encrypted=localStorage.getItem(deskPasswordKey)
+ const changes={}
  if(encrypted!==null){
   const value=JSON.parse(encrypted)
   if(value?.type!=='infin-v1'||!value.salt||!value.iv||!value.data)throw new Error()
@@ -19,16 +20,18 @@ async function deskLoadWindows(){
   if(ok!==true)throw new Error()
   if(record!==null){
    if(!record?.model||![0,1,2].includes(record.mode)||typeof record.system!=='boolean')throw new Error()
-   const next=validateProfile(record.model)
+   const next=validateProfile(record.model,changes)
    next.mode=record.mode;next.system=record.system
    model=next
    // A running core alone does not tell us whether this saved model is live.
-   if(inlineWindows&&stat.running&&Number.isInteger(appliedPid)&&appliedPid>0&&appliedPid===stat.pid){
+   if(!changes.clashVMess&&inlineWindows&&stat.running&&Number.isInteger(appliedPid)&&appliedPid>0&&appliedPid===stat.pid){
     runKey=String(appliedPid)
    }
   }
  }
  deskWinReady=true
+ // Keep the native tray configuration in sync without restarting a live core.
+ if(changes.clashVMess)await deskSave()
 }
 // Keep navigation, refresh jobs and autosave inactive until the saved model
 // has been validated. Only an explicit null record means a new workspace.

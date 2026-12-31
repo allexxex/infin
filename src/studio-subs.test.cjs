@@ -22,7 +22,7 @@ function work(){
   'return {get state(){return model},',
   'add(d){const r=studioSubCandidate(null,d);model=r.candidate;return r.next},',
   'edit(p,d){const r=studioSubCandidate(p,d);model=r.candidate;return r.next},',
-  'reload(){model=validateProfile(JSON.parse(JSON.stringify(model)))},',
+  'reload(){model=validateProfile(JSON.parse(JSON.stringify(model)))},stamp:sourceStamp,',
   'page:studioSubsPage,frequency:studioSubFrequency,read:studioSubText,decode:studioSubDecode,action:studioSubsAction,',
   'options:studioSubOptions,guard:studioSubGuard,refresh,schedule,scheduled:deskScheduled,plan:selectionPlan}',
   '})()'
@@ -123,6 +123,73 @@ test('editor rejects invalid, incomplete, oversized, unverified or unsupported s
  assert.equal(api.read(p),origin)
  assert.equal(p.nodes[0].tag,'East')
 })
+test('manual preview can keep compatible nodes with consent while automatic refresh stays atomic',async()=>{
+ const {api,ctx,called,responses}=work()
+ const text=JSON.stringify({outbounds:[
+  {tag:'OK',type:'socks',server:'localhost',server_port:1040},
+  {tag:'plugin',type:'shadowsocks',server:'localhost',server_port:1041,method:'aes-128-gcm',password:'fake',plugin:'obfs-local',plugin_opts:'obfs=tls'},
+  {tag:'unsupported',type:'vmess',server:'localhost',server_port:1042,uuid:'00000000-0000-4000-b000-000000000000',security:'aes-128-ctr'}
+ ]})
+ responses.set(url,text)
+ const f=await api.action('sub-new:url')
+ f.elements.url.value=url
+ await f.save()
+ assert.match(f.querySelector('[data-feedback]').textContent,/跳过 2 项/)
+ ctx.window={confirm:()=>false}
+ assert.equal(await f.save(),false)
+ assert.equal(api.state.profiles.length,0)
+ ctx.window.confirm=()=>true
+ await f.save()
+ const p=api.state.profiles[0]
+ assert.deepEqual(Array.from(p.nodes,n=>n.tag),['OK'])
+ assert.deepEqual(called,[url])
+ responses.set(url,text.replace('1040','1060'))
+ await api.refresh(p)
+ assert.equal(p.nodes[0].server_port,1040)
+})
+test('checking an unmodified legacy source offers offline WebSocket repair without redownloading',async()=>{
+ const {api,called,ctx}=work()
+ const raw=JSON.stringify({proxies:[{type:'trojan',name:'T',server:'localhost',port:443,password:'fake',network:'ws','ws-path':'/fix'}]})
+ // The old decoder stored a node with an empty WS transport, but kept the original text.
+ const previous=api.add(addURL(raw.replace(',"ws-path":"/fix"','')))
+ previous.sourceText=raw
+ ctx.window={confirm:()=>true}
+ const f=await api.action('sub-edit:0')
+ f.querySelector('[data-check]').onclick()
+ assert.equal(JSON.parse(f.querySelector('#ss-entry').value).transport.path,'/fix')
+ await f.save()
+ api.reload()
+ assert.equal(api.state.profiles[0].nodes[0].transport.path,'/fix')
+ assert.deepEqual(called,[])
+})
+test('upgrade legacy Clash auto offline by decoded format, keeping overrides and native feeds independent of request headers',async()=>{
+ const {api,called,responses}=work()
+ const uuid='a996eb31-90a6-4265-b764-e87036054b0d'
+ const row={server:'test.invalid',type:'vmess',port:443,cipher:'auto',network:'grpc',uuid,tls:true}
+ const text=JSON.stringify({proxies:['Legacy','Edited','Explicit'].map(name=>({...row,name}))})
+ const p=api.add({...addURL(text),subscriptionClient:'infin'})
+ p.nodes[0].security=p.nodes[1].security='auto'
+ p.nodes[2].security='chacha20-poly1305'
+ p.sourceNodes=api.stamp(p.nodes)
+ p.overrides=[{source:'Edited',node:p.nodes[1]}]
+ const native=JSON.stringify({outbounds:[{...p.nodes[0],tag:'Native',transport:{type:'ws'}}]})
+ const other='https://other.invalid/feed'
+ api.add({...addURL(native),url:other,subscriptionClient:'clash'})
+ api.reload()
+ const [clash,sing]=api.state.profiles
+ assert.deepEqual(Array.from(clash.nodes,n=>n.security),['aes-128-gcm','auto','chacha20-poly1305'])
+ assert.equal(sing.nodes[0].security,'auto')
+ assert.equal(api.read(clash),text)
+ assert.deepEqual(called,[])
+ responses.set(url,text)
+ responses.set(other,native)
+ await api.refresh(clash);await api.refresh(sing)
+ api.reload()
+ assert.equal(api.state.profiles[0].nodes[0].security,'aes-128-gcm')
+ assert.equal(api.state.profiles[0].nodes[1].security,'auto')
+ assert.equal(api.state.profiles[1].nodes[0].security,'auto')
+ assert.deepEqual(called,[url,other])
+})
 test('legacy node lists reopen as validated sing-box JSON with detours kept intact',()=>{
  const {api}=work()
  const p={nodes:[{type:'socks',server:'127.0.0.1',server_port:18880,tag:'Hop',version:'5'},
@@ -170,6 +237,94 @@ const variants={
  clash:'proxies:\n'+nodes.map((n,j)=>'  - {name: '+n+', type: vless, server: a.example.org, port: 443, uuid: '+uuid+(j===27?', network: ws, ws-opts: {path: /ws}, flow: null':'')+'}').join('\n'),
  shadowrocket:Buffer.from(['STATUS=demo',...nodes.map(n=>'vless://'+uuid+'@a.example.org:443?type=tcp#'+n)].join('\n')).toString('base64')
 }
+const encodedNodes=(port=443)=>Buffer.from(['A','B'].map(name=>'vless://'+uuid+'@a.example.org:'+port+'?type=tcp#'+name).join('\n')).toString('base64url')
+test('decoded node changes survive reload and refresh without freezing the whole feed',async()=>{
+ const {api,called,responses}=work()
+ responses.set(url,encodedNodes())
+ const f=await api.action('sub-new:url')
+ f.elements.url.value=url
+ f.elements.frequency.value='60'
+ assert.equal(await f.save(),false)
+ const entry=f.querySelector('#ss-entry'),picker=f.querySelector('[data-node-picker]')
+ assert.equal(f.elements.source.hidden,true)
+ assert.equal(f.elements.source.value,encodedNodes())
+ assert.equal(JSON.parse(entry.value).tag,'A')
+ entry.value=JSON.stringify({...JSON.parse(entry.value),tag:'Custom',server_port:8443})
+ picker.value='1';picker.onchange()
+ assert.equal(JSON.parse(entry.value).tag,'B')
+ picker.value='0';picker.onchange()
+ assert.equal(JSON.parse(entry.value).server_port,8443)
+ f.querySelector('[data-check]').onclick()
+ await f.save()
+ api.reload()
+ const p=api.state.profiles[0]
+ assert.equal(api.scheduled(p),true)
+ assert.equal(p.sourceEdited,false)
+ assert.equal(p.overrides.length,1)
+ assert.equal(p.overrides[0].source,'A')
+ assert.equal(p.nodes[0].server_port,8443)
+ assert.deepEqual(called,[url])
+ responses.set(url,encodedNodes(9443))
+ await api.refresh(p,true)
+ assert.equal(p.nodes[0].tag,'Custom')
+ assert.equal(p.nodes[0].server_port,8443)
+ assert.equal(p.nodes[1].server_port,9443)
+ api.reload()
+ const edit=await api.action('sub-edit:0')
+ assert.equal(JSON.parse(edit.querySelector('#ss-entry').value).tag,'Custom')
+ edit.querySelector('#ss-entry').value=JSON.stringify({...JSON.parse(edit.querySelector('#ss-entry').value),server_port:11443})
+ await edit.save()
+ const updated=api.state.profiles[0]
+ assert.equal(updated.overrides.length,1)
+ assert.equal(updated.nodes[0].server_port,11443)
+ assert.deepEqual(called,[url,url])
+ await api.refresh(updated,false,null,true)
+ assert.equal(updated.overrides,undefined)
+ assert.equal(updated.nodes[0].tag,'A')
+ assert.equal(updated.nodes[0].server_port,9443)
+ assert.deepEqual(called,[url,url,url])
+})
+test('a pasted Base64 document opens the decoded node picker, rejects broken drafts and saves locally',async()=>{
+ const {api,called}=work()
+ const f=await api.action('sub-new:blank')
+ f.elements.source.value=encodedNodes()
+ f.querySelector('[data-check]').onclick()
+ const entry=f.querySelector('#ss-entry'),picker=f.querySelector('[data-node-picker]')
+ const node=JSON.parse(entry.value)
+ entry.value='{'
+ picker.value='1';picker.onchange()
+ assert.equal(picker.value,'0')
+ assert.equal(entry.value,'{')
+ await assert.rejects(f.save(),/JSON 格式错误/)
+ assert.equal(api.state.profiles.length,0)
+ entry.value=JSON.stringify({...node,tag:'B'})
+ await assert.rejects(f.save(),/同名节点/)
+ entry.value=JSON.stringify({...node,server_port:8443})
+ await f.save()
+ api.reload()
+ const p=api.state.profiles[0]
+ assert.equal(p.nodes[0].server_port,8443)
+ assert.equal(p.nodes[1].server_port,443)
+ assert.equal(p.overrides,undefined)
+ assert.equal(JSON.parse((await api.action('sub-edit:0')).querySelector('#ss-entry').value).server_port,8443)
+ assert.deepEqual(called,[])
+})
+test('inspecting Base64 does not rewrite raw data or create a local override',async()=>{
+ const {api,called}=work()
+ api.add(addURL(encodedNodes()))
+ const f=await api.action('sub-edit:0')
+ f.querySelector('[data-node-view]').onclick()
+ assert.equal(f.elements.source.hidden,false)
+ assert.equal(f.elements.source.value,encodedNodes())
+ f.querySelector('[data-node-view]').onclick()
+ assert.equal(f.elements.source.hidden,true)
+ await f.save()
+ const p=api.state.profiles[0]
+ assert.equal(p.overrides,undefined)
+ assert.equal(api.read(p),encodedNodes())
+ assert.equal(p.sourceEdited,false)
+ assert.deepEqual(called,[])
+})
 test('one default Clash read accepts JSON, YAML or Base64 without comparing counts or re-fetching on save',async()=>{
  for(const [format,text] of Object.entries(variants)){
   const {api,clients,responses}=work()

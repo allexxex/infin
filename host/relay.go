@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net"
-	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -97,30 +95,6 @@ func newPool() *pool {
 func asMap(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func arr(v any) []any            { a, _ := v.([]any); return a }
 
-// sing-box 1.14 maps VMess auto to zero under TLS. Some WebSocket
-// servers reject that mode. Resolve auto only on the runtime copy shared
-// by normal connections and isolated probes, preserving explicit choices.
-func resolveVMessWS(m map[string]any) {
-	out := arr(m["outbounds"])
-	var resolved []any
-	for i, raw := range out {
-		node := asMap(raw)
-		if node["type"] != "vmess" || asMap(node["transport"])["type"] != "ws" || asMap(node["tls"])["enabled"] != true {
-			continue
-		}
-		if security, ok := node["security"]; ok && security != "auto" && security != "" {
-			continue
-		}
-		if resolved == nil {
-			resolved = slices.Clone(out)
-			m["outbounds"] = resolved
-		}
-		copyNode := maps.Clone(node)
-		copyNode["security"] = "aes-128-gcm"
-		resolved[i] = copyNode
-	}
-}
-
 func (p *pool) configure(m map[string]any, plans []GroupPlan) error {
 	guards, err := p.bindExits(m, plans)
 	if err != nil {
@@ -129,7 +103,6 @@ func (p *pool) configure(m map[string]any, plans []GroupPlan) error {
 	if err := p.expandChains(m, plans); err != nil {
 		return err
 	}
-	resolveVMessWS(m)
 	list := arr(m["outbounds"])
 	p.domainNodes = make(map[string]bool)
 	nodes := map[string]int{}

@@ -11,13 +11,16 @@ function serverAuthenticate(){
   try{
    const {model:record,...state}=await api('server/state')
    if(!Number.isSafeInteger(state.revision)||typeof state.running!=='boolean')issue('服务器版本不匹配，请重新连接。')
-   try{model=record===null?blank():validateProfile(record)}
+   InfinCodec.setCoreArch(state.coreArch)
+   const changes={}
+   try{model=record===null?blank():validateProfile(record,changes)}
    catch{issue('服务器上的配置无法读取。已停止登录以保护原存档，请检查 workspace.json 或从备份恢复。')}
    serverRevision=state.revision
-   serverStored=JSON.stringify(model)
+   serverStored=changes.clashVMess?'':JSON.stringify(model)
    connected=true;stat=state
-   dirty=state.running&&state.serverPending
+   dirty=state.running&&!!(state.serverPending||changes.clashVMess)
    if(state.running)runKey=String(state.pid)
+   if(changes.clashVMess)await serverSave()
    resolve()
   }catch(e){token='';throw e}
  }))

@@ -1,4 +1,6 @@
-# infin 0.3.18 R1 · iOS、iPadOS 与 tvOS 预览版
+# infin 0.3.30 R1 · iOS、iPadOS 与 tvOS 预览版
+
+在 iPhone、iPad 和 Apple TV 上导入或刷新 Clash 订阅时，VMess `auto` 在 TCP、gRPC、WebSocket 等传输上均使用 AES-128-GCM。原生 sing-box JSON 和明确指定的加密方式保持原样。旧存档未记录来源格式，已有节点请刷新订阅或重新导入。
 
 **本次请手动更新，先备份。** 主界面「应用更新」默认每日检查 Apple 预览标签。iPhone、iPad 及 Apple TV 的公开 IPA 均未签名。请使用原开发团队、应用标识和扩展标识完成签名安装。
 
@@ -55,7 +57,7 @@ Smart 会在 TCP 建连迟滞时分批尝试最多三条线路，业务数据仅
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
-ditto -x -k infin-apple-0.3.18-r1-source.zip .
+ditto -x -k infin-apple-0.3.30-r1-source.zip .
 cd apple
 ```
 

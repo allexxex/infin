@@ -498,6 +498,12 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void appUpdate(){
             runOnUiThread(()->{if(!closed)updates.show();});
         }
+        @JavascriptInterface public String coreArch(){
+            // The installed ABI can differ from the device's preferred ABI.
+            if(!android.os.Process.is64Bit())return "arm";
+            String arch=System.getProperty("os.arch","");
+            return "x86_64".equals(arch)||"amd64".equals(arch)?"amd64":"arm64";
+        }
         @JavascriptInterface public String appUpdateLabel(){return updates.label();}
         @JavascriptInterface public boolean vpnIntroSeen(){
             return !closed && getSharedPreferences("vpn_ui",MODE_PRIVATE).getBoolean("introSeen",false);

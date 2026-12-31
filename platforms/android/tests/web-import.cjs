@@ -5,16 +5,17 @@ const {chromium}=require('playwright-core')
 const html=fs.readFileSync(process.argv[2],'utf8')
 const profile=fs.readFileSync(path.join(__dirname,'../../../docs/web-import.conf'),'utf8')
 const url='https://appassets.androidplatform.net/workspace'
-async function run(browser,width,height,tv){
+async function run(browser,width,height,tv,arch){
  const target=url+(tv?'?tv=1':'')
  const ctx=await browser.newContext({viewport:{width,height},isMobile:!tv,hasTouch:!tv,serviceWorkers:'block'})
  const page=await ctx.newPage(),errors=[]
  page.setDefaultTimeout(5000)
  page.on('pageerror',e=>errors.push(e.message))
  await ctx.route('**/*',r=>r.request().url()===target&&r.request().isNavigationRequest()?r.fulfill({body:html,contentType:'text/html; charset=utf-8'}):r.abort())
- await ctx.addInitScript(text=>{
+ await ctx.addInitScript(({text,arch})=>{
   window.reads=0;window.forbidden=[]
   window.NativeInfin={
+   coreArch:()=>arch,
    vpnState:()=>0,hasShare:()=>!!window.pending,takeShare(){const s=window.pending;window.pending=null;return s},
    request(id,wire){
     const {path,data}=JSON.parse(wire)
@@ -27,7 +28,7 @@ async function run(browser,width,height,tv){
     setTimeout(()=>infinReply(id,btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(reply))))),5)
    }
   }
- },profile)
+ },{text:profile,arch})
  const act=key=>page.locator('[data-act="'+key+'"]:visible').first().click()
  const submit=()=>page.locator('dialog[open] footer [type="submit"]').click()
  const fits=async label=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+' overflows')
@@ -38,6 +39,13 @@ async function run(browser,width,height,tv){
  try{
   await page.goto(target)
   await page.locator('#w-session').filter({hasText:'1.14.9'}).waitFor()
+  const security=await page.evaluate(()=>{
+   const proxy={type:'vmess',name:'vm',server:'vm.example.org',port:443,uuid:'9f702a26-4425-41b9-856f-f964f2034393',cipher:'auto'}
+   const decode=value=>InfinCodec.parse(JSON.stringify(value)).outbounds[0]
+   const node=decode({proxies:[proxy]})
+   return [node.security,decode({outbounds:[{...node,security:'auto'}]}).security]
+  })
+  assert.deepEqual(security,[arch==='arm'?'chacha20-poly1305':'aes-128-gcm','auto'])
   const receive=()=>page.evaluate(()=>{
    window.pending="infin://import?url=https%3A%2F%2Fexample.org%2Ftest.conf&name=Example"
    window.infinReceiveShare()
@@ -85,5 +93,5 @@ async function run(browser,width,height,tv){
 }
 ;(async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:['--disable-background-networking']})
- try{for(const size of [[360,760,false],[768,1024,false],[960,540,true]])await run(browser,...size)}finally{await browser.close()}
+ try{for(const size of [[360,760,false,'arm'],[768,1024,false,'arm64'],[960,540,true,'amd64']])await run(browser,...size)}finally{await browser.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1})

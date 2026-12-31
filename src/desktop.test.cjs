@@ -32,6 +32,30 @@ function editor(){
  return {win,posts,keys,ctrl}
 }
 
+test('a migrated VMess profile updates the tray runtime once without binding to an older active core',async()=>{
+ const {win,ctrl}=editor(),writes=[]
+ const old={mode:0,system:false,model:{mode:0,system:false,probe:false,security:'auto'}}
+ let record=old
+ Object.assign(win,{inlineWindows:true,stat:{running:true,pid:45},dirty:false,runKey:'',
+  api:async(path,payload)=>{
+   assert.equal(path,'desktop/state')
+   if(!payload)return {ok:true,record:structuredClone(record),appliedPid:45}
+   writes.push(payload);record=structuredClone(payload.record);return {ok:true}
+  },
+  validateProfile:(state,changes)=>{
+   if(state.security==='auto'){changes.clashVMess=true;state.security='aes-128-gcm'}
+   return state
+  },
+  currentModel:m=>({route:{final:'test'},outbounds:[{security:m.security}]})
+ })
+ await ctrl.open()
+ assert.equal(win.runKey,'')
+ assert.equal(writes.length,1)
+ assert.equal(writes[0].livePID,undefined)
+ assert.equal(writes[0].record.runtime.config.outbounds[0].security,'aes-128-gcm')
+ await ctrl.open()
+ assert.equal(writes.length,1)
+})
 test('failed restore waits for a read-only retry instead of showing an empty subscription list',async()=>{
  const {win,ctrl,posts}=editor()
  const app={},button={},events=[]

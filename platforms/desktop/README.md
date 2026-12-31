@@ -1,13 +1,13 @@
 # infin 桌面版
 
-**Windows x64、macOS 13+ 和 Linux 已同步至 v0.3.18。** [应用更新与升级说明](../../docs/0.3.18.md)
+**Windows x64、macOS 13+ 和 Linux 已同步至 v0.3.30。** [本版更新说明](../../docs/0.3.30.md)
 
 | 平台 | 获取程序 | 操作指南 |
 | --- | --- | --- |
 | Windows 10 22H2 / Windows 11 x64 | [免安装版或 MSI](../../TUTORIAL-zh-CN.md#windows-x64) | [首次连接与策略示例](../../docs/Windows.md) |
 | Linux 桌面 | [x64、ARM64、ARMv7](../../TUTORIAL-zh-CN.md#其他平台) | [图形桌面启动与排错](../../docs/Linux桌面使用.md) |
 | Linux 无桌面 | [CLI、控制台与内核](../../TUTORIAL-zh-CN.md#其他平台) | [终端使用](../../cli/README.md) |
-| macOS 13+ | [通用 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.18/infin-0.3.18-macos-universal.zip) | [首次使用与 TUN 服务](macos/README.md) |
+| macOS 13+ | [通用 ZIP](https://github.com/allexxex/infin/releases/download/v0.3.30/infin-0.3.30-macos-universal.zip) | [首次使用与 TUN 服务](macos/README.md) |
 
 ## Windows x64
 
@@ -17,7 +17,7 @@
 
 [公开构建与源码复现](../../BUILD-zh-CN.md) · [本版测试范围](../../ACCEPTANCE-zh-CN.md) · [旧版 Windows 操作说明](https://github.com/allexxex/infin/blob/v0.2.4/platforms/desktop/README.md)
 
-## 共同功能 · v0.3.18
+## 共同功能 · v0.3.30
 
 主导航依次为概览、策略组、订阅、连接和路由规则。两端共用策略文件、Smart 代理链、延迟与带宽测试、订阅编辑、DNS 和网页导入预览。旧版工作区继续使用原有的 WebKit 存储。升级前先导出加密备份，保留旧版目录。
 
@@ -29,15 +29,15 @@ macOS 支持从菜单栏管理 TUN 服务并检查更新。Linux 提供桌面应
 
 在包含 v0.2.4 标签的源码仓库根目录执行 `node --test src/*.test.cjs platforms/desktop/linux/desktop.test.cjs platforms/desktop/macos/desktop.test.cjs`。安装 Playwright Core 并将 CHROMIUM 设为浏览器可执行文件路径后，可用 `node platforms/desktop/test-studio.cjs` 验证两端界面。支持通过 PLAYWRIGHT_CORE 指定本地模块位置。此脚本创建临时浏览器环境，使用 v0.2.4 的页面写入样例工作区，随后在同一环境加载本版，所有网络请求均由内存中的测试数据响应。
 
-## macOS · v0.3.18
+## macOS · v0.3.30
 
 解压通用 ZIP，将 `infin.app` 移入「应用程序」。从 v0.3.14 起可在「∞ → 检查 infin 应用更新」下载并校验。更换应用后，如需 TUN，请在新版菜单中修复一次本机服务。另提供本地编译套件。详见 [macOS 说明](macos/README.md)。
 
-## Linux 图形桌面 · v0.3.18
+## Linux 图形桌面 · v0.3.30
 
 选择与机器匹配的桌面包，解压后进入目录执行 `./infin --diagnose` 和 `./infin`。支持 Python 3.8+、PyGObject、GTK 3 和 WebKitGTK 2.40+ 的 WebKit2 4.1 或 4.0 绑定。详见 [Linux 桌面使用](../../docs/Linux桌面使用.md)。
 
-## 无界面 Linux · v0.3.18
+## 无界面 Linux · v0.3.30
 
 只需要已有 sing-box 配置时选择独立的 infin CLI。运行 Smart、轮询、按序故障转移时使用同目录的 infin-console。先从「配置文件 → 导出运行方案」取得明文 JSON，用 `chmod 600 runtime.json` 限制权限，保管好节点凭据。
 

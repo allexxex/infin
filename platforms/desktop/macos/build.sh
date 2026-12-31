@@ -251,7 +251,7 @@ cat > "$daemon" <<PLIST
 PLIST
 chmod 644 "$daemon"
 plutil -lint "$daemon"
-sh ./ServicePackages.sh "$app" "$work"
+sh ./ServicePackages.sh "$app" "$work" "$version"
 codesign --force -s - --timestamp=none "$work/infin.app"
 codesign --verify --deep --strict --verbose=1 "$work/infin.app"
 sh ./CheckHost.sh "$app/Helpers/infin-console" "$app/Helpers/sing-box" "$work/verify"

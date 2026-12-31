@@ -88,7 +88,7 @@ test('macOS menu follows Studio navigation with one destination for groups and n
  const nav=JSON.parse(studio.match(/const studioNav=(\[.*?\])/)[1])
  const settings=JSON.parse(studio.match(/const studioSections=(\[.*?\])/)[1])
  assert.deepEqual(ids,[...nav,...settings,9])
- const web=runInNewContext('const inlineWindows=false;'+workspace.match(/^const names=.*$/m)[0]+';'+studio.match(/^const studioLabel=.*$/m)[0]+';studioLabel')
+ const web=runInNewContext('const inlineWindows=false,serverMode=false;'+workspace.match(/^const names=.*$/m)[0]+';'+studio.match(/^const studioLabel=.*$/m)[0]+';studioLabel')
  assert.deepEqual(titles,ids.map(web))
  assert.match(menu,/for \(index, title\) in DesktopSupport\.navigation\.enumerated\(\)/)
  assert.match(menu,/guard let page = DesktopSupport\.pageIndex\(item.tag\)/)
@@ -111,10 +111,12 @@ test('macOS build masks only a duplicate CLT SwiftBridging map, for both Swift a
 },t=>{
  const {mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync}=require('node:fs')
  const {execFileSync,spawnSync}=require('node:child_process')
- // The shell resolves /var to /private/var on macOS when computing PWD.
+ // PWD can differ from the native path under Git Bash and on macOS.
  const temp=require('node:fs').realpathSync(mkdtempSync(join(require('node:os').tmpdir(),'infin mac test ')))
  t.after(()=>rmSync(temp,{recursive:true,force:true}))
  const dir=temp.replaceAll('\\','/')
+ const shell=process.env.INFIN_TEST_SH||'/bin/sh'
+ const shellDir=execFileSync(shell,['-c','pwd'],{cwd:temp,encoding:'utf8'}).trim()
  const script=file('build.sh').replaceAll('\r','')
  const helpers=script.slice(script.indexOf('\noverlay=\n'),script.indexOf('\nprepare_swift_overlay\n'))
  assert.match(helpers,/compile_swift\(\)/)
@@ -132,7 +134,7 @@ test('macOS build masks only a duplicate CLT SwiftBridging map, for both Swift a
  const clt='/Library/Developer/CommandLineTools/usr/bin/swiftc'
  const legacy=dir+'/headers/module.modulemap'
  const run=(compiler=clt)=>{
-  execFileSync(process.env.INFIN_TEST_SH||'/bin/sh',['-c',stub],{cwd:temp,env:{...process.env,INFIN_TEST_CC_PATH:compiler}})
+  execFileSync(shell,['-c',stub],{cwd:temp,env:{...process.env,INFIN_TEST_CC_PATH:compiler}})
   return readFileSync(dir+'/flags','utf8').trim().split(/\r?\n/)
  }
  assert.ok(!run().includes('-vfsoverlay'))
@@ -142,13 +144,13 @@ test('macOS build masks only a duplicate CLT SwiftBridging map, for both Swift a
  assert.ok(!run('/Applications/Xcode.app/Contents/Developer/usr/bin/swiftc').includes('-vfsoverlay'))
  assert.ok(!existsSync(dir+'/bridging.yaml'))
  const flags=run()
- const vfs=dir+'/bridging.yaml'
+ const vfs=shellDir+'/bridging.yaml'
  assert.deepEqual(flags.slice(flags.indexOf('-vfsoverlay'),flags.indexOf('-vfsoverlay')+6),
   ['-vfsoverlay',vfs,'-Xcc','-ivfsoverlay','-Xcc',vfs])
  assert.equal(flags.at(-1),'sample input.swift')
  assert.equal(readFileSync(legacy,'utf8'),map)
- const overlay=JSON.parse(readFileSync(vfs,'utf8'))
- assert.deepEqual(overlay.roots,[{type:'file',name:legacy,'external-contents':'empty.modulemap'}])
+ const overlay=JSON.parse(readFileSync(dir+'/bridging.yaml','utf8'))
+ assert.deepEqual(overlay.roots,[{type:'file',name:shellDir+'/headers/module.modulemap','external-contents':'empty.modulemap'}])
  assert.equal(readFileSync(dir+'/empty.modulemap','utf8'),'')
  if(process.env.INFIN_TEST_CLANG||process.platform==='darwin'){
   const compile=(...extra)=>spawnSync(process.env.INFIN_TEST_CLANG||'clang',[

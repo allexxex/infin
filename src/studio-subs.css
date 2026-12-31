@@ -41,13 +41,15 @@
 .studio .ss-dialog .ss-pair{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}
 .studio .ss-dialog .ss-pair>:first-child:last-of-type:has(+ [hidden]){grid-column:1/-1}
 .studio .ss-dialog .w-field{min-width:0;margin:4px 0 9px;gap:5px}
-.studio .ss-dialog .w-field :is(input,select),.studio .ss-dialog #ss-code{border-radius:9px;border:1px solid var(--line);background:var(--pale);color:var(--text);width:100%;box-sizing:border-box}
+.studio .ss-dialog .w-field :is(input,select),.studio .ss-dialog :is(#ss-code,#ss-entry){border-radius:9px;border:1px solid var(--line);background:var(--pale);color:var(--text);width:100%;box-sizing:border-box}
 .studio .ss-dialog .ss-read{align-items:flex-end}
 .studio .ss-dialog .ss-read label{flex:1}
 .studio .ss-dialog .ss-read button{margin-bottom:9px;min-height:39px}
 .studio .ss-dialog .ss-codebar{gap:7px;margin:8px 0;font-size:14px;font-weight:550}
-.studio .ss-dialog .ss-codebar button{margin-left:auto}
-.studio .ss-dialog #ss-code{font:13px/1.7 Consolas,monospace;min-height:100px;height:clamp(138px,28dvh,320px);tab-size:2;cursor:text}
+.studio .ss-dialog .ss-codebar [data-node-view]{margin-left:auto}
+.studio .ss-dialog :is(#ss-code,#ss-entry){font:13px/1.7 Consolas,monospace;min-height:100px;height:clamp(138px,28dvh,320px);tab-size:2;cursor:text}
+.studio .ss-dialog #ss-entry{height:clamp(180px,34dvh,420px)}
+.studio .ss-dialog [data-decoded]{scroll-margin-block:112px 88px}
 .studio .ss-dialog .ss-feedback{font-size:13px;color:var(--green);padding:5px 0;overflow-wrap:anywhere;scroll-margin-block:72px}
 .studio .ss-dialog .ss-pair>small{align-self:center}
 .studio .ss-dialog .ss-feedback:empty{display:none}
@@ -70,6 +72,8 @@
  .studio .ss-create button{flex-direction:row;align-items:center;min-height:60px;gap:12px}
 }
 @media(max-width:530px){
+ .studio .ss-dialog .ss-codebar .work-btn{padding-inline:8px}
+ .studio .ss-dialog .ss-codebar>svg{display:none}
  .studio .ss-dialog .ss-pair{grid-template-columns:minmax(0,1fr);gap:0}
  .studio .ss-dialog .ss-tabs button svg{display:none}
  .studio .ss-dialog .ss-read{gap:6px}

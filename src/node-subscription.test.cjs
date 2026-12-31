@@ -11,6 +11,94 @@ const variants=s=>[s,encode(s),Buffer.from(s).toString('base64').match(/.{1,60}/
 const uuid='12345678-1111-2222-3333-444455556666'
 const tags=result=>Array.from(result.outbounds,node=>node.tag)
 const ignored=/IGNORE_THIS|remote\.invalid|RULE-SET|script-path/
+test('Clash VMess auto follows the input format across transports, TLS settings and Base64 wrappers',()=>{
+ const base={type:'vmess',server:'host.invalid',port:443,name:'Test',uuid}
+ for(const network of ['ws','grpc','tcp','http','httpupgrade','quic']){
+  for(const tls of [true,false]){
+   const proxy={...base,cipher:'auto',network,tls}
+   for(const input of variants(JSON.stringify({proxies:[proxy]}))){
+    const node=codec.parse(input).outbounds[0]
+    assert.equal(node.security,'aes-128-gcm',network)
+    assert.equal(codec.parse(JSON.stringify({outbounds:[node]})).outbounds[0].security,node.security)
+   }
+   const native={type:'vmess',server:base.server,server_port:443,tag:'native',uuid,security:'auto',
+    ...(network==='tcp'?{}:{transport:{type:network}}),tls:{enabled:tls}}
+   for(const input of variants(JSON.stringify({outbounds:[native]})))
+    assert.equal(codec.parse(input).outbounds[0].security,'auto',network)
+  }
+ }
+ const yaml='proxies:\n  - {name: A, type: vmess, server: host.invalid, port: 443, uuid: '+uuid+', cipher: AUTO, network: grpc}'
+ assert.equal(codec.parse(yaml).outbounds[0].security,'aes-128-gcm')
+ const provider={'proxy-providers':{demo:{type:'inline',payload:[{...base,cipher:'auto'}]}}}
+ assert.equal(codec.parse(JSON.stringify(provider)).outbounds[0].security,'aes-128-gcm')
+ for(const cipher of ['none','zero','aes-128-cfb','chacha20-poly1305','aes-128-gcm'])
+  assert.equal(codec.parse(JSON.stringify({proxies:[{...base,cipher}]})).outbounds[0].security,cipher)
+ const share='vmess://'+encode(JSON.stringify({add:base.server,port:443,id:uuid,net:'ws',tls:'tls',scy:'auto'}))
+ for(const raw of variants(share))assert.equal(codec.parse(raw).outbounds[0].security,'auto')
+ assert.equal(codec.parse('[Proxy]\nTest = vmess, host.invalid, 443, username='+uuid+', ws=true, tls=true').outbounds[0].security,'auto')
+})
+test('Clash VMess auto uses the target core architecture, preserving native and explicit security',()=>{
+ const proxy={type:'vmess',name:'a',server:'host.invalid',port:443,uuid}
+ const parse=cipher=>codec.parse(JSON.stringify({proxies:[{...proxy,cipher}]})).outbounds[0].security
+ try{
+  for(const arch of ['arm','386','amd64','arm64']){
+   codec.setCoreArch(arch)
+   assert.equal(parse('auto'),arch==='arm'||arch==='386'?'chacha20-poly1305':'aes-128-gcm')
+   assert.equal(parse('aes-128-gcm'),'aes-128-gcm')
+   const native={type:'vmess',tag:'a',server:proxy.server,server_port:443,uuid,security:'auto'}
+   assert.equal(codec.parse(JSON.stringify({outbounds:[native]})).outbounds[0].security,'auto')
+  }
+ }finally{codec.setCoreArch('amd64')}
+})
+test('Clash legacy WS parameters survive YAML, Base64, native storage and explicit SNI',()=>{
+ const legacy='proxies:\n  - name: legacy\n    type: vmess\n    server: 127.0.0.1\n    port: 443\n    uuid: '+uuid+'\n    tls: true\n    alter-id: 1\n    network: ws\n    ws-headers:\n      host: cdn.invalid:443\n      X-App: old\n    ws-path: /ws?a=1&ed=2048&k=b%2Fc'
+ for(const raw of variants(legacy)){
+  const r=codec.parse(raw)
+  assert.equal(r.skipped,0)
+  const n=r.outbounds[0]
+  assert.equal(n.transport.path,'/ws?a=1&k=b%2Fc')
+  assert.equal(n.transport.headers.Host,'cdn.invalid:443')
+  assert.equal(n.transport.early_data_header_name,'Sec-WebSocket-Protocol')
+  assert.equal(n.transport.max_early_data,2048)
+  assert.equal(n.tls.server_name,'cdn.invalid')
+  assert.equal(n.alter_id,1)
+  assert.deepEqual(codec.parse(JSON.stringify({outbounds:[n]})).outbounds[0],n)
+ }
+ const both=codec.parse(legacy+'\n    servername: explicit.invalid\n    ws-opts:\n      path: /new\n      headers: {Host: newer.invalid}')
+ assert.equal(both.outbounds[0].transport.path,'/new')
+ assert.equal(both.outbounds[0].transport.headers.Host,'newer.invalid')
+ assert.equal(both.outbounds[0].transport.headers['X-App'],'old')
+ assert.equal(both.outbounds[0].tls.server_name,'explicit.invalid')
+ assert.match(both.warnings.join(' '),/ws-opts/)
+})
+test('VMess ciphers match the core without changing Shadowsocks CTR or native WS query strings',()=>{
+ const n={type:'vmess',server:'host.invalid',server_port:443,uuid,security:'aes-128-cfb',transport:{type:'ws',path:'/literal?ed=123'}}
+ const bad={...n,security:'aes-128-ctr'}
+ const r=codec.parse(JSON.stringify({outbounds:[bad,n,{type:'shadowsocks',server:n.server,server_port:443,password:'sample',method:'aes-128-ctr'}]}))
+ assert.equal(r.skipped,1)
+ assert.match(r.warnings.join(' '),/aes-128-ctr/)
+ assert.equal(r.outbounds[0].security,'aes-128-cfb')
+ assert.equal(r.outbounds[0].transport.path,n.transport.path)
+ assert.equal(r.outbounds[1].method,'aes-128-ctr')
+ assert.equal(codec.parse(JSON.stringify(bad),{restore:true}).outbounds[0].security,bad.security)
+})
+test('incompatible transports, weakly typed parameters and unsupported core settings do not become different nodes',()=>{
+ const base={server:'localhost',port:443,password:'sample',uuid}
+ for(const row of [
+  {type:'tuic','udp-relay-mode':'native',udp_over_stream:true},
+  {type:'tuic',zero_rtt_handshake:'yes'},
+  {type:'hysteria2',ports:'4100-4150','hop-interval':4},
+  {type:'anytls',udp:false},
+  {type:'ss',cipher:'chacha20'},
+  {type:'vmess',network:'ws','ws-headers':{Host:'bad\nvalue'}},
+  {type:'vless',network:'grpc','grpc-opts':{multiMode:true}},
+  {type:'trojan',network:'ws','ws-opts':{path:'/bad?ed=4&ed=2'}},
+ ]){
+  const r=codec.parse(JSON.stringify({proxies:[{...base,...row}]}))
+  assert.equal(r.skipped,1,row.type)
+  assert.equal(r.outbounds.length,0)
+ }
+})
 test('sub:// unwraps only a single remote subscription, leaving the signed query untouched',()=>{
  const url='https://subscription.example.org/组/feed?a=1&b=2+%2F%3D&b=~?'
  const standard=Buffer.from(url).toString('base64')

@@ -91,6 +91,7 @@ async function publish(version,assets,env,request=api,read=fs.readFileSync){
   }
   const url='https://github.com/'+repo
   const description='内核基于 [sing-box '+core.version+'](https://github.com/SagerNet/sing-box/releases/tag/v'+core.version+')。\n\n'+
+      (tag==='server-v0.3.30'?'控制台导入 Clash VMess 时根据服务器架构处理自动加密，覆盖 TCP、gRPC、WS 等传输。原生 sing-box 的 auto 和显式加密设置保持不变。旧 Clash 订阅在登录后离线迁移，应用配置后生效。新增常见 3X-UI / Xray 出站导入，修复旧版 WebSocket 参数丢失。\n\n':'')+
       '从 0.3.22 升级需手动更换一次安装包。0.3.23 起默认自动检查 GitHub 正式发布，校验通过后成对切换服务器程序和增强内核。更新会短暂断开连接，可在「版本与更新」关闭或回退。\n\n'+
       '[源码]('+url+'/tree/'+env.GITHUB_SHA+') · [构建记录]('+url+'/actions/runs/'+env.GITHUB_RUN_ID+')'
   const draft=await request('/releases','POST',{

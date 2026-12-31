@@ -216,6 +216,26 @@ func probeHTTP(n map[string]any) bool {
 	}
 	return true
 }
+func probeHopIntervals(n map[string]any) bool {
+	var bounds [2]time.Duration
+	for i, key := range [...]string{"hop_interval", "hop_interval_max"} {
+		raw, ok := n[key]
+		if !ok {
+			continue
+		}
+		text, valid := raw.(string)
+		if !valid || n["type"] != "hysteria2" || len(text) > 32 {
+			return false
+		}
+		d, err := time.ParseDuration(text)
+		if err != nil || d != 0 && d < 5*time.Second {
+			return false
+		}
+		bounds[i] = d
+	}
+	return bounds[1] == 0 || bounds[0] > 0 && bounds[0] <= bounds[1]
+}
+
 func probeNode(n map[string]any) bool {
 	switch n["type"] {
 	case "wireguard":
@@ -233,7 +253,20 @@ func probeNode(n map[string]any) bool {
 	if host == "" || len(host) > 255 || strings.ContainsAny(host, " \t\r\n\x00/\\@#?") || err != nil || num < 1 || num > 65535 {
 		return false
 	}
-	if restricted(n) || !probeHTTP(n) || !probeFields(n, "type tag headers infin_connect infin_udp infin_streams server server_port server_ports network username password version uuid security alter_id flow packet_encoding method congestion_control udp_relay_mode obfs up_mbps down_mbps tls transport psk userkey reuse obfs_mode obfs_host mode user host_key private_key private_key_passphrase") {
+	if restricted(n) || !probeHTTP(n) || !probeFields(n, "type tag headers infin_connect infin_udp infin_streams server server_port server_ports network username password version uuid security alter_id global_padding authenticated_length flow packet_encoding method congestion_control udp_relay_mode udp_over_stream zero_rtt_handshake obfs up_mbps down_mbps hop_interval hop_interval_max tls transport psk userkey reuse obfs_mode obfs_host mode user host_key private_key private_key_passphrase") {
+		return false
+	}
+	for key, kind := range map[string]string{"global_padding": "vmess", "authenticated_length": "vmess", "udp_over_stream": "tuic", "zero_rtt_handshake": "tuic"} {
+		if value, present := n[key]; present {
+			if _, valid := value.(bool); !valid || n["type"] != kind {
+				return false
+			}
+		}
+	}
+	if n["udp_over_stream"] == true && n["udp_relay_mode"] != nil {
+		return false
+	}
+	if !probeHopIntervals(n) {
 		return false
 	}
 	if ports, ok := n["server_ports"]; ok && (n["type"] != "hysteria2" || !probePorts(ports)) {

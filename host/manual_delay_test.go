@@ -13,6 +13,25 @@ import (
 	"time"
 )
 
+func TestProbeHandshakeClosed(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			_, _ = server.Read(make([]byte, 65536))
+		}()
+		return client, nil
+	}
+	p := newPool()
+	defer p.cancel()
+	_, sample, ok := p.checkResponse(ctx, "", nil, true, dial)
+	if ok || sample.failure != "closed" {
+		t.Fatalf("expected a closed connection during handshake, got %q", sample.failure)
+	}
+}
+
 func TestManualDelayOptions(t *testing.T) {
 	for _, tc := range []struct {
 		payload string
@@ -79,7 +98,7 @@ func TestManualFailureStages(t *testing.T) {
 			t.Errorf("got %+v want %s", d, want)
 		}
 	}
-	check("tls")
+	check("certificate")
 	roots.AddCert(s.Certificate())
 	check("status")
 	dial = func(context.Context, string, string) (net.Conn, error) { return nil, badPlan }

@@ -31,6 +31,17 @@ assert.equal(partial.skipped,1)
 assert(partial.warnings.some(row=>row.startsWith('第 5 行 · ')))
 assert(!partial.warnings.some(row=>row.includes('credential')||row.includes('secret-protocol')))
 const key = '9f702a26-4425-41b9-856f-f964f2034393'
+for (const network of ['tcp','grpc','ws']) {
+  const proxy={type:'vmess',name:'vm',server:'vm.example.org',port:443,uuid:key,cipher:'auto',network,tls:network!=='tcp'}
+  if(network==='grpc')proxy['grpc-opts']={'grpc-service-name':'demo'}
+  const clash=JSON.stringify({proxies:[proxy]})
+  const node=decode(clash).outbounds[0]
+  assert.equal(node.security,'aes-128-gcm')
+  assert.equal(node.transport?.type??'tcp',network)
+  assert.equal(decode(Buffer.from(clash).toString('base64')).outbounds[0].security,'aes-128-gcm')
+  assert.equal(decode(clash.replace('"auto"','"none"')).outbounds[0].security,'none')
+  assert.equal(decode(JSON.stringify({outbounds:[{...node,security:'auto'}]})).outbounds[0].security,'auto')
+}
 const yamlFlow='proxies: [{type: vless, name: A, server: a.example.org, port: 443, uuid: '+key+', network: ws, flow: null}]'
 assert.equal(decode(yamlFlow).outbounds[0].transport.type,'ws')
 assert.equal(decode(yamlFlow.replace('flow: null','flow: "null"')).skipped,1)

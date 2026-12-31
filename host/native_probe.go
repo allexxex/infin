@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -143,7 +144,9 @@ func (p *pool) checkProbeTargetProgress(ctx context.Context, node string, roots 
 	}
 	var dialed atomic.Bool
 	var tlsStart, tlsDone, tunnel, firstByte, written, dnsStart, dnsDone atomic.Int64
-	elapsed := func() int64 { return time.Since(start).Nanoseconds() }
+	// Zero means the trace hook did not run. A loopback tunnel can start
+	// its TLS handshake within the clock tick that started the probe.
+	elapsed := func() int64 { return max(1, time.Since(start).Nanoseconds()) }
 	trace := &httptrace.ClientTrace{
 		DNSStart: func(httptrace.DNSStartInfo) { dnsStart.Store(elapsed()) },
 		DNSDone: func(i httptrace.DNSDoneInfo) {
@@ -200,11 +203,16 @@ func (p *pool) checkProbeTargetProgress(ctx context.Context, node string, roots 
 		// certificate names and private details from the proxy.
 		stage := "connect"
 		var netErr net.Error
+		var certErr *tls.CertificateVerificationError
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
 			stage = "timeout"
 		case tlsDone.Load() != 0:
 			stage = "response"
+		case errors.As(err, &certErr):
+			stage = "certificate"
+		case tlsStart.Load() != 0 && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)):
+			stage = "closed"
 		case tlsStart.Load() != 0:
 			stage = "tls"
 		}
