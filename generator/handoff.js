@@ -21,7 +21,8 @@ const InfinHandoff = (() => {
   }
   function source(text) {
     const message = "请填写公网 HTTPS 订阅链接，不含用户名、密码或 # 片段。";
-    const raw = text.trim();
+    // Unwrap locally, then enforce the same public URL checks as a direct link.
+    const raw = /^sub:/i.test(text.trim()) ? InfinCodec.subscriptionURL(text) : text.trim();
     check(raw, "请先填写订阅链接。");
     check(raw.length <= 4096 && /^https:\/\/[^/]/i.test(raw) &&
       !/[\s\\#\x00-\x1f\x7f\ufffd\u202a-\u202e\u2066-\u2069\p{Cs}]|%(?![\da-f]{2})/iu.test(raw), message);

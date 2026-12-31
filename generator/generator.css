@@ -113,6 +113,14 @@ h3{font-size:1.02rem;line-height:1.5;font-weight:650}
 .version-tip a{display:inline-block}
 .subtle:hover,.version-tip a:hover{text-decoration:underline;text-underline-offset:.2em}
 .subscription.panel,.dns.panel{padding-bottom:1.25rem}
+.subscription .heading{justify-content:flex-start;gap:.85rem;flex-wrap:wrap}
+.source-modes{display:flex;gap:.18rem;padding:.2rem;border-radius:.7rem;background:var(--base)}
+.source-modes button{padding:.38rem .72rem;border-radius:.54rem;color:var(--dim);font-size:.87rem;font-weight:600}
+.source-modes [aria-pressed=true]{color:var(--active);background:var(--surface);box-shadow:0 1px 4px rgba(var(--shade),.12)}
+#clear-sub{margin-left:auto}
+.sub-input.local{align-items:center;flex-wrap:wrap;justify-content:space-between}
+#sub-text{width:100%;min-height:7rem;max-height:42vh;resize:vertical;font:.88rem/1.55 Consolas,Menlo,monospace;overflow-wrap:anywhere}
+#pick-file{padding-left:0}
 .sub-input{display:flex;gap:.65rem;margin:.96rem 0 .72rem}
 .sub-input input{flex:1}
 .sub-input button{padding-inline:1rem;white-space:nowrap}
@@ -231,6 +239,8 @@ dialog form{margin:0}
   .banner p{max-width:15em}
   .bottom .button{padding:.58rem .81rem}
   .sub-input{gap:.45rem}
+  .subscription .heading{gap:.46rem}
+  .source-modes button{padding:.4rem .48rem;font-size:.8rem}
   .sub-input .add{padding-inline:.65rem}
   .sub-input input{padding-inline:.58rem}
   .sub-input input::placeholder{font-size:.82rem}

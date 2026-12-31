@@ -2,7 +2,7 @@
 
 // Local copies of the infin subscription decoder and js-yaml.
 // See codec-LICENSE.txt and js-yaml-LICENSE.txt in this directory.
-importScripts("./js-yaml.min.js", "./codec.js");
+importScripts("./js-yaml.min.js", "./codec.js?v=3", "./proxy-profile.js?v=3");
 
 const maxBytes = 4 * 1024 * 1024;
 const maxRows = 200;
@@ -32,9 +32,13 @@ self.onmessage = event => {
       return;
     }
     const text = new TextDecoder("utf-8", {fatal:true}).decode(bytes);
-    const {format, outbounds, skipped} = InfinCodec.parse(text);
+    const {format, outbounds: parsed, skipped, ignored = 0} = InfinCodec.parse(text);
+    // Match the desktop console. Never treat a plugin-dependent node as plain SS.
+    const outbounds = parsed.filter(node => !node.plugin && !node.plugin_opts);
+    const plugins = parsed.length - outbounds.length;
     if (!outbounds.length) {
-      self.postMessage({error:"没有找到可用节点，请检查订阅是否包含内联节点或节点分享链接。"});
+      self.postMessage({error:plugins ? "当前客户端不加载 Shadowsocks 外部插件，未找到其他可用节点。" :
+        "没有找到可用节点，请检查订阅是否包含内联节点或节点分享链接。"});
       return;
     }
     // Never send the decoded outbound objects, raw source or parser diagnostics.
@@ -42,7 +46,7 @@ self.onmessage = event => {
       name:displayName(node, index),
       protocol:InfinCodec.protocolName(node)
     }));
-    self.postMessage({format, count:outbounds.length, skipped, nodes});
+    self.postMessage({format, count:outbounds.length, skipped:skipped + plugins, ignored, nodes});
   } catch {
     self.postMessage({error:"订阅解析失败，请检查文件格式和 UTF-8 编码。"});
   }
