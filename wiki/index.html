@@ -65,7 +65,7 @@
     <section id="start" aria-labelledby="title-start">
       <h2 id="title-start"><a href="#start">第一份策略文件</a></h2>
       <p>想一起配置订阅、策略和 DNS？请看<a href="#importer">在线导入指南</a>。只需要策略文件时，可在<a href="../generator/">在线导入器</a>直接下载 <code>infin.conf</code>，无需填写订阅。</p>
-      <p>订阅提供可用的节点，策略文件决定每个连接走哪条线路。下面以 <strong>Windows 版 v0.3.18</strong> 为例，先让局域网直连，其余流量交给 Smart。其他系统请参阅<a href="#platforms">各平台使用指南</a>。</p>
+      <p>订阅提供可用的节点，策略文件决定每个连接走哪条线路。下面以 <strong>Windows 版 v0.3.30</strong> 为例，先让局域网直连，其余流量交给 Smart。其他系统请参阅<a href="#platforms">各平台使用指南</a>。</p>
       <ol>
         <li><strong>添加订阅。</strong>打开「订阅」里的「添加订阅」，填入你有权使用的 HTTPS 订阅地址，点「读取订阅」。核对来源和节点，勾选「启用此订阅」并保存。已有可用节点可跳过这一步。</li>
         <li><strong>新建文件。</strong>打开「策略组」里的「策略配置」，点「新建配置」，填入文件名 <code>starter.conf</code>，粘贴下方内容。也可以下载文件后选「文件导入」。</li>
@@ -101,7 +101,7 @@
 
     <section id="importer" aria-labelledby="title-importer">
       <h2 id="title-importer"><a href="#importer">在线导入订阅与 DNS</a></h2>
-      <p><a href="../generator/">打开在线订阅导入器</a>。将订阅、策略和 DNS 一起交给客户端，需要支持订阅草稿的新版 infin。Windows v0.3.19 试用版已支持，v0.3.18 的网页唤起只接受完整配置网址。</p>
+      <p><a href="../generator/">打开在线订阅导入器</a>。将订阅、策略和 DNS 一起交给客户端，需要支持订阅草稿的新版 infin。Windows v0.3.30 已支持，v0.3.18 及更早版本的网页唤起只接受完整配置网址。</p>
       <ol>
         <li><strong>启用网页唤起。</strong>在 Windows 的「订阅 → 网页导入」选择「开启网页唤起」。刚切换免安装目录时请选择「改用当前版本」。</li>
         <li><strong>填入链接。</strong>使用自己有权访问的公网 HTTPS 订阅地址。支持带内联节点的 Clash YAML、Shadowrocket 分享链接列表及 Base64 订阅。只读取节点，不跟随第三方配置中的外部节点源，也不采用其 DNS 和分流规则。</li>
@@ -124,7 +124,7 @@
       <p>本页的五份 <code>.conf</code> 都属于这一类。用「策略组」里的「策略配置」导入，它们使用现有订阅，不包含节点账号。切换策略文件时，独立订阅会保留。</p>
       <h3>包含节点、策略和 DNS 的完整配置</h3>
       <p>到「订阅」里的「网页导入」粘贴可信的 HTTPS 配置地址，选「读取并预览」。逐项核对来源、节点、规则与 DNS 后再确认。若想保留自己的 DNS，请取消勾选「同时使用上面的 DNS 和域名映射」。切回旧策略不会自动还原已导入的 DNS。</p>
-      <p>要从外部网页唤起 Windows 客户端，先在上述窗口点「开启网页唤起」。<a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/WebImport.md" target="_blank" rel="noopener noreferrer">查看网页导入教程</a></p>
+      <p>要从外部网页唤起 Windows 客户端，先在上述窗口点「开启网页唤起」。<a href="https://github.com/allexxex/infin/blob/v0.3.30/docs/WebImport.md" target="_blank" rel="noopener noreferrer">查看网页导入教程</a></p>
     </section>
 
     <section id="groups" aria-labelledby="title-groups">
@@ -210,7 +210,7 @@
       </ul>
       <h3>名称能代表实际出口吗？</h3>
       <p>名称只是标签。需要按实测结果限制出口时，可以在 Smart 组定义的末尾追加 <code>, include-exit-country="JP,SG"</code>。多个地区码用英文逗号分隔，整体加英文双引号。如果同时设置排除名单，排除优先。</p>
-      <p class="note">开启实测筛选会通过所选路径请求第三方 IP 回显服务，服务能看到该路径的公网 IP。IPv4 与 IPv6 分开验证。没有合格出口时，受限连接会被拒绝，未经验证的 UDP 和 QUIC 也会受限。<a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/0.3.16.md" target="_blank" rel="noopener noreferrer">了解检测方式与限制</a></p>
+      <p class="note">开启实测筛选会通过所选路径请求第三方 IP 回显服务，服务能看到该路径的公网 IP。IPv4 与 IPv6 分开验证。没有合格出口时，受限连接会被拒绝，未经验证的 UDP 和 QUIC 也会受限。<a href="https://github.com/allexxex/infin/blob/v0.3.30/docs/0.3.16.md" target="_blank" rel="noopener noreferrer">了解检测方式与限制</a></p>
     </section>
 
     <section id="chain" aria-labelledby="title-chain">
@@ -250,16 +250,16 @@
 
     <section id="platforms" aria-labelledby="title-platforms">
       <h2 id="title-platforms"><a href="#platforms">各平台使用指南</a></h2>
-      <p>从<a href="../#downloads">官方下载页</a>选择对应平台并核对 SHA-256。下列链接指向 v0.3.18 仓库文档，便于核对平台差异。</p>
+      <p>从<a href="../#downloads">官方下载页</a>选择对应平台并核对 SHA-256。下列链接指向 v0.3.30 仓库文档，便于核对平台差异。</p>
       <ul class="platform-docs">
-        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/Windows.md" target="_blank" rel="noopener noreferrer">Windows</a><span>免安装版与安装版、系统代理、TUN 和 DNS。</span></li>
-        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/platforms/desktop/macos/README.md" target="_blank" rel="noopener noreferrer">macOS</a><span>通用版安装、本机服务和权限。</span></li>
-        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/platforms/android/README.md" target="_blank" rel="noopener noreferrer">Android</a><span>APK 架构、签名迁移和移动端操作。</span></li>
-        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/Linux桌面使用.md" target="_blank" rel="noopener noreferrer">Linux</a><span>桌面试用版启动与依赖检查。另见<a href="https://github.com/allexxex/infin/blob/v0.3.18/cli/README.md" target="_blank" rel="noopener noreferrer">命令行指南</a>。</span></li>
-        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/platforms/openwrt/README.md" target="_blank" rel="noopener noreferrer">OpenWrt</a><span>管理包、内核、策略程序和路由器服务。</span></li>
-        <li><a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/ios-0.3.18-r1.md" target="_blank" rel="noopener noreferrer">iOS 等预览版</a><span>iOS、iPadOS 和 tvOS 预览包未签名，尚未经过真机验证。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.30/docs/Windows.md" target="_blank" rel="noopener noreferrer">Windows</a><span>免安装版与安装版、系统代理、TUN 和 DNS。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.30/platforms/desktop/macos/README.md" target="_blank" rel="noopener noreferrer">macOS</a><span>通用版安装、本机服务和权限。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.30/platforms/android/README.md" target="_blank" rel="noopener noreferrer">Android</a><span>APK 架构、签名迁移和移动端操作。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.30/docs/Linux桌面使用.md" target="_blank" rel="noopener noreferrer">Linux</a><span>桌面试用版启动与依赖检查。另见<a href="https://github.com/allexxex/infin/blob/v0.3.30/cli/README.md" target="_blank" rel="noopener noreferrer">命令行指南</a>。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.30/platforms/openwrt/README.md" target="_blank" rel="noopener noreferrer">OpenWrt</a><span>管理包、内核、策略程序和路由器服务。</span></li>
+        <li><a href="https://github.com/allexxex/infin/blob/v0.3.30/docs/ios-0.3.30-r1.md" target="_blank" rel="noopener noreferrer">iOS 等预览版</a><span>iOS、iPadOS 和 tvOS 预览包未签名，尚未经过真机验证。</span></li>
       </ul>
-      <p><a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/Policy.md" target="_blank" rel="noopener noreferrer">策略文件参考</a>　<a href="https://github.com/allexxex/infin/blob/v0.3.18/docs/AppUpdates.md" target="_blank" rel="noopener noreferrer">更新与备份</a>　<a href="#start">回到开头</a></p>
+      <p><a href="https://github.com/allexxex/infin/blob/v0.3.30/docs/Policy.md" target="_blank" rel="noopener noreferrer">策略文件参考</a>　<a href="https://github.com/allexxex/infin/blob/v0.3.30/docs/AppUpdates.md" target="_blank" rel="noopener noreferrer">更新与备份</a>　<a href="#start">回到开头</a></p>
     </section>
   </main>
 </div>

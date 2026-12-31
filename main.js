@@ -144,8 +144,8 @@ all("[data-mode]").forEach(button => button.addEventListener("click", () => show
 
 // Pinned release links keep packages, platform requirements and checksums in sync.
 const project = "https://github.com/allexxex/infin";
-const stable = "v0.3.18";
-const preview = "ios-v0.3.18-r1";
+const stable = "v0.3.30";
+const preview = "ios-v0.3.30-r1";
 const docs = project + "/blob/" + stable + "/";
 const downloads = project + "/releases/download/";
 const packages = {
@@ -153,17 +153,17 @@ const packages = {
     name: "Windows x64",
     text: "支持 Windows 10 22H2 和 Windows 11，需要 WebView2。免安装版请完整解压后打开 infin.exe。两个包均未签名。",
     guide: "docs/Windows.md",
-    files: [["免安装 ZIP","infin-0.3.18-windows-x64-portable.zip"],["安装版 MSI","infin-0.3.18-windows-x64.msi"]]
+    files: [["免安装 ZIP","infin-0.3.30-windows-x64-portable.zip"],["安装版 MSI","infin-0.3.30-windows-x64.msi"]]
   },
   mac: {
     name: "macOS 13 及以上",
     text: "通用版适用于 Apple 芯片和 Intel 机型。解压后将 infin.app 移入「应用程序」。应用采用临时签名，未经 Apple 公证。",
     guide: "platforms/desktop/macos/README.md",
-    files: [["通用版 ZIP","infin-0.3.18-macos-universal.zip"]]
+    files: [["通用版 ZIP","infin-0.3.30-macos-universal.zip"]]
   },
   android: {
     name: "Android 10 及以上",
-    text: "不确定设备架构时请选择通用 APK。0.3.17 官方版可直接覆盖安装。更早版本请先查看签名迁移说明并导出备份。",
+    text: "不确定设备架构时请选择通用 APK。0.3.17 起的官方版可直接覆盖安装。更早版本请先查看签名迁移说明并导出备份。",
     guide: "platforms/android/README.md",
     files: [["通用 APK","infin-android-universal-preview.apk"],["ARM64 APK","infin-android-arm64-v8a-preview.apk"]]
   },
@@ -177,12 +177,12 @@ const packages = {
     name: "OpenWrt 24.10",
     text: "适用于使用 opkg 的路由器。安装管理包后，按设备架构和使用场景配齐内核与策略程序，按指南启动服务。",
     guide: "platforms/openwrt/README.md",
-    files: [["管理包 IPK","infin-router_0.3.18-1_all.ipk"],["内核与组件",project + "/releases/tag/" + stable]]
+    files: [["管理包 IPK","infin-router_0.3.30-1_all.ipk"],["内核与组件",project + "/releases/tag/" + stable]]
   },
   ios: {
     name: "iOS、iPadOS 与 tvOS 预览版",
-    text: "0.3.18 R1 适用于系统版本 17 及以上。IPA 未签名，需自行签名应用和 VPN 扩展。此预览版尚未经过真机验证。",
-    guide: "docs/ios-0.3.18-r1.md",
+    text: "0.3.30 R1 适用于系统版本 17 及以上。IPA 未签名，需自行签名应用和 VPN 扩展。此预览版尚未经过真机验证。",
+    guide: "docs/ios-0.3.30-r1.md",
     files: [["查看预览版发布页",project + "/releases/tag/" + preview]]
   }
 };
