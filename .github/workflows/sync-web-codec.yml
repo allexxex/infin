@@ -1,0 +1,55 @@
+name: Sync online subscription decoder
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/codec.js
+      - src/proxy-profile.js
+      - assets/js-yaml.min.js
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-web-codec
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'allexxex/infin' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --test .github/sync-web-codec.test.cjs src/node-subscription.test.cjs src/xray-import.test.cjs src/proxy-profile.test.cjs
+
+  sync:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Update only the decoder files and request a Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin refs/heads/main:refs/remotes/origin/main refs/heads/gh-pages:refs/remotes/origin/gh-pages
+          # A queued older run must never roll back a later decoder revision.
+          git diff --exit-code --quiet HEAD origin/main -- src/codec.js src/proxy-profile.js assets/js-yaml.min.js
+          tree=$(node .github/sync-web-codec.cjs)
+          if [[ "$tree" != "$(git rev-parse 'origin/gh-pages^{tree}')" ]]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            commit=$(git commit-tree "$tree" -p origin/gh-pages -m "Sync subscription decoder from $GITHUB_SHA")
+            git push origin "$commit:refs/heads/gh-pages"
+          fi
+          # GITHUB_TOKEN pushes do not start a branch-based Pages build.
+          # Request it even on a no-op so retrying a failed build works.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent

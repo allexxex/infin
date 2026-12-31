@@ -1,0 +1,46 @@
+'use strict'
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const {execFileSync}=require('node:child_process')
+const {mkdtempSync,readFileSync,rmSync}=require('node:fs')
+const {tmpdir}=require('node:os')
+const {basename,join}=require('node:path')
+const {createContext,runInContext}=require('node:vm')
+const {decoderTree}=require('./sync-web-codec.cjs')
+
+test('Pages sync preserves unrelated files, rejects unsafe targets and runs the real decoder offline',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'infin-site-test-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const git=(...args)=>execFileSync('git',args,{cwd:dir,encoding:'utf8'}).trim()
+  const blob=input=>execFileSync('git',['hash-object','-w','--stdin'],{cwd:dir,input,encoding:'utf8'}).trim()
+  const add=(name,id,mode='100644')=>git('update-index','--add','--cacheinfo',[mode,id,name].join(','))
+  const files=['assets/js-yaml.min.js','src/codec.js','src/proxy-profile.js']
+  const target=file=>'generator/decoder/'+basename(file)
+  git('init','-q')
+  for(const file of files)add(file,blob(readFileSync(join(__dirname,'..',file))))
+  const source=git('write-tree')
+  git('read-tree','--empty')
+  add('index.html',blob('site edits'))
+  add('generator/decoder/worker.js',blob('custom preview'))
+  for(const file of files)add(target(file),blob('old'))
+  const site=git('write-tree')
+  const tree=decoderTree(dir,source,site)
+  assert.equal(git('write-tree'),site)
+  assert.deepEqual(git('diff','--name-only',site,tree).split('\n'),files.map(target).sort())
+  assert.equal(decoderTree(dir,source,tree),tree)
+  const ctx=createContext({URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa})
+  for(const file of files){
+    const published=tree+':'+target(file)
+    assert.equal(git('rev-parse',published),git('rev-parse',source+':'+file))
+    runInContext(git('show',published),ctx)
+  }
+  const codec=runInContext('InfinCodec',ctx)
+  const url='https://example.org/sub?q=a%2Bb'
+  assert.equal(codec.subscriptionURL('sub://'+btoa(url)),url)
+  const yaml='proxies:\n  - {name: test, type: vmess, server: example.invalid, port: 443, uuid: 12345678-1111-2222-3333-444455556666, cipher: auto}'
+  assert.equal(codec.parse(yaml).outbounds[0].security,'aes-128-gcm')
+  assert.equal(codec.parse('[Proxy]\nTest = socks5, example.invalid, 1080').outbounds[0].type,'socks')
+  add(target('codec.js'),blob('../worker.js'),'120000')
+  assert.throws(()=>decoderTree(dir,source,git('write-tree')),/invalid decoder target/)
+  assert.throws(()=>decoderTree(dir,site,tree),/invalid decoder source/)
+})
