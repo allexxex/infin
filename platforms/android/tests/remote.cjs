@@ -19,6 +19,8 @@ const profile=['[Proxy]',...nodes,'[Proxy Group]','Manual = select, Edge000, Edg
 
 function backend(){
  window.probes=[]
+ const held=[]
+ window.resumeProbe=()=>held.splice(0).forEach(reply=>reply())
  window.NativeInfin={
   hasShare(){return !!window.shareProfile},
   takeShare(){const s=window.shareProfile;window.shareProfile=null;return s},
@@ -32,10 +34,11 @@ function backend(){
    }
    const res={ok:true,running:false,available:true,version:'1.14.9',network:'offline',lines:[]}
    if(path==='probe'){
+    if(data.stream)throw Error('Android requires one JSON response per request')
     window.probes.push([data.kind,...data.names])
     res.results=data.names.map(name=>({name,delay:54}))
+    if(window.probes.length<=3){held.push(()=>reply(res));return}
    }
-   if(path==='probe'&&data.names.length===3){window.resumeProbe=()=>reply(res);return}
    setTimeout(()=>reply(res),path==='probe'?90:8)
   }
  }
@@ -120,8 +123,8 @@ async function check(browser,tv,width,height){
   await step('d','取消')
   await step('r','开始测试')
   await step('ok','smart-test:SmartA')
-  await page.waitForFunction(()=>probes.length===1)
-  assert.deepEqual(await page.evaluate(()=>probes[0]),['delay','Edge000','Edge001','Edge002'])
+  await page.waitForFunction(()=>probes.length===3)
+  assert.deepEqual(await page.evaluate(()=>probes),[['delay','Edge000'],['delay','Edge001'],['delay','Edge002']])
   await step('r','smart-more:SmartA')
   await step('ok','关闭')
   await step('d','测延迟')
@@ -142,7 +145,7 @@ async function check(browser,tv,width,height){
   await step('ok','test:0')
   await $('[data-act="test:0"]').filter({hasText:'54 ms'}).waitFor()
   await step(null,'test:0')
-  assert.deepEqual(await page.evaluate(()=>probes[1]),['delay','Edge000'])
+  assert.deepEqual(await page.evaluate(()=>probes[3]),['delay','Edge000'])
   await step('r','measure:0')
   assert.equal((await step('ok','关闭')).dialog,'Edge000')
   await step('d','测延迟')
@@ -170,6 +173,7 @@ async function check(browser,tv,width,height){
   await step('d','source')
   await page.keyboard.insertText('https://example.invalid/fake')
   await step('d','file')
+  await step('d','subscriptionClient')
   await step('d','period')
   await step('d','single')
   for(const checked of [true,false]){
@@ -217,7 +221,7 @@ async function check(browser,tv,width,height){
    await step('back','help')
   }
   assert.equal(await page.evaluate(()=>infinBack()),false)
-  assert.equal(await page.evaluate(()=>probes.length),2)
+  assert.equal(await page.evaluate(()=>probes.length),4)
   assert.deepEqual(errors,[])
   console.log(tv?'TV':'Tablet',width+'×'+height,'pass')
  }catch(e){

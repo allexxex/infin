@@ -10,6 +10,9 @@ window.infinReply=(id,base64)=>{
  } catch {done({ok:false,error:'内核响应无效'})}
 }
 async function api(endpoint,data,method=data?'POST':'GET'){
+ // The private Android pipe delivers one JSON response per request.
+ // Ask the host for the checked final result instead of NDJSON frames.
+ if(endpoint==='probe'&&data?.stream)data={...data,stream:false}
  if(endpoint==='probe/cancel')return {ok:true,stopped:NativeInfin.cancelProbe(String(data?.id||''))}
  if(nextNative>=2147483646)nextNative=0
  const id=++nextNative
