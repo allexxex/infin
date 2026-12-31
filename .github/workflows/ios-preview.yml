@@ -12,7 +12,8 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-26
+    # The runner builds ARM64 device binaries with the iOS and tvOS SDKs.
+    runs-on: macos-26-intel
     timeout-minutes: 65
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
